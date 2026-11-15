@@ -1,0 +1,253 @@
+using Branches.App.Models;
+using Branches.App.Services;
+using Branches.App.ViewModels;
+
+namespace Branches.Tests;
+
+/// <summary>Multi-repository project with real git: opening, combined tree, synchronized operations, rollback, banner.</summary>
+public sealed class ProjectViewModelTests : IDisposable
+{
+    private readonly string _root = TestGit.NewRoot("branches-project");
+    private readonly string _project;
+    private readonly string _backend;
+    private readonly string _docker;
+    private readonly string _vue;
+
+    public ProjectViewModelTests()
+    {
+        _project = Path.Combine(_root, "svk-nuxt");
+        _backend = TestGit.CreateRepository(_project, "svk-digital-backend");
+        _docker = TestGit.CreateRepository(_project, "svk-digital-docker");
+        _vue = TestGit.CreateRepository(_project, "vue");
+        foreach (var repo in new[] { _backend, _vue })
+        {
+            TestGit.Run(repo, "switch", "-c", "SVK-362");
+            TestGit.Commit(repo, "SVK-362 work", "A", DateTime.Now.AddMinutes(-10), "b.txt", "svk");
+        }
+        TestGit.Run(_vue, "branch", "dev", "main");
+    }
+
+    public void Dispose()
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                TestGit.DeleteDirectory(Path.GetDirectoryName(_root)!);
+                return;
+            }
+            catch (IOException) when (attempt < 40)
+            {
+                Thread.Sleep(100);
+            }
+        }
+    }
+
+    private static string Current(string repo) => TestGit.TryRun(repo, "branch", "--show-current").Stdout.Trim();
+
+    private async Task<MainWindowViewModel> OpenAsync(AppSettings? settings = null)
+    {
+        var viewModel = new MainWindowViewModel(new GitService(), new MemorySettingsService(settings ?? new AppSettings()));
+        await viewModel.InitializeAsync();
+        await viewModel.AddRepositoryAsync(_project);
+        return viewModel;
+    }
+
+    private static IEnumerable<BranchNodeViewModel> Flatten(IEnumerable<BranchNodeViewModel> nodes) =>
+        nodes.SelectMany(n => new[] { n }.Concat(Flatten(n.Children)));
+
+    private static BranchNodeViewModel Node(MainWindowViewModel viewModel, string name, BranchKind kind = BranchKind.Local) =>
+        Flatten(viewModel.BranchTree).First(n => n.Branch is { } b && b.Name == name && b.Kind == kind && !n.Key.StartsWith("F"));
+
+    [Fact]
+    public async Task FolderWithRepositories_OpensAsOneProject()
+    {
+        var viewModel = await OpenAsync();
+
+        Assert.False(viewModel.HasError, viewModel.ErrorDetails);
+        Assert.True(viewModel.SelectedRepository!.IsProject);
+        Assert.True(viewModel.IsMultiRepository);
+        Assert.Equal(["svk-digital-backend", "svk-digital-docker", "vue"], viewModel.Members.Select(m => m.Name));
+        Assert.Equal("Открыт проект: 3 репозитория", viewModel.StatusText);
+        Assert.Equal("SVK-362, main", viewModel.CurrentBranchLabel);
+        Assert.Null(viewModel.CurrentBranchName);
+
+        var svk = Node(viewModel, "SVK-362");
+        Assert.Equal("(svk-digital-backend, vue)", svk.RepositoryLabel);
+        Assert.True(svk.IsCurrentEverywhere);
+        Assert.NotNull(svk.CurrentBrush);
+        Assert.Equal("", Node(viewModel, "main").RepositoryLabel);
+        Assert.Equal("(vue)", Node(viewModel, "dev").RepositoryLabel);
+        Assert.Equal(3, Node(viewModel, "main").Branches.Count);
+
+        for (var i = 0; i < 200 && viewModel.Log.Rows.Select(r => r.RepositoryPath).Distinct().Count() < 3; i++) await Task.Delay(25);
+        Assert.Equal(3, viewModel.Log.Rows.Select(r => r.RepositoryPath).Distinct().Count());
+        Assert.All(viewModel.Log.Rows, r => Assert.True(r.ShowRepository));
+    }
+
+    [Fact]
+    public async Task Checkout_IsSynchronousAcrossRepositories()
+    {
+        var viewModel = await OpenAsync();
+
+        await viewModel.CheckoutBranchesAsync(Node(viewModel, "main").Branches);
+
+        Assert.False(viewModel.HasError, viewModel.ErrorDetails);
+        Assert.Equal(["main", "main", "main"], new[] { _backend, _docker, _vue }.Select(Current));
+        Assert.Equal("main", viewModel.CurrentBranchName);
+        Assert.Equal("Текущая ветка: main", viewModel.StatusText);
+    }
+
+    [Fact]
+    public async Task PartialFailure_IsReportedPerRepository_AndCanBeRolledBack()
+    {
+        var viewModel = await OpenAsync();
+        File.WriteAllText(Path.Combine(_vue, "b.txt"), "local edit");
+        string? asked = null;
+        viewModel.RollbackPrompt = message =>
+        {
+            asked = message;
+            return Task.FromResult(true);
+        };
+
+        await viewModel.CheckoutBranchesAsync(Node(viewModel, "main").Branches);
+
+        Assert.Contains("vue", asked);
+        Assert.Equal("Операция выполнена не во всех репозиториях", viewModel.ErrorTitle);
+        Assert.Contains("✗ vue", viewModel.ErrorDetails);
+        Assert.Contains("✓ svk-digital-backend — возвращён в прежнее состояние", viewModel.ErrorDetails);
+        Assert.Equal("SVK-362", Current(_backend));
+        Assert.Equal("SVK-362", Current(_vue));
+        Assert.Equal("local edit", File.ReadAllText(Path.Combine(_vue, "b.txt")));
+    }
+
+    [Fact]
+    public async Task PartialFailure_WithoutRollback_LeavesSucceededRepositoriesSwitched()
+    {
+        var viewModel = await OpenAsync();
+        File.WriteAllText(Path.Combine(_vue, "b.txt"), "local edit");
+        viewModel.RollbackPrompt = _ => Task.FromResult(false);
+
+        await viewModel.CheckoutBranchesAsync(Node(viewModel, "main").Branches);
+
+        Assert.Equal("main", Current(_backend));
+        Assert.Equal("SVK-362", Current(_vue));
+        Assert.Contains("✓ svk-digital-backend", viewModel.ErrorDetails);
+    }
+
+    [Fact]
+    public async Task NewBranch_IsCreatedInChosenRepositories_FromTheirCurrentBranches()
+    {
+        var viewModel = await OpenAsync();
+
+        await viewModel.CreateBranchInAsync("feature/x", checkout: true,
+            viewModel.Members.Where(m => m.Name != "svk-digital-docker").Select(m => (m.Path, m.CurrentBranch!)).ToList());
+
+        Assert.Equal("feature/x", Current(_backend));
+        Assert.Equal("feature/x", Current(_vue));
+        Assert.Equal("main", Current(_docker));
+        Assert.Equal("(svk-digital-backend, vue)", Node(viewModel, "feature/x").RepositoryLabel);
+    }
+
+    [Fact]
+    public async Task ConflictInOneRepository_ShowsTheBannerForIt()
+    {
+        foreach (var repo in new[] { _backend, _vue })
+        {
+            TestGit.Run(repo, "switch", "main");
+            TestGit.Run(repo, "switch", "-c", "other");
+            TestGit.Commit(repo, "other side", "A", DateTime.Now, "file.txt", "other");
+            TestGit.Run(repo, "switch", "main");
+        }
+        // Only vue will have a conflict: main also modifies file.txt there.
+        TestGit.Commit(_vue, "main side", "A", DateTime.Now, "file.txt", "main");
+        var viewModel = await OpenAsync();
+
+        await viewModel.MergeAsync(Node(viewModel, "other").Branches, MergeMode.Default);
+
+        Assert.False(viewModel.HasError, viewModel.ErrorDetails);
+        Assert.Contains("конфликтах в vue", viewModel.StatusText);
+        Assert.Equal(RepositoryOperation.Merge, viewModel.ActiveOperation);
+        Assert.Equal("Идёт слияние (merge) в vue", viewModel.OperationTitle);
+        var file = Assert.Single(viewModel.ConflictedFiles);
+        Assert.Equal("vue", file.Repository);
+        // No conflict in backend: the merge succeeded (fast-forward), and the changes are present.
+        Assert.Equal("other", File.ReadAllText(Path.Combine(_backend, "file.txt")).Trim());
+
+        await viewModel.AbortOperationAsync();
+        Assert.False(viewModel.HasOperation);
+    }
+
+    [Fact]
+    public async Task ExcludedRepository_LeavesTheProject_AndComesBack()
+    {
+        var settings = new AppSettings();
+        var viewModel = await OpenAsync(settings);
+
+        await viewModel.SetRepositoryExcludedAsync(_docker, excluded: true);
+        Assert.Equal(["svk-digital-backend", "vue"], viewModel.Members.Select(m => m.Name));
+        Assert.Contains(_docker, settings.ProjectExclusions[viewModel.SelectedRepository!.Path]);
+        Assert.Contains(await viewModel.ProjectRepositoriesAsync(), r => r.Name == "svk-digital-docker" && r.Excluded);
+
+        await viewModel.SetRepositoryExcludedAsync(_docker, excluded: false);
+        Assert.Equal(3, viewModel.Members.Count);
+    }
+
+    [Fact]
+    public async Task RecentBranches_ComeFromReflog()
+    {
+        TestGit.Run(_vue, "switch", "dev");
+        TestGit.Run(_vue, "switch", "SVK-362");
+        var viewModel = await OpenAsync();
+
+        var recent = await viewModel.LoadRecentBranchesAsync(viewModel.Members.Single(m => m.Name == "vue"));
+
+        Assert.Equal(["SVK-362", "dev", "main"], recent.Select(b => b.Name));
+    }
+
+    [Fact]
+    public async Task TagCheckout_InEveryRepository()
+    {
+        foreach (var repo in new[] { _backend, _docker, _vue }) TestGit.Run(repo, "tag", "v1", "main");
+        var viewModel = await OpenAsync();
+
+        var targets = new List<(string, string)>();
+        foreach (var member in viewModel.Members) targets.Add((member.Path, (await viewModel.ResolveRevisionAsync("v1", member.Path))!));
+        Assert.Null(await viewModel.ResolveRevisionAsync("no-such-tag", _vue));
+        await viewModel.CheckoutRevisionInAsync(targets, "v1");
+
+        Assert.False(viewModel.HasError, viewModel.ErrorDetails);
+        Assert.All(new[] { _backend, _docker, _vue }, repo => Assert.Equal("", Current(repo)));
+        Assert.Equal("detached", viewModel.CurrentBranchLabel);
+    }
+
+    [Fact]
+    public async Task Update_WithoutRemotes_FetchesEverywhere_AndSaysWhatWasSkipped()
+    {
+        var viewModel = await OpenAsync();
+
+        await viewModel.UpdateCommand.ExecuteAsync(null);
+
+        Assert.False(viewModel.HasError, viewModel.ErrorDetails);
+        Assert.StartsWith("Обновление завершено (только fetch:", viewModel.StatusText);
+    }
+
+    [Fact]
+    public async Task CommitActions_RunInTheCommitRepository()
+    {
+        var viewModel = await OpenAsync();
+        for (var i = 0; i < 200 && viewModel.Log.Rows.Count < 5; i++) await Task.Delay(25);
+        var row = viewModel.Log.Rows.First(r => r.RepositoryPath == _docker);
+        viewModel.Log.SelectedRow = row;
+        viewModel.Log.SetSelection([row]);
+
+        Assert.Equal(_docker, viewModel.SelectedCommitsRepository);
+        await viewModel.CreateTagAsync("docker-tag", row.Commit.Hash, null, viewModel.SelectedCommitsRepository);
+
+        Assert.Equal("commit", TestGit.TryRun(_docker, "cat-file", "-t", "docker-tag").Stdout.Trim());
+        Assert.NotEqual(0, TestGit.TryRun(_vue, "rev-parse", "--verify", "--quiet", "docker-tag").Exit);
+
+        viewModel.Log.SetSelection([row, viewModel.Log.Rows.First(r => r.RepositoryPath == _vue)]);
+        Assert.Null(viewModel.SelectedCommitsRepository);
+    }
+}

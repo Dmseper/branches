@@ -1,0 +1,205 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Branches.App.Localization"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Branches.App.ViewModels"
+        xmlns:controls="using:Branches.App.Views.Controls"
+        xmlns:local="using:Branches.App.Views"
+        x:Class="Branches.App.Views.DiffWindow"
+        x:DataType="vm:DiffViewModel"
+        Title="{l:T diff.title}"
+        Icon="avares://Branches.App/Assets/app.png"
+        Width="1240" Height="780" MinWidth="640" MinHeight="360"
+        WindowStartupLocation="CenterOwner">
+  <Window.Styles>
+    <Style Selector="TextBlock.num">
+      <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+      <Setter Property="FontSize" Value="{StaticResource FontCaption}" />
+    <Setter Property="LineHeight" Value="{StaticResource LineCaption}" />
+      <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="{StaticResource GapRightActions}" />
+    </Style>
+    <Style Selector="TextBlock.code">
+      <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+      <Setter Property="FontSize" Value="{StaticResource FontSmall}" />
+    <Setter Property="LineHeight" Value="{StaticResource CodeLineHeight}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.cell">
+      <Setter Property="MinHeight" Value="{StaticResource CodeLineHeight}" />
+    </Style>
+    <Style Selector="Border.cell.removed">
+      <Setter Property="Background" Value="{StaticResource DiffRemovedBrush}" />
+    </Style>
+    <Style Selector="Grid.line.removed">
+      <Setter Property="Background" Value="{StaticResource DiffRemovedBrush}" />
+    </Style>
+    <Style Selector="Border.cell.added">
+      <Setter Property="Background" Value="{StaticResource DiffAddedBrush}" />
+    </Style>
+    <Style Selector="Grid.line.added">
+      <Setter Property="Background" Value="{StaticResource DiffAddedBrush}" />
+    </Style>
+    <Style Selector="Border.cell.empty">
+      <Setter Property="Background" Value="{StaticResource DiffEmptyBrush}" />
+    </Style>
+    <Style Selector="Border.hunk">
+      <Setter Property="Background" Value="{StaticResource DiffHunkBrush}" />
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="MinHeight" Value="{StaticResource CodeLineHeight}" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <Border Grid.Row="0" Background="{StaticResource SurfaceBrush}" Padding="{DynamicResource PanelPadding}"
+            BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel>
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="{StaticResource FontTitle}" LineHeight="{StaticResource LineTitle}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding CommitTitle}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <TextBlock Grid.Column="1" Text="{Binding Summary}" FontFamily="{StaticResource MonoFont}"
+                   Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" Padding="{StaticResource ToolbarPadding}"
+            BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}">
+      <WrapPanel Orientation="Horizontal">
+        <ToggleButton Classes="flat" IsChecked="{Binding SideBySide, Mode=TwoWay}" ToolTip.Tip="{l:T diff.showOldNewVersions}" AutomationProperties.Name="{l:T diff.showOldNewVersions}">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+            <Viewbox Classes="iconFrame">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico" Data="{StaticResource IconColumns}" />
+              </Canvas>
+            </Viewbox>
+            <TextBlock Text="{l:T diff.sideSide}" VerticalAlignment="Center" />
+          </StackPanel>
+        </ToggleButton>
+        <ToggleButton Classes="flat" IsChecked="{Binding IgnoreWhitespace, Mode=TwoWay}" Content="{l:T diff.ignoreWhitespace}"
+                      ToolTip.Tip="{l:T diff.hideChangesDifferOnly}" AutomationProperties.Name="{l:T diff.hideChangesDifferOnly}" />
+        <ToggleButton Classes="flat" IsChecked="{Binding FullFile, Mode=TwoWay}" Content="{l:T diff.wholeFile}"
+                      ToolTip.Tip="{l:T diff.showWholeFileNot}" AutomationProperties.Name="{l:T diff.showWholeFileNot}" />
+        <ToggleButton Classes="flat" IsChecked="{Binding ShowWhitespace, Mode=TwoWay}" Content="{l:T common.whitespace}"
+                      ToolTip.Tip="{l:T common.showSpacesDotsTabs}" AutomationProperties.Name="{l:T common.showSpacesDotsTabs}" />
+        <ToggleButton Classes="flat" IsChecked="{Binding SyntaxHighlighting, Mode=TwoWay}" Content="{l:T common.highlighting}"
+                      ToolTip.Tip="{l:T common.syntaxHighlighting}" AutomationProperties.Name="{l:T common.syntaxHighlighting}" />
+        <Border Width="{StaticResource HairlineSize}" Margin="{StaticResource ToolbarPadding}" Background="{StaticResource BorderSubtleBrush}" />
+        <Button Classes="flat icon" Click="PreviousChange_Click" ToolTip.Tip="{l:T diff.previousChange}" AutomationProperties.Name="{l:T diff.previousChange}">
+          <Viewbox Classes="iconFrame">
+            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+              <Path Classes="ico" Data="{StaticResource IconChevronUp}" />
+            </Canvas>
+          </Viewbox>
+        </Button>
+        <Button Classes="flat icon" Click="NextChange_Click" ToolTip.Tip="{l:T diff.nextChange}" AutomationProperties.Name="{l:T diff.nextChange}">
+          <Viewbox Classes="iconFrame">
+            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+              <Path Classes="ico" Data="{StaticResource IconChevronDown}" />
+            </Canvas>
+          </Viewbox>
+        </Button>
+        <TextBlock VerticalAlignment="Center" Margin="{StaticResource InsetHorizontalIcon}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}">
+          <Run Text="{Binding ChangeCount}" /><Run Text="{l:T diff.changeBlocksSuffix}" />
+        </TextBlock>
+        <Border Width="{StaticResource HairlineSize}" Margin="{StaticResource ToolbarPadding}" Background="{StaticResource BorderSubtleBrush}" IsVisible="{Binding CanOpenInIde}" />
+        <Button Classes="flat" Click="OpenInIde_Click" IsVisible="{Binding CanOpenInIde}"
+                ToolTip.Tip="{l:T diff.openWorkingCopyFile}" AutomationProperties.Name="{l:T diff.openWorkingCopyFile}">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+            <Viewbox Classes="iconFrame">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico" Data="{StaticResource IconExternal}" />
+              </Canvas>
+            </Viewbox>
+            <TextBlock Text="{l:T common.openIde}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </WrapPanel>
+    </Border>
+
+    <!-- Both halves share horizontal scrolling: long lines move together. -->
+    <Grid Grid.Row="3" ColumnDefinitions="52,*,2,52,*" IsVisible="{Binding ShowSplit}">
+      <ScrollBar Grid.Column="1" Orientation="Horizontal" AllowAutoHide="False" Minimum="0" Maximum="{Binding $parent[local:DiffWindow].HScroll.Maximum}" ViewportSize="{Binding $parent[local:DiffWindow].HScroll.Viewport}" Value="{Binding $parent[local:DiffWindow].HScroll.Offset, Mode=TwoWay}" IsVisible="{Binding $parent[local:DiffWindow].HScroll.IsNeeded}" />
+      <ScrollBar Grid.Column="4" Orientation="Horizontal" AllowAutoHide="False" Minimum="0" Maximum="{Binding $parent[local:DiffWindow].HScroll.Maximum}" ViewportSize="{Binding $parent[local:DiffWindow].HScroll.Viewport}" Value="{Binding $parent[local:DiffWindow].HScroll.Offset, Mode=TwoWay}" IsVisible="{Binding $parent[local:DiffWindow].HScroll.IsNeeded}" />
+    </Grid>
+    <Grid Grid.Row="3" ColumnDefinitions="104,*" IsVisible="{Binding ShowUnified}">
+      <ScrollBar Grid.Column="1" Orientation="Horizontal" AllowAutoHide="False" Minimum="0" Maximum="{Binding $parent[local:DiffWindow].HScroll.Maximum}" ViewportSize="{Binding $parent[local:DiffWindow].HScroll.Viewport}" Value="{Binding $parent[local:DiffWindow].HScroll.Offset, Mode=TwoWay}" IsVisible="{Binding $parent[local:DiffWindow].HScroll.IsNeeded}" />
+    </Grid>
+
+    <Grid Grid.Row="2">
+      <!-- Side-by-side mode: old version on the left, new version on the right -->
+      <ListBox x:Name="SplitList" IsVisible="{Binding ShowSplit}" Background="Transparent" Padding="0"
+               ItemsSource="{Binding SplitRows}" SelectedItem="{Binding CurrentRow, Mode=TwoWay}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:DiffRow">
+            <Grid ColumnDefinitions="52,*,2,52,*">
+              <Border Grid.ColumnSpan="5" Classes="hunk" IsVisible="{Binding IsHunk}">
+                <StackPanel Orientation="Horizontal">
+                  <!-- Block checkbox: include it in the commit (diff opened from the Commit window). -->
+                  <CheckBox IsVisible="{Binding HasToggle}" IsChecked="{Binding Toggle.IsIncluded, Mode=TwoWay, FallbackValue=False}"
+                            Margin="{StaticResource GapLeftActions}" MinHeight="0" Padding="{StaticResource SegmentPadding}" ToolTip.Tip="{l:T changes.includeHunk}" />
+                  <TextBlock Classes="code" Text="{Binding HunkText}" Foreground="{StaticResource SecondaryTextBrush}" Margin="{StaticResource InsetHorizontalGroup}" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="0" Classes="cell" IsVisible="{Binding !IsHunk}" Classes.removed="{Binding LeftRemoved}" Classes.empty="{Binding LeftEmpty}">
+                <TextBlock Classes="num" Text="{Binding LeftNumberText}" />
+              </Border>
+              <Border Grid.Column="1" Classes="cell" IsVisible="{Binding !IsHunk}" Classes.removed="{Binding LeftRemoved}" Classes.empty="{Binding LeftEmpty}">
+                <controls:ScrollClip Scroll="{Binding $parent[local:DiffWindow].HScroll}" Offset="{Binding $parent[local:DiffWindow].HScroll.Offset}">
+                  <controls:CodeText Classes="code" Runs="{Binding LeftRuns}" />
+                </controls:ScrollClip>
+              </Border>
+              <Border Grid.Column="2" Background="{StaticResource BorderSubtleBrush}" IsVisible="{Binding !IsHunk}" />
+              <Border Grid.Column="3" Classes="cell" IsVisible="{Binding !IsHunk}" Classes.added="{Binding RightAdded}" Classes.empty="{Binding RightEmpty}">
+                <TextBlock Classes="num" Text="{Binding RightNumberText}" />
+              </Border>
+              <Border Grid.Column="4" Classes="cell" IsVisible="{Binding !IsHunk}" Classes.added="{Binding RightAdded}" Classes.empty="{Binding RightEmpty}">
+                <controls:ScrollClip Scroll="{Binding $parent[local:DiffWindow].HScroll}" Offset="{Binding $parent[local:DiffWindow].HScroll.Offset}">
+                  <controls:CodeText Classes="code" Runs="{Binding RightRuns}" />
+                </controls:ScrollClip>
+              </Border>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- Unified mode -->
+      <ListBox x:Name="UnifiedList" IsVisible="{Binding ShowUnified}" Background="Transparent" Padding="0"
+               ItemsSource="{Binding UnifiedRows}" SelectedItem="{Binding CurrentRow, Mode=TwoWay}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:DiffRow">
+            <Grid ColumnDefinitions="52,52,*" MinHeight="{StaticResource CodeLineHeight}" Classes="line" Classes.added="{Binding IsAdded}" Classes.removed="{Binding IsRemoved}">
+              <Border Grid.ColumnSpan="3" Classes="hunk" IsVisible="{Binding IsHunk}">
+                <StackPanel Orientation="Horizontal">
+                  <CheckBox IsVisible="{Binding HasToggle}" IsChecked="{Binding Toggle.IsIncluded, Mode=TwoWay, FallbackValue=False}"
+                            Margin="{StaticResource GapLeftActions}" MinHeight="0" Padding="{StaticResource SegmentPadding}" ToolTip.Tip="{l:T changes.includeHunk}" />
+                  <TextBlock Classes="code" Text="{Binding HunkText}" Foreground="{StaticResource SecondaryTextBrush}" Margin="{StaticResource InsetHorizontalGroup}" />
+                </StackPanel>
+              </Border>
+              <TextBlock Grid.Column="0" Classes="num" Text="{Binding OldNumberText}" IsVisible="{Binding !IsHunk}" />
+              <TextBlock Grid.Column="1" Classes="num" Text="{Binding NewNumberText}" IsVisible="{Binding !IsHunk}" />
+              <controls:ScrollClip Grid.Column="2" IsVisible="{Binding !IsHunk}" Scroll="{Binding $parent[local:DiffWindow].HScroll}"
+                                   Offset="{Binding $parent[local:DiffWindow].HScroll.Offset}">
+                <controls:CodeText Classes="code" Runs="{Binding LineRuns}" />
+              </controls:ScrollClip>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+      <Border VerticalAlignment="Top" Padding="{StaticResource BannerPadding}" IsVisible="{Binding HasActionError}"
+              Background="{StaticResource ErrorBackgroundBrush}" BorderBrush="{StaticResource ErrorBorderBrush}" BorderThickness="{StaticResource BorderBottom}">
+        <TextBlock Text="{Binding ActionError}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
+      </Border>
+      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="{StaticResource InsetWelcome}" MaxWidth="520"
+                 Foreground="{StaticResource SecondaryTextBrush}" Text="{Binding Message}" />
+      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="{StaticResource InsetWelcome}" MaxWidth="520"
+                 Foreground="{StaticResource ErrorTextBrush}" IsVisible="{Binding HasError}" Text="{Binding Error}" />
+    </Grid>
+  </Grid>
+</Window>

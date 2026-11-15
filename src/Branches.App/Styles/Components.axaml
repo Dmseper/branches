@@ -1,0 +1,188 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Shared application components: typography, badges, cards, shortcut hints, and file statuses. -->
+
+  <!-- Typography -->
+  <Style Selector="TextBlock">
+    <Setter Property="LineHeight" Value="{StaticResource LineBody}" />
+  </Style>
+  <Style Selector="TextBlock.caption">
+    <Setter Property="FontSize" Value="{StaticResource FontCaption}" />
+    <Setter Property="LineHeight" Value="{StaticResource LineCaption}" />
+    <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.overline">
+    <Setter Property="FontSize" Value="{StaticResource FontCaption}" />
+    <Setter Property="LineHeight" Value="{StaticResource LineCaption}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="{StaticResource OverlineTracking}" />
+    <Setter Property="Foreground" Value="{StaticResource TertiaryTextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.secondary">
+    <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.tertiary">
+    <Setter Property="Foreground" Value="{StaticResource TertiaryTextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.small">
+    <Setter Property="FontSize" Value="{StaticResource FontSmall}" />
+    <Setter Property="LineHeight" Value="{StaticResource LineSmall}" />
+  </Style>
+  <Style Selector="TextBlock.title">
+    <Setter Property="FontSize" Value="{StaticResource FontTitle}" />
+    <Setter Property="LineHeight" Value="{StaticResource LineTitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.heading">
+    <Setter Property="FontSize" Value="{StaticResource FontHeading}" />
+    <Setter Property="LineHeight" Value="{StaticResource LineHeading}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.mono">
+    <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+    <Setter Property="FontSize" Value="{StaticResource FontSmall}" />
+    <Setter Property="LineHeight" Value="{StaticResource LineSmall}" />
+  </Style>
+
+  <!-- Branch, tag, HEAD, and repository badges -->
+  <Style Selector="Border.chip">
+    <Setter Property="Padding" Value="{StaticResource ChipPadding}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+    <Setter Property="Background" Value="{StaticResource NeutralMutedBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.chip > TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource FontCaption}" />
+    <Setter Property="LineHeight" Value="{StaticResource LineCaption}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+  </Style>
+  <Style Selector="Border.chip.current">
+    <Setter Property="Background" Value="{StaticResource SuccessMutedBrush}" />
+  </Style>
+  <Style Selector="Border.chip.current > TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Border.chip.remote">
+    <Setter Property="Background" Value="{StaticResource RemoteMutedBrush}" />
+  </Style>
+  <Style Selector="Border.chip.remote > TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource RemoteBrush}" />
+  </Style>
+  <Style Selector="Border.chip.tag">
+    <Setter Property="Background" Value="{StaticResource WarningMutedBrush}" />
+  </Style>
+  <Style Selector="Border.chip.tag > TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource StarBrush}" />
+  </Style>
+  <Style Selector="Border.chip.head">
+    <Setter Property="Background" Value="{StaticResource AccentMutedBrush}" />
+  </Style>
+  <Style Selector="Border.chip.head > TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource AccentTextBrush}" />
+  </Style>
+
+  <!-- Keyboard shortcut hint -->
+  <Style Selector="Border.kbd">
+    <Setter Property="Padding" Value="{StaticResource SegmentPadding}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+    <Setter Property="BorderThickness" Value="{StaticResource BorderThin}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}" />
+    <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.kbd > TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource FontCaption}" />
+    <Setter Property="LineHeight" Value="{StaticResource LineCaption}" />
+    <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+  </Style>
+
+  <!-- Card panel on the window background -->
+  <Style Selector="Border.card">
+    <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="{StaticResource BorderThin}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+
+  <!-- Banners -->
+  <Style Selector="Border.banner">
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+    <Setter Property="BorderThickness" Value="{StaticResource BorderThin}" />
+    <Setter Property="Padding" Value="{StaticResource BannerPadding}" />
+  </Style>
+  <Style Selector="Border.banner.warning">
+    <Setter Property="Background" Value="{StaticResource WarningBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource WarningBorderBrush}" />
+  </Style>
+  <Style Selector="Border.banner.error">
+    <Setter Property="Background" Value="{StaticResource ErrorBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErrorBorderBrush}" />
+  </Style>
+
+  <!-- Loading placeholders -->
+  <Style Selector="Border.skeleton, Ellipse.skeleton">
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Opacity" Value="0.7" />
+  </Style>
+  <Style Selector="Border.skeleton">
+    <Setter Property="Background" Value="{StaticResource PressedBrush}" />
+  </Style>
+  <Style Selector="Ellipse.skeleton">
+    <Setter Property="Fill" Value="{StaticResource PressedBrush}" />
+  </Style>
+
+  <!-- File statuses -->
+  <Style Selector="TextBlock.added">
+    <Setter Property="Foreground" Value="{StaticResource FileAddedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.modified">
+    <Setter Property="Foreground" Value="{StaticResource FileModifiedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.deleted">
+    <Setter Property="Foreground" Value="{StaticResource FileDeletedBrush}" />
+    <Setter Property="TextDecorations" Value="Strikethrough" />
+  </Style>
+  <Style Selector="TextBlock.renamed">
+    <Setter Property="Foreground" Value="{StaticResource FileRenamedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.untracked">
+    <Setter Property="Foreground" Value="{StaticResource FileUntrackedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.conflicted">
+    <Setter Property="Foreground" Value="{StaticResource ErrorTextBrush}" />
+  </Style>
+
+  <Style Selector="Border.cardHeader">
+      <Setter Property="Padding" Value="{StaticResource InsetActions}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="{StaticResource BorderBottom}" />
+    </Style>
+  <Style Selector="Border.avatar">
+      <Setter Property="Width" Value="{StaticResource AvatarSize}" />
+      <Setter Property="Height" Value="{StaticResource AvatarSize}" />
+      <Setter Property="CornerRadius" Value="{StaticResource AvatarRadius}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  <Style Selector="Border.avatar > TextBlock">
+      <Setter Property="FontSize" Value="{StaticResource FontCaption}" />
+      <Setter Property="LineHeight" Value="{StaticResource LineCaption}" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{ReflectionBinding $parent[Border].Background, Converter={StaticResource ContrastForeground}}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  <Style Selector="Button.menu">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="MinHeight" Value="{DynamicResource RowHeight}" />
+      <Setter Property="Padding" Value="{DynamicResource MenuItemPadding}" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+  <Style Selector="WrapPanel.actions">
+    <Setter Property="ItemSpacing" Value="{StaticResource GapActions}" />
+    <Setter Property="LineSpacing" Value="{StaticResource GapActions}" />
+  </Style>
+</Styles>

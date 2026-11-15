@@ -1,0 +1,9 @@
+# Scripts and files consumed by macOS and Linux must keep LF endings, including in Windows working copies.
+*.sh text eol=lf
+*.py text eol=lf
+packaging/linux/AppRun text eol=lf
+packaging/linux/*.desktop text eol=lf
+packaging/macos/*.plist text eol=lf
+*.png binary
+*.icns binary
+*.ico binary

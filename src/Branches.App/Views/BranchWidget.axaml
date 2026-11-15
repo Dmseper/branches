@@ -1,0 +1,107 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Branches.App.Localization"
+        xmlns:controls="using:Branches.App.Views.Controls"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Branches.App.ViewModels"
+             x:Class="Branches.App.Views.BranchWidget">
+  <UserControl.Resources>
+    <DataTemplate x:Key="WidgetRow" x:DataType="vm:WidgetItem">
+      <Panel>
+        <Border IsVisible="{Binding IsSeparator}" Height="{StaticResource HairlineSize}" Background="{StaticResource BorderSubtleBrush}" />
+        <Grid IsVisible="{Binding !IsSeparator}" ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="{Binding Indent}">
+          <Panel Grid.Column="0" Width="{StaticResource IconSize}" Margin="{StaticResource GapRightSmall}" IsVisible="{Binding IsCollapsible}">
+            <Viewbox Classes="iconFrame small" IsVisible="{Binding IsExpanded}">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico small" Data="{StaticResource IconChevronDown}" />
+              </Canvas>
+            </Viewbox>
+            <Viewbox Classes="iconFrame small" IsVisible="{Binding !IsExpanded}">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico small" Data="{StaticResource IconChevronRight}" />
+              </Canvas>
+            </Viewbox>
+          </Panel>
+          <Rectangle Grid.Column="1" Width="{StaticResource MarkerSize}" Height="{StaticResource MarkerSize}" RadiusX="2" RadiusY="2" Margin="{StaticResource TextCellInset}" VerticalAlignment="Center"
+                     Fill="{Binding RepositoryBrush}" IsVisible="{Binding IsRepository}" />
+          <Viewbox Classes="iconFrame" Grid.Column="1" Margin="{StaticResource GapRightActions}" IsVisible="{Binding HasIcon}">
+            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+              <Path Classes="ico" Data="{Binding Icon}" Stroke="{Binding IconBrush}" Fill="{Binding IconFill}" />
+            </Canvas>
+          </Viewbox>
+          <TextBlock Grid.Column="2" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                     Classes.section="{Binding IsSection}" Classes.current="{Binding IsCurrent}" />
+          <TextBlock Grid.Column="3" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" Margin="{StaticResource TextCellInset}" VerticalAlignment="Center"
+                     FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" MaxWidth="180" TextTrimming="CharacterEllipsis" />
+          <TextBlock Grid.Column="3" Text="{Binding Gesture}" IsVisible="{Binding HasGesture}" Margin="{StaticResource TextCellInset}" VerticalAlignment="Center"
+                     FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" />
+          <Viewbox Classes="iconFrame small" Grid.Column="4" Margin="{StaticResource TextCellInset}" IsVisible="{Binding HasSubmenu}">
+            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+              <Path Classes="ico small" Data="{StaticResource IconChevronRight}" />
+            </Canvas>
+          </Viewbox>
+        </Grid>
+      </Panel>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <UserControl.Styles>
+    <Style Selector="Border.widget">
+      <Setter Property="Background" Value="{StaticResource ElevatedBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}" />
+      <Setter Property="BorderThickness" Value="{StaticResource BorderThin}" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+      <Setter Property="Padding" Value="{StaticResource MenuPanelPadding}" />
+      <Setter Property="BoxShadow" Value="{StaticResource ShadowPopup}" />
+    </Style>
+    <Style Selector="ListBox.widget ListBoxItem" x:DataType="vm:WidgetItem">
+      <Setter Property="MinHeight" Value="{DynamicResource RowHeight}" />
+      <Setter Property="Padding" Value="{DynamicResource MenuItemPadding}" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+      <Setter Property="IsEnabled" Value="{Binding IsSelectable}" />
+    </Style>
+    <Style Selector="ListBox.widget ListBoxItem.separator">
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="{StaticResource MenuSeparatorMargin}" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.current">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer x:Name="WidgetViewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+  <StackPanel x:Name="Levels" Orientation="Horizontal" VerticalAlignment="Top">
+    <Border x:Name="RootPanel" Classes="widget" Width="{StaticResource WidgetWidth}" VerticalAlignment="Top">
+      <Grid RowDefinitions="Auto,*">
+        <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource MenuSeparatorMargin}">
+          <TextBox x:Name="SearchBox" PlaceholderText="{l:T widget.searchBranchesActionsRepositories}">
+            <TextBox.InnerLeftContent>
+              <Viewbox Classes="iconFrame small" Margin="{StaticResource GapLeftActions}">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico small" Data="{StaticResource IconSearch}" />
+                </Canvas>
+              </Viewbox>
+            </TextBox.InnerLeftContent>
+            <TextBox.InnerRightContent>
+              <controls:SearchClearButton Target="{Binding #SearchBox}" />
+            </TextBox.InnerRightContent>
+          </TextBox>
+          <Button x:Name="OptionsButton" Grid.Column="1" Classes="flat icon" Margin="{StaticResource GapLeftSmall}" ToolTip.Tip="{l:T widget.widgetSettings}"
+                  AutomationProperties.Name="{l:T widget.widgetSettings}" Click="Options_Click">
+            <Viewbox Classes="iconFrame">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico" Data="{StaticResource IconMore}" />
+              </Canvas>
+            </Viewbox>
+          </Button>
+        </Grid>
+        <ListBox x:Name="RootList" Grid.Row="1" Classes="widget" MaxHeight="540" VerticalAlignment="Top" Background="Transparent"
+                 ItemTemplate="{StaticResource WidgetRow}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+      </Grid>
+    </Border>
+  </StackPanel>
+  </ScrollViewer>
+</UserControl>

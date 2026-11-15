@@ -1,0 +1,22 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:design="using:Branches.App.Styles"
+             x:Class="Branches.App.App"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <ResourceDictionary>
+      <design:ContrastForegroundConverter x:Key="ContrastForeground" />
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://Branches.App/Styles/Tokens.axaml" />
+        <ResourceInclude Source="avares://Branches.App/Styles/Icons.axaml" />
+        <ResourceInclude Source="avares://Branches.App/Styles/WindowDecorations.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme DensityStyle="Compact" />
+    <StyleInclude Source="avares://Branches.App/Styles/Controls.axaml" />
+    <StyleInclude Source="avares://Branches.App/Styles/Tray.axaml" />
+    <StyleInclude Source="avares://Branches.App/Styles/Components.axaml" />
+  </Application.Styles>
+</Application>

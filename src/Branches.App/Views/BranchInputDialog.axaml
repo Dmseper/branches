@@ -1,0 +1,21 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Branches.App.Localization"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Branches.App.Views.BranchInputDialog"
+        Width="430" SizeToContent="Height" CanResize="False" CanMinimize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Grid Margin="{DynamicResource DialogPadding}" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+    <TextBlock x:Name="PromptText" FontWeight="SemiBold" TextWrapping="Wrap" />
+    <TextBox x:Name="InputBox" Grid.Row="1" Margin="{StaticResource GapTopActions}" PlaceholderText="feature/my-branch" />
+    <TextBlock x:Name="ErrorText" Grid.Row="2" Margin="{StaticResource GapBottomActions}" IsVisible="False" TextWrapping="Wrap"
+               Foreground="{StaticResource ErrorTextBrush}" />
+    <CheckBox x:Name="CheckoutBox" Grid.Row="3" Content="{l:T branchDialog.checkOutAfterCreating}" IsChecked="True" Margin="{StaticResource GapBottomActions}" />
+    <StackPanel x:Name="RepositoriesPanel" Grid.Row="4" IsVisible="False" Margin="{StaticResource GapBottomGroup}" Spacing="{StaticResource GapMicro}">
+      <TextBlock Text="{l:T branchDialog.repositories}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" Margin="{StaticResource GapBottomMicro}" />
+    </StackPanel>
+    <WrapPanel Classes="actions" Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button Content="{l:T common.cancel}" IsCancel="True" Click="Cancel_Click" />
+      <Button Classes="primary" x:Name="AcceptButton" IsDefault="True" Click="Accept_Click" />
+    </WrapPanel>
+  </Grid>
+</Window>

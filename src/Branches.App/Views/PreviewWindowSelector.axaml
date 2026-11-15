@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:Branches.App.Localization"
+             xmlns:models="using:Branches.App.Models"
+             x:Class="Branches.App.Views.PreviewWindowSelector" x:DataType="models:FileViewingSettings"
+             Height="{DynamicResource ControlHeight}" HorizontalAlignment="Left" VerticalAlignment="Center">
+  <Button x:Name="ModeButton" Classes="flat" Padding="{StaticResource InsetHorizontalIcon}"
+          ToolTip.Tip="{l:T common.fileWindowModeHint}" AutomationProperties.Name="{l:T common.fileWindowModeHint}">
+    <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+      <Viewbox Classes="iconFrame">
+        <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+          <Path Classes="ico" Data="{StaticResource IconExternal}" />
+        </Canvas>
+      </Viewbox>
+      <Viewbox Classes="iconFrame small">
+        <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+          <Path Classes="ico small" Data="{StaticResource IconChevronDown}" />
+        </Canvas>
+      </Viewbox>
+    </StackPanel>
+    <Button.Flyout>
+      <MenuFlyout Placement="BottomEdgeAlignedRight">
+        <MenuItem x:Name="SameWindowItem" Header="{l:T common.sameWindow}" ToggleType="Radio"
+                  IsChecked="{Binding !OpenFilesInNewWindow, Mode=OneWay}" Click="SameWindow_Click" />
+        <MenuItem x:Name="NewWindowItem" Header="{l:T common.newWindow}" ToggleType="Radio"
+                  IsChecked="{Binding OpenFilesInNewWindow, Mode=OneWay}" Click="NewWindow_Click" />
+      </MenuFlyout>
+    </Button.Flyout>
+  </Button>
+</UserControl>

@@ -1,0 +1,30 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Windows creates this window for the Branches tray icon's NativeMenu. Styles are scoped to the tray menu. -->
+  <Style Selector="Window#AvaloniaTrayPopupRoot_Branches">
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}" />
+
+  </Style>
+  <Style Selector="Window#AvaloniaTrayPopupRoot_Branches MenuFlyoutPresenter">
+    <Setter Property="MinWidth" Value="{StaticResource TrayMenuMinWidth}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+    <Setter Property="Background" Value="{StaticResource ElevatedBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}" />
+  </Style>
+  <Style Selector="Window#AvaloniaTrayPopupRoot_Branches MenuItem">
+    <Setter Property="FontSize" Value="{StaticResource FontBody}" />
+    <Setter Property="MinHeight" Value="{DynamicResource RowHeight}" />
+    <Setter Property="Padding" Value="{DynamicResource MenuItemPadding}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+  </Style>
+  <Style Selector="Window#AvaloniaTrayPopupRoot_Branches Separator">
+    <Setter Property="Margin" Value="{StaticResource MenuSeparatorMargin}" />
+    <Setter Property="Background" Value="{StaticResource BorderSubtleBrush}" />
+  </Style>
+  <Style Selector="Window#AvaloniaTrayPopupRoot_Branches Image">
+    <Setter Property="Width" Value="{StaticResource IconSize}" />
+    <Setter Property="Height" Value="{StaticResource IconSize}" />
+    <Setter Property="Stretch" Value="Uniform" />
+  </Style>
+</Styles>

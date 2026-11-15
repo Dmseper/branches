@@ -1,0 +1,87 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
+using Branches.App.Models;
+using Branches.App.Services;
+using Branches.App.ViewModels;
+using Branches.App.Views;
+
+namespace Branches.Tests;
+
+/// <summary>Coverage is tied to the source inventory so a new screen cannot silently miss the audit.</summary>
+[Collection(nameof(LanguageCollection))]
+public sealed class DesignSurfaceTests
+{
+    public static readonly string[] Names = [
+        "BranchInputDialog", "BranchWidget", "ChoiceDialog", "CommitMessageDialog", "CommitPanelView", "CompareWindow",
+        "ConfirmDialog", "DiffWindow", "FileViewWindow", "InteractiveRebaseDialog", "MainWindow", "MergeWindow",
+        "MultiPushDialog", "PathInputDialog", "PreviewWindowSelector", "PushDialog", "RevisionFilesWindow",
+        "RevisionInputDialog", "SettingsWindow", "StashDialog", "StashPanelView", "TagDialog", "TerminalPanel"];
+
+    public static IEnumerable<object[]> Surfaces => Names.SelectMany(name => new[] { false, true }
+        .SelectMany(compact => new[] { false, true }.Select(minimum => new object[] { name, compact, minimum })));
+
+    [Fact]
+    public void EveryXamlSurfaceHasAnAuditFixture() => Assert.Equal(Names.Order(),
+        Directory.EnumerateFiles(Path.Combine(DesignSourceTests.Root, "src", "Branches.App", "Views"), "*.axaml")
+            .Select(Path.GetFileNameWithoutExtension).Order());
+
+    [AvaloniaTheory]
+    [MemberData(nameof(Surfaces))]
+    public void SurfaceActionsFitAtBothSizesAndDensities(string name, bool compact, bool minimum)
+    {
+        var language = Branches.App.Localization.L.Language;
+        ThemeService.Apply(new AppearanceSettings { Compact = compact, ReduceMotion = true });
+        Branches.App.Localization.L.SetLanguage("ru");
+        var control = Create(name);
+        var window = control as Window ?? new Window
+        {
+            Width = name == "BranchWidget" ? 480 : minimum ? 180 : 400,
+            Height = minimum ? 360 : 600, Content = control
+        };
+        if (minimum && control is Window)
+        {
+            if (window.CanResize && window.MinWidth > 0) window.Width = window.MinWidth;
+            if (window.CanResize && window.MinHeight > 0) window.Height = window.MinHeight;
+        }
+        try
+        {
+            window.Show(); DesignSystemTests.Settle(window);
+            DesignSnapshots.Save(window, "design", $"{name}-{(compact ? "compact" : "normal")}-{(minimum ? "min" : "default")}.png");
+            Assert.True(window.Bounds.Width > 0 && window.Bounds.Height > 0);
+            foreach (var button in control.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible))
+            {
+                // Scrollable content may extend beyond its viewport; it remains reachable through scrolling.
+                if (button.GetVisualAncestors().OfType<ScrollViewer>().FirstOrDefault() is { } scroll)
+                { DesignGeometry.AssertScrollableActionIsReachable(button, scroll); continue; }
+                var position = button.TranslatePoint(default, window);
+                if (position is not { } p) continue;
+                Assert.True(p.X >= -0.1 && p.Y >= -0.1 && p.X + button.Bounds.Width <= window.ClientSize.Width + 0.1 &&
+                    p.Y + button.Bounds.Height <= window.ClientSize.Height + 0.1,
+                    $"{name}/{button.Name ?? button.Content?.ToString()}: {p} {button.Bounds}; window {window.ClientSize}");
+            }
+
+        }
+        finally
+        {
+            window.Close(); ThemeService.Apply(new AppearanceSettings { ReduceMotion = true });
+            Branches.App.Localization.L.SetLanguage(language);
+        }
+    }
+
+    private static Control Create(string name)
+    {
+        var git = new FakeGitService();
+        if (name == "MainWindow") return new MainWindow(new MainWindowViewModel(git, new MemorySettingsService(new AppSettings())));
+        if (name == "CommitPanelView") return new CommitPanelView { DataContext = new CommitPanelViewModel(git, () => []) };
+        if (name == "SettingsWindow")
+        {
+            var vm = new SettingsViewModel(new Branches.App.Ide.EditorService(() => new EditorSettings(), () => { }), new EditorSettings(), null);
+            vm.AttachAppearance(new AppearanceSettings(), () => { });
+            return new SettingsWindow(vm);
+        }
+        return (Control)Activator.CreateInstance(typeof(MainWindow).Assembly.GetType("Branches.App.Views." + name)!)!;
+    }
+}

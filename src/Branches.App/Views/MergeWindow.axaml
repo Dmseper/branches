@@ -1,0 +1,198 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Branches.App.Localization"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Branches.App.ViewModels"
+        xmlns:controls="using:Branches.App.Views.Controls"
+        xmlns:local="using:Branches.App.Views"
+        x:Class="Branches.App.Views.MergeWindow"
+        x:DataType="vm:MergeViewModel"
+        Title="{l:T merge.title}"
+        Icon="avares://Branches.App/Assets/app.png"
+        Width="1320" Height="800" MinWidth="760" MinHeight="400"
+        WindowStartupLocation="CenterOwner" CanMinimize="False">
+  <Window.Styles>
+    <Style Selector="TextBlock.code, controls|CodeText.code">
+      <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+      <Setter Property="FontSize" Value="{StaticResource FontSmall}" />
+    <Setter Property="LineHeight" Value="{StaticResource CodeLineHeight}" />
+    </Style>
+    <Style Selector="Border.ours">
+      <Setter Property="Background" Value="{StaticResource MergeOursBrush}" />
+    </Style>
+    <Style Selector="Border.theirs">
+      <Setter Property="Background" Value="{StaticResource MergeTheirsBrush}" />
+    </Style>
+    <Style Selector="Border.result">
+      <Setter Property="Background" Value="{StaticResource MergeUnresolvedBrush}" />
+    </Style>
+    <Style Selector="Border.result.resolved">
+      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+    </Style>
+    <Style Selector="Border.conflict">
+      <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="{StaticResource BorderHorizontal}" />
+      <Setter Property="Margin" Value="{StaticResource InsetVerticalMicro}" />
+    </Style>
+    <Style Selector="TextBlock.side">
+      <Setter Property="FontSize" Value="{StaticResource FontCaption}" />
+    <Setter Property="LineHeight" Value="{StaticResource LineCaption}" />
+      <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.small">
+      <Setter Property="Padding" Value="{StaticResource ChipPadding}" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="FontSize" Value="{StaticResource FontSmall}" />
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="{StaticResource CodeLineHeight}" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <Border Background="{StaticResource SurfaceBrush}" Padding="{DynamicResource PanelPadding}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel>
+          <TextBlock Text="{Binding File}" FontWeight="SemiBold" FontSize="{StaticResource FontTitle}" LineHeight="{StaticResource LineTitle}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource GapIcon}" VerticalAlignment="Center" IsVisible="{Binding !SideOnly}">
+          <Button Classes="flat" Command="{Binding AcceptAllOursCommand}" Content="{l:T merge.acceptAllOurs}" />
+          <Button Classes="flat" Command="{Binding AcceptAllTheirsCommand}" Content="{l:T merge.acceptAllTheirs}" />
+          <Border Width="{StaticResource HairlineSize}" Margin="{StaticResource ToolbarPadding}" Background="{StaticResource BorderSubtleBrush}" />
+          <Button Classes="flat icon" Click="Previous_Click" ToolTip.Tip="{l:T merge.previousConflict}" AutomationProperties.Name="{l:T merge.previousConflict}">
+            <Viewbox Classes="iconFrame">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico" Data="{StaticResource IconChevronUp}" />
+              </Canvas>
+            </Viewbox>
+          </Button>
+          <Button Classes="flat icon" Click="Next_Click" ToolTip.Tip="{l:T merge.nextConflict}" AutomationProperties.Name="{l:T merge.nextConflict}">
+            <Viewbox Classes="iconFrame">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico" Data="{StaticResource IconChevronDown}" />
+              </Canvas>
+            </Viewbox>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Column headers -->
+    <Grid Grid.Row="1" ColumnDefinitions="*,2,*,2,*" Margin="{StaticResource InsetVerticalSmall}" IsVisible="{Binding !SideOnly}">
+      <TextBlock Classes="side" Text="{l:T merge.oursColumn}" Margin="{StaticResource InsetHorizontalGroup}" />
+      <TextBlock Grid.Column="2" Classes="side" Text="{l:T merge.resultColumn}" Margin="{StaticResource InsetHorizontalGroup}" />
+      <TextBlock Grid.Column="4" Classes="side" Text="{l:T merge.theirsColumn}" Margin="{StaticResource InsetHorizontalGroup}" />
+    </Grid>
+
+    <Grid Grid.Row="2">
+      <ListBox x:Name="RowsList" ItemsSource="{Binding Rows}" Background="Transparent" Padding="0" IsVisible="{Binding !SideOnly}"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.DataTemplates>
+          <!-- Already merged line: identical in all three columns -->
+          <DataTemplate DataType="vm:MergeLineViewModel">
+            <Grid ColumnDefinitions="*,2,*,2,*" MinHeight="{StaticResource CodeLineHeight}">
+              <controls:ScrollClip Scroll="{Binding $parent[local:MergeWindow].HScroll}" Offset="{Binding $parent[local:MergeWindow].HScroll.Offset}" Margin="{StaticResource TextCellInset}">
+                <controls:CodeText Classes="code" Runs="{Binding Runs}" Opacity="0.75" />
+              </controls:ScrollClip>
+              <Border Grid.Column="1" Background="{StaticResource BorderSubtleBrush}" />
+              <controls:ScrollClip Grid.Column="2" Scroll="{Binding $parent[local:MergeWindow].HScroll}" Offset="{Binding $parent[local:MergeWindow].HScroll.Offset}" Margin="{StaticResource TextCellInset}">
+                <controls:CodeText Classes="code" Runs="{Binding Runs}" />
+              </controls:ScrollClip>
+              <Border Grid.Column="3" Background="{StaticResource BorderSubtleBrush}" />
+              <controls:ScrollClip Grid.Column="4" Scroll="{Binding $parent[local:MergeWindow].HScroll}" Offset="{Binding $parent[local:MergeWindow].HScroll.Offset}" Margin="{StaticResource TextCellInset}">
+                <controls:CodeText Classes="code" Runs="{Binding Runs}" Opacity="0.75" />
+              </controls:ScrollClip>
+            </Grid>
+          </DataTemplate>
+
+          <!-- Conflict: yours | result | theirs -->
+          <DataTemplate DataType="vm:MergeConflictViewModel">
+            <Border Classes="conflict">
+              <Grid ColumnDefinitions="*,2,*,2,*" RowDefinitions="Auto,Auto">
+                <Border Classes="ours" Padding="{StaticResource ToolbarPadding}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="side" Text="{l:T merge.oursColumn}" />
+                    <Button Grid.Column="1" Classes="small" Content="{l:T merge.acceptOurs}" Command="{Binding Model.AcceptOursCommand}" />
+                  </Grid>
+                </Border>
+                <Border Grid.Row="1" Classes="ours" Padding="{StaticResource CodeCellPadding}">
+                  <controls:ScrollClip Scroll="{Binding $parent[local:MergeWindow].HScroll}" Offset="{Binding $parent[local:MergeWindow].HScroll.Offset}">
+                    <TextBlock Classes="code" Text="{Binding OursText}" />
+                  </controls:ScrollClip>
+                </Border>
+
+                <Border Grid.Column="2" Classes="result" Classes.resolved="{Binding Model.IsResolved}" Padding="{StaticResource ToolbarPadding}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="side" Text="{Binding Model.StateText}" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource GapSmall}">
+                      <Button Classes="small" Content="{l:T merge.both}" ToolTip.Tip="{l:T merge.bothTip}" Command="{Binding Model.AcceptBothCommand}" />
+                      <Button Classes="small" Content="{l:T merge.bothTheirsFirst}" ToolTip.Tip="{l:T merge.bothTheirsFirstTip}" Command="{Binding Model.AcceptBothTheirsFirstCommand}" />
+                      <Button Classes="small" Content="{l:T merge.edit}" Command="{Binding Model.EditCommand}" IsVisible="{Binding !Model.IsEditing}" />
+                      <Button Classes="small" Content="{l:T merge.reset}" Command="{Binding Model.ResetCommand}" IsVisible="{Binding Model.IsResolved}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <Border Grid.Row="1" Grid.Column="2" Classes="result" Classes.resolved="{Binding Model.IsResolved}" Padding="{StaticResource CodeCellPadding}">
+                  <Panel>
+                    <!-- Unresolved: show the common ancestor if available -->
+                    <StackPanel IsVisible="{Binding !Model.IsResolved}">
+                      <TextBlock Classes="side" Text="{l:T merge.baseHint}" IsVisible="{Binding HasBase}" FontStyle="Italic" />
+                      <TextBlock Classes="code" Text="{Binding BaseText}" Opacity="0.6" />
+                    </StackPanel>
+                    <controls:ScrollClip IsVisible="{Binding Model.ShowResult}" Scroll="{Binding $parent[local:MergeWindow].HScroll}" Offset="{Binding $parent[local:MergeWindow].HScroll.Offset}">
+                      <TextBlock Classes="code" Text="{Binding Model.ResultText}" />
+                    </controls:ScrollClip>
+                    <StackPanel IsVisible="{Binding Model.IsEditing}" Spacing="{StaticResource GapSmall}">
+                      <TextBox Text="{Binding Model.ResultText, Mode=TwoWay}" AcceptsReturn="True" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSmall}" MinHeight="{StaticResource MultilineMinHeight}" />
+                      <Button Classes="small primary" HorizontalAlignment="Right" Content="{l:T merge.applyEdit}" Command="{Binding Model.ApplyEditCommand}" />
+                    </StackPanel>
+                  </Panel>
+                </Border>
+
+                <Border Grid.Column="4" Classes="theirs" Padding="{StaticResource ToolbarPadding}">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Button Classes="small" Content="{l:T merge.acceptTheirs}" Command="{Binding Model.AcceptTheirsCommand}" />
+                    <TextBlock Grid.Column="1" Classes="side" Text="{l:T merge.theirsColumn}" HorizontalAlignment="Right" />
+                  </Grid>
+                </Border>
+                <Border Grid.Row="1" Grid.Column="4" Classes="theirs" Padding="{StaticResource CodeCellPadding}">
+                  <controls:ScrollClip Scroll="{Binding $parent[local:MergeWindow].HScroll}" Offset="{Binding $parent[local:MergeWindow].HScroll.Offset}">
+                    <TextBlock Classes="code" Text="{Binding TheirsText}" />
+                  </controls:ScrollClip>
+                </Border>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ListBox.DataTemplates>
+      </ListBox>
+
+      <!-- Binary file or deletion on one side: only side selection is available -->
+      <StackPanel IsVisible="{Binding SideOnly}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="{StaticResource GapGroup}" MaxWidth="560">
+        <TextBlock Text="{Binding SideOnlyText}" TextWrapping="Wrap" TextAlignment="Center" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="{StaticResource GapActions}">
+          <Button Content="{l:T merge.keepOurs}" Click="KeepOurs_Click" />
+          <Button Content="{l:T merge.takeTheirs}" Click="TakeTheirs_Click" />
+        </StackPanel>
+      </StackPanel>
+
+      <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+      <Border VerticalAlignment="Top" Padding="{StaticResource BannerPadding}" IsVisible="{Binding HasError}" Background="{StaticResource ErrorBackgroundBrush}"
+              BorderBrush="{StaticResource ErrorBorderBrush}" BorderThickness="{StaticResource BorderBottom}">
+        <TextBlock Text="{Binding Error}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
+      </Border>
+    </Grid>
+
+    <Border Grid.Row="3" Background="{StaticResource SurfaceBrush}" Padding="{StaticResource BannerPadding}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderTop}">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <ScrollBar Orientation="Horizontal" AllowAutoHide="False" Minimum="0" VerticalAlignment="Center" Margin="{StaticResource GapRightGroup}"
+                   Maximum="{Binding $parent[local:MergeWindow].HScroll.Maximum}" ViewportSize="{Binding $parent[local:MergeWindow].HScroll.Viewport}"
+                   Value="{Binding $parent[local:MergeWindow].HScroll.Offset, Mode=TwoWay}" IsVisible="{Binding $parent[local:MergeWindow].HScroll.IsNeeded}" />
+        <Button Grid.Column="1" x:Name="SaveButton" Classes="primary" Content="{l:T merge.saveResolved}" IsEnabled="{Binding CanSave}"
+                IsVisible="{Binding !SideOnly}" Click="Save_Click" Margin="{StaticResource GapRightActions}" />
+        <Button Grid.Column="2" Content="{l:T common.close}" IsCancel="True" Click="Close_Click" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

@@ -1,0 +1,17 @@
+Branches application icon
+
+Source: app-source.png, generated with the built-in imagegen tool.
+Regenerate platform formats with: python scripts/make-icon.py
+Dependency: Python 3 and Pillow (python -m pip install Pillow).
+The PowerShell entry point scripts/make-icon.ps1 runs the same generator.
+Resizing and format conversion preserve the source artwork and transparency.
+
+Generation prompt:
+Use case: stylized-concept.
+Asset type: production desktop application icon for Branches, a Git branch manager.
+Primary request: a premium dimensional app icon with gradients, clear Git branching symbol, restrained and elegant.
+Composition: ONE centered icon on a truly transparent square canvas, straight-on orthographic front view with no camera tilt. Rounded square dark graphite tile, generous smooth corners, almost filling canvas with about 4% transparent padding. Low shallow beveled depth, soft edge highlights and a dark teal gradient surface.
+Subject: large sculptural Git branch glyph centered on the tile, occupying about 62% of its width. Exactly three large circular endpoint nodes: upper left, lower left, upper right. One thick straight vertical trunk connecting the two left nodes; one smoothly curved branch peeling from the middle of the trunk to the upper-right node. Simple solid discs, no holes. Continuous rounded tubular form with a subtle raised bevel.
+Color palette: dark charcoal #11171C tile; luminous emerald #00DC82 transitioning to mint and turquoise #53E5DA across the branch glyph. Soft satin material with smooth gradients and controlled specular highlights.
+Lighting: soft studio key from upper left, realistic shallow relief shadows on tile, crisp silhouette, moderate depth. Beautiful sculpted software icon, readable at 16x16 and 32x32.
+Constraints: icon artwork only, no text, letters, watermark, frame outside the tile, extra symbols, extra nodes, tiny detail, scenery, checkerboard, large outer shadow, neon haze or excessive bloom. Transparent background outside the rounded tile. Square output at least 1024x1024.

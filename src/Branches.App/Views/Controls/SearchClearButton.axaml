@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Branches.App.Views.Controls"
+             xmlns:l="using:Branches.App.Localization"
+             x:Class="Branches.App.Views.Controls.SearchClearButton"
+             x:Name="Root"
+             x:DataType="controls:SearchClearButton"
+             IsVisible="{Binding Target.Text, ElementName=Root, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+  <Button Classes="flat icon" Focusable="False" Click="Clear_Click"
+          ToolTip.Tip="{l:T common.clearSearch}" AutomationProperties.Name="{l:T common.clearSearch}">
+    <Viewbox Classes="iconFrame small">
+      <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+        <Path Classes="ico small" Data="{StaticResource IconX}" />
+      </Canvas>
+    </Viewbox>
+  </Button>
+</UserControl>

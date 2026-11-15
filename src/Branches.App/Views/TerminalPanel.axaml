@@ -1,0 +1,114 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:Branches.App.Localization"
+             xmlns:vm="using:Branches.App.ViewModels"
+             x:Class="Branches.App.Views.TerminalPanel"
+             x:DataType="vm:TerminalPanelViewModel">
+  <UserControl.Styles>
+    <Style Selector="ListBox.terminalTabs">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.terminalTabs ListBoxItem">
+      <Setter Property="Padding" Value="{StaticResource TextCellInset}" />
+      <Setter Property="Margin" Value="{StaticResource GapRightSmall}" />
+      <Setter Property="MinHeight" Value="{DynamicResource ControlHeight}" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+      <Setter Property="BorderThickness" Value="{StaticResource BorderThin}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.terminalTabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource AccentMutedBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource AccentFillBrush}" />
+    </Style>
+    <Style Selector="ListBox.terminalTabs ListBoxItem Button.tabClose">
+      <Setter Property="Opacity" Value="0.55" />
+    </Style>
+    <Style Selector="ListBox.terminalTabs ListBoxItem:pointerover Button.tabClose, ListBox.terminalTabs ListBoxItem:selected Button.tabClose">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Classes="card">
+    <DockPanel>
+      <Border DockPanel.Dock="Top" Classes="cardHeader" Padding="{StaticResource ToolbarPadding}">
+        <StackPanel>
+<WrapPanel>
+          <TextBlock Text="{l:T terminal.title}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="{StaticResource GapRightGroup}" />
+
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="{StaticResource GapLeftMicro}">
+            <Button Classes="flat icon" Command="{Binding NewDefaultTabCommand}" x:Name="NewTabButton"
+                    ToolTip.Tip="{l:T terminal.newTab}" AutomationProperties.Name="{l:T terminal.newTab}">
+              <Viewbox Classes="iconFrame">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico accent" Data="{StaticResource IconPlus}" />
+                </Canvas>
+              </Viewbox>
+            </Button>
+            <Button Classes="flat icon" x:Name="ProfilesButton" Padding="{StaticResource ToolbarPadding}" Click="Profiles_Click"
+                    ToolTip.Tip="{l:T terminal.chooseShell}" AutomationProperties.Name="{l:T terminal.chooseShell}">
+              <Viewbox Classes="iconFrame small">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico" Data="{StaticResource IconChevronDown}" />
+                </Canvas>
+              </Viewbox>
+            </Button>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapMicro}" VerticalAlignment="Center">
+            <Button Classes="flat icon" x:Name="SplitRightButton" Command="{Binding SplitRightCommand}" IsEnabled="{Binding HasTabs}"
+                    ToolTip.Tip="{l:T terminal.splitRight}" AutomationProperties.Name="{l:T terminal.splitRight}">
+              <Viewbox Classes="iconFrame">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico" Data="{StaticResource IconColumns}" />
+                </Canvas>
+              </Viewbox>
+            </Button>
+            <Button Classes="flat icon" x:Name="SplitDownButton" Command="{Binding SplitDownCommand}" IsEnabled="{Binding HasTabs}"
+                    ToolTip.Tip="{l:T terminal.splitDown}" AutomationProperties.Name="{l:T terminal.splitDown}">
+              <Viewbox Classes="iconFrame">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico" Data="{StaticResource IconRows}" />
+                </Canvas>
+              </Viewbox>
+            </Button>
+            <Button Classes="flat icon" Command="{Binding HideCommand}" x:Name="HideButton"
+                    ToolTip.Tip="{l:T terminal.hide}" AutomationProperties.Name="{l:T terminal.hide}">
+              <Viewbox Classes="iconFrame">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico" Data="{StaticResource IconChevronDown}" />
+                </Canvas>
+              </Viewbox>
+            </Button>
+          </StackPanel>
+        </WrapPanel>
+<ListBox Classes="terminalTabs" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab, Mode=TwoWay}"
+                   ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                   AutomationProperties.Name="{l:T terminal.tabs}">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:TerminalTabViewModel">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapSmall}" ToolTip.Tip="{Binding Description}">
+                  <TextBlock Text="{Binding Title}" VerticalAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis" />
+                  <Button Classes="flat icon tabClose" Padding="{StaticResource InsetMicro}" MinHeight="{StaticResource SmallButtonSize}" MinWidth="{StaticResource SmallButtonSize}" VerticalAlignment="Center"
+                          Click="CloseTab_Click" ToolTip.Tip="{l:T terminal.closeTab}" AutomationProperties.Name="{l:T terminal.closeTab}">
+                    <Viewbox Classes="iconFrame small">
+                      <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                        <Path Classes="ico" Data="{StaticResource IconX}" />
+                      </Canvas>
+                    </Viewbox>
+                  </Button>
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+</StackPanel>
+      </Border>
+      <!-- Tabs are stacked with only the selected one visible: switching does not restart shells -->
+      <Panel x:Name="TabsHost" />
+    </DockPanel>
+  </Border>
+</UserControl>

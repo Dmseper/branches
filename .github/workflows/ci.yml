@@ -1,0 +1,171 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Validate release version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $version = ([xml](Get-Content src/Branches.App/Branches.App.csproj)).Project.PropertyGroup.Version
+          if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$' -or $env:RELEASE_TAG -cne "v$version") {
+            throw "Release tag must match the application version: v$version"
+          }
+      - name: Test
+        env:
+          BRANCHES_SCREENSHOT_DIR: ${{ github.workspace }}/artifacts/ui-audit
+        run: dotnet test Branches.sln --configuration Release
+      - name: Validate UI audit evidence
+        run: python scripts/check-ui-artifacts.py artifacts/ui-audit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-audit-${{ runner.os }}
+          path: artifacts/ui-audit
+          if-no-files-found: error
+          retention-days: 7
+
+  package-windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Install Inno Setup
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
+        shell: pwsh
+      - name: Publish
+        run: ./scripts/publish.ps1 -Runtime win-x64
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Branches-win-x64-portable
+          path: artifacts/Branches-win-x64-portable.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Branches-win-x64-setup
+          path: artifacts/Branches-win-x64-setup.exe
+          if-no-files-found: error
+
+  package-linux:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish tar.gz
+        run: ./scripts/publish.ps1 -Runtime linux-x64
+        shell: pwsh
+      - name: AppImage
+        run: |
+          sudo apt-get update && sudo apt-get install -y libfuse2
+          curl -sSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          APPIMAGETOOL="$PWD/appimagetool" bash scripts/package-appimage.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Branches-linux-x64
+          path: |
+            artifacts/Branches-linux-x64.tar.gz
+            artifacts/Branches-x86_64.AppImage
+          if-no-files-found: error
+
+  package-macos:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish .app
+        run: |
+          ./scripts/publish.ps1 -Runtime osx-arm64
+          ./scripts/publish.ps1 -Runtime osx-x64
+        shell: pwsh
+      # Ad-hoc signing on real macOS: Apple Silicon does not run unsigned code.
+      - name: Sign ad-hoc
+        run: |
+          for arch in arm64 x64; do
+            dir="$(mktemp -d)"
+            ditto -x -k "artifacts/Branches-macos-$arch.zip" "$dir"
+            codesign --force --deep -s - "$dir/Branches.app"
+            rm "artifacts/Branches-macos-$arch.zip"
+            (cd "$dir" && ditto -c -k --keepParent Branches.app "$GITHUB_WORKSPACE/artifacts/Branches-macos-$arch.zip" && zip -q "$GITHUB_WORKSPACE/artifacts/Branches-macos-$arch.zip" README-macOS.txt)
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Branches-macos
+          path: artifacts/Branches-macos-*.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [package-windows, package-linux, package-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Branches-*
+          merge-multiple: true
+          path: release
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cd release
+          files=(
+            Branches-win-x64-setup.exe
+            Branches-win-x64-portable.zip
+            Branches-linux-x64.tar.gz
+            Branches-x86_64.AppImage
+            Branches-macos-arm64.zip
+            Branches-macos-x64.zip
+          )
+          for file in "${files[@]}"; do
+            test -s "$file"
+          done
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          options=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            options+=(--prerelease)
+          fi
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${files[@]}" SHA256SUMS.txt --clobber
+          else
+            gh release create "$RELEASE_TAG" "${files[@]}" SHA256SUMS.txt \
+              --verify-tag --generate-notes --title "Branches $RELEASE_TAG" "${options[@]}"
+          fi

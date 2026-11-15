@@ -1,0 +1,359 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="using:System">
+  <!--
+    Design tokens: all interface colors, sizes, radii, and durations. Window markup does not use color literals
+    (enforced by DesignTokenTests). ThemeService changes accent, density, and animations at runtime:
+    accent brushes are recolored in place, and density sizes are supplied through DynamicResource.
+  -->
+
+  <!-- Fonts -->
+  <FontFamily x:Key="MonoFont">JetBrains Mono, Cascadia Mono, Consolas, Menlo, SF Mono, DejaVu Sans Mono, Liberation Mono, Noto Sans Mono, monospace</FontFamily>
+  <sys:Double x:Key="FontCaption">11</sys:Double>
+  <sys:Double x:Key="FontSmall">12</sys:Double>
+  <sys:Double x:Key="FontBody">13</sys:Double>
+  <sys:Double x:Key="FontTitle">15</sys:Double>
+  <sys:Double x:Key="FontHeading">18</sys:Double>
+
+  <!-- Radii -->
+  <CornerRadius x:Key="RadiusSm">4</CornerRadius>
+  <CornerRadius x:Key="RadiusMd">6</CornerRadius>
+  <CornerRadius x:Key="RadiusLg">10</CornerRadius>
+  <CornerRadius x:Key="RadiusXl">14</CornerRadius>
+
+  <!-- Density (ThemeService substitutes compact values) -->
+  <sys:Double x:Key="RowHeight">28</sys:Double>
+  <sys:Double x:Key="ControlHeight">32</sys:Double>
+  <sys:Double x:Key="IconButtonSize">32</sys:Double>
+  <sys:Double x:Key="SegmentHeight">32</sys:Double>
+  <sys:Double x:Key="EditableRowHeight">40</sys:Double>
+  <sys:Double x:Key="CodeLineHeight">20</sys:Double>
+  <Thickness x:Key="PanelPadding">12</Thickness>
+  <Thickness x:Key="DialogPadding">24</Thickness>
+  <Thickness x:Key="InputPadding">8,4</Thickness>
+  <Thickness x:Key="GhostPadding">8,4</Thickness>
+  <Thickness x:Key="ListItemPadding">8,4</Thickness>
+  <Thickness x:Key="ButtonPadding">12,4</Thickness>
+
+  <!-- Animation durations (ThemeService sets them to zero for Reduce motion) -->
+  <sys:TimeSpan x:Key="MotionFast">0:0:0.12</sys:TimeSpan>
+  <sys:TimeSpan x:Key="MotionBase">0:0:0.18</sys:TimeSpan>
+  <sys:TimeSpan x:Key="MotionSlow">0:0:0.26</sys:TimeSpan>
+
+  <!-- Surfaces: a deep, cool-toned background with card panels on top -->
+  <Color x:Key="BaseColor">#0F1115</Color>
+  <Color x:Key="SurfaceColor">#16191F</Color>
+  <Color x:Key="ElevatedColor">#1D2129</Color>
+  <Color x:Key="InsetColor">#0C0E12</Color>
+  <Color x:Key="HoverColor">#0FFFFFFF</Color>
+  <Color x:Key="PressedColor">#1AFFFFFF</Color>
+  <Color x:Key="BorderSubtleColor">#12FFFFFF</Color>
+  <Color x:Key="BorderDefaultColor">#1CFFFFFF</Color>
+  <Color x:Key="BorderStrongColor">#2EFFFFFF</Color>
+  <Color x:Key="ShadowColor">#73000000</Color>
+
+  <!-- Text -->
+  <Color x:Key="TextPrimaryColor">#E6E8EE</Color>
+  <Color x:Key="TextSecondaryColor">#9AA1AE</Color>
+  <Color x:Key="TextTertiaryColor">#929AAA</Color>
+  <Color x:Key="TextOnAccentColor">#FFFFFF</Color>
+
+  <!-- Accent (Nuxt-like green by default; recolored by ThemeService) -->
+  <Color x:Key="AccentColor">#00DC82</Color>
+  <Color x:Key="AccentHoverColor">#24E191</Color>
+  <Color x:Key="AccentMutedColor">#2E00DC82</Color>
+  <Color x:Key="AccentTextColor">#61E9B1</Color>
+  <!-- Fluent accent (checkboxes, toggles, text selection) -->
+  <Color x:Key="SystemAccentColor">#00DC82</Color>
+  <Color x:Key="SystemAccentColorLight1">#24E191</Color>
+  <Color x:Key="SystemAccentColorLight2">#61E9B1</Color>
+  <Color x:Key="SystemAccentColorLight3">#99F1CD</Color>
+  <Color x:Key="SystemAccentColorDark1">#00C272</Color>
+  <Color x:Key="SystemAccentColorDark2">#00A562</Color>
+  <Color x:Key="SystemAccentColorDark3">#00844E</Color>
+
+  <!-- Statuses -->
+  <Color x:Key="SuccessColor">#4CC57A</Color>
+  <Color x:Key="SuccessMutedColor">#244CC57A</Color>
+  <Color x:Key="WarningColor">#E8B04B</Color>
+  <Color x:Key="WarningMutedColor">#24E8B04B</Color>
+  <Color x:Key="DangerColor">#F0616D</Color>
+  <Color x:Key="DangerTextColor">#FF8A94</Color>
+  <Color x:Key="DangerMutedColor">#24F0616D</Color>
+  <Color x:Key="InfoColor">#5B9BFF</Color>
+  <Color x:Key="RemoteColor">#C792EA</Color>
+  <Color x:Key="RemoteMutedColor">#24C792EA</Color>
+  <Color x:Key="NeutralMutedColor">#1FFFFFFF</Color>
+
+  <!-- File statuses: shared by the tree, diff, and Commit window -->
+  <Color x:Key="FileAddedColor">#5FD08A</Color>
+  <Color x:Key="FileModifiedColor">#6EA8FE</Color>
+  <Color x:Key="FileDeletedColor">#F0616D</Color>
+  <Color x:Key="FileRenamedColor">#E8B04B</Color>
+  <Color x:Key="FileUntrackedColor">#E58A5C</Color>
+
+  <!-- Diff and merge -->
+  <Color x:Key="DiffAddedColor">#0C2116</Color>
+  <Color x:Key="DiffRemovedColor">#29171D</Color>
+  <Color x:Key="DiffEmptyColor">#111318</Color>
+  <Color x:Key="DiffHunkColor">#1B1F27</Color>
+  <Color x:Key="MergeOursColor">#1D2A48</Color>
+  <Color x:Key="MergeTheirsColor">#1C3A2B</Color>
+  <Color x:Key="MergeUnresolvedColor">#3D2529</Color>
+
+  <!-- Surface and text brushes -->
+  <SolidColorBrush x:Key="BaseBrush" Color="{StaticResource BaseColor}" />
+  <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}" />
+  <SolidColorBrush x:Key="ElevatedBrush" Color="{StaticResource ElevatedColor}" />
+  <SolidColorBrush x:Key="InsetBrush" Color="{StaticResource InsetColor}" />
+  <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}" />
+  <SolidColorBrush x:Key="PressedBrush" Color="{StaticResource PressedColor}" />
+  <SolidColorBrush x:Key="BorderSubtleBrush" Color="{StaticResource BorderSubtleColor}" />
+  <SolidColorBrush x:Key="BorderDefaultBrush" Color="{StaticResource BorderDefaultColor}" />
+  <SolidColorBrush x:Key="BorderStrongBrush" Color="{StaticResource BorderStrongColor}" />
+  <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextPrimaryColor}" />
+  <SolidColorBrush x:Key="SecondaryTextBrush" Color="{StaticResource TextSecondaryColor}" />
+  <SolidColorBrush x:Key="TertiaryTextBrush" Color="{StaticResource TextTertiaryColor}" />
+  <SolidColorBrush x:Key="OnAccentBrush" Color="{StaticResource TextOnAccentColor}" />
+
+  <!-- Accent brushes: recolored by ThemeService -->
+  <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
+  <SolidColorBrush x:Key="AccentFillBrush" Color="{StaticResource AccentColor}" />
+  <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHoverColor}" />
+  <SolidColorBrush x:Key="AccentMutedBrush" Color="{StaticResource AccentMutedColor}" />
+  <SolidColorBrush x:Key="AccentTextBrush" Color="{StaticResource AccentTextColor}" />
+  <SolidColorBrush x:Key="SelectionBrush" Color="{StaticResource AccentMutedColor}" />
+  <SolidColorBrush x:Key="FocusBrush" Color="{StaticResource AccentColor}" />
+  <!-- Text on accent fills: white or near-black, whichever contrasts best with the selected accent -->
+  <SolidColorBrush x:Key="AccentForegroundBrush" Color="#101216" />
+  <SolidColorBrush x:Key="DangerForegroundBrush" Color="#101216" />
+
+  <!-- Statuses -->
+  <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
+  <SolidColorBrush x:Key="SuccessMutedBrush" Color="{StaticResource SuccessMutedColor}" />
+  <SolidColorBrush x:Key="RemoteBrush" Color="{StaticResource RemoteColor}" />
+  <SolidColorBrush x:Key="RemoteMutedBrush" Color="{StaticResource RemoteMutedColor}" />
+  <SolidColorBrush x:Key="StarBrush" Color="{StaticResource WarningColor}" />
+  <SolidColorBrush x:Key="WarningMutedBrush" Color="{StaticResource WarningMutedColor}" />
+  <SolidColorBrush x:Key="NeutralMutedBrush" Color="{StaticResource NeutralMutedColor}" />
+  <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
+  <SolidColorBrush x:Key="InfoBrush" Color="{StaticResource InfoColor}" />
+  <SolidColorBrush x:Key="ErrorBackgroundBrush" Color="#2A181C" />
+  <SolidColorBrush x:Key="ErrorBorderBrush" Color="#5C2A33" />
+  <SolidColorBrush x:Key="ErrorTextBrush" Color="{StaticResource DangerTextColor}" />
+  <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#262013" />
+  <SolidColorBrush x:Key="WarningBorderBrush" Color="#5A4721" />
+  <SolidColorBrush x:Key="WarningTextBrush" Color="#F2CD7E" />
+
+  <SolidColorBrush x:Key="FileAddedBrush" Color="{StaticResource FileAddedColor}" />
+  <SolidColorBrush x:Key="FileModifiedBrush" Color="{StaticResource FileModifiedColor}" />
+  <SolidColorBrush x:Key="FileDeletedBrush" Color="{StaticResource FileDeletedColor}" />
+  <SolidColorBrush x:Key="FileRenamedBrush" Color="{StaticResource FileRenamedColor}" />
+  <SolidColorBrush x:Key="FileUntrackedBrush" Color="{StaticResource FileUntrackedColor}" />
+
+  <SolidColorBrush x:Key="DiffAddedBrush" Color="{StaticResource DiffAddedColor}" />
+  <SolidColorBrush x:Key="DiffRemovedBrush" Color="{StaticResource DiffRemovedColor}" />
+  <SolidColorBrush x:Key="DiffEmptyBrush" Color="{StaticResource DiffEmptyColor}" />
+  <SolidColorBrush x:Key="DiffHunkBrush" Color="{StaticResource DiffHunkColor}" />
+  <SolidColorBrush x:Key="MergeOursBrush" Color="{StaticResource MergeOursColor}" />
+  <SolidColorBrush x:Key="MergeTheirsBrush" Color="{StaticResource MergeTheirsColor}" />
+  <SolidColorBrush x:Key="MergeUnresolvedBrush" Color="{StaticResource MergeUnresolvedColor}" />
+
+  <!-- Shadows -->
+  <BoxShadows x:Key="ShadowElevated">0 8 24 0 #73000000</BoxShadows>
+  <BoxShadows x:Key="ShadowDialog">0 16 48 0 #8C000000</BoxShadows>
+
+  <!-- Fluent resource overrides: input fields, buttons, menus, tooltips -->
+  <SolidColorBrush x:Key="TextControlBackground" Color="{StaticResource InsetColor}" />
+  <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="{StaticResource InsetColor}" />
+  <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="{StaticResource InsetColor}" />
+  <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="{StaticResource InsetColor}" />
+  <SolidColorBrush x:Key="TextControlBorderBrush" Color="{StaticResource BorderDefaultColor}" />
+  <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{StaticResource BorderStrongColor}" />
+  <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{StaticResource AccentColor}" />
+  <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="{StaticResource BorderSubtleColor}" />
+  <SolidColorBrush x:Key="TextControlForeground" Color="{StaticResource TextPrimaryColor}" />
+  <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="{StaticResource TextPrimaryColor}" />
+  <SolidColorBrush x:Key="TextControlForegroundFocused" Color="{StaticResource TextPrimaryColor}" />
+  <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="{StaticResource TextTertiaryColor}" />
+  <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="{StaticResource TextTertiaryColor}" />
+  <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="{StaticResource TextTertiaryColor}" />
+  <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="{StaticResource AccentMutedColor}" />
+
+  <SolidColorBrush x:Key="ButtonBackground" Color="{StaticResource NeutralMutedColor}" />
+  <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{StaticResource BorderStrongColor}" />
+  <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{StaticResource PressedColor}" />
+  <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="{StaticResource HoverColor}" />
+  <SolidColorBrush x:Key="ButtonBorderBrush" Color="Transparent" />
+  <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+  <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+  <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
+  <SolidColorBrush x:Key="ButtonForeground" Color="{StaticResource TextPrimaryColor}" />
+  <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="{StaticResource TextPrimaryColor}" />
+  <SolidColorBrush x:Key="ButtonForegroundPressed" Color="{StaticResource TextPrimaryColor}" />
+  <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="{StaticResource TextTertiaryColor}" />
+
+  <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="{StaticResource ElevatedColor}" />
+  <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="{StaticResource BorderDefaultColor}" />
+  <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="{StaticResource ElevatedColor}" />
+  <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="{StaticResource BorderDefaultColor}" />
+  <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="{StaticResource HoverColor}" />
+  <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="{StaticResource PressedColor}" />
+  <SolidColorBrush x:Key="MenuFlyoutItemBackgroundDisabled" Color="Transparent" />
+  <SolidColorBrush x:Key="MenuFlyoutItemKeyboardAcceleratorTextForeground" Color="{StaticResource TextTertiaryColor}" />
+  <SolidColorBrush x:Key="MenuFlyoutSeparatorBackground" Color="{StaticResource BorderSubtleColor}" />
+  <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="{StaticResource ElevatedColor}" />
+  <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="{StaticResource BorderDefaultColor}" />
+  <SolidColorBrush x:Key="AutoCompleteBoxSuggestionsListBackground" Color="{StaticResource ElevatedColor}" />
+  <SolidColorBrush x:Key="AutoCompleteBoxSuggestionsListBorderBrush" Color="{StaticResource BorderDefaultColor}" />
+  <SolidColorBrush x:Key="ComboBoxBackground" Color="{StaticResource InsetColor}" />
+  <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="{StaticResource InsetColor}" />
+  <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="{StaticResource BorderDefaultColor}" />
+  <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="{StaticResource BorderStrongColor}" />
+  <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="{StaticResource HoverColor}" />
+  <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="{StaticResource AccentMutedColor}" />
+  <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="{StaticResource AccentMutedColor}" />
+  <SolidColorBrush x:Key="ToolTipBackground" Color="{StaticResource ElevatedColor}" />
+  <SolidColorBrush x:Key="ToolTipBorderBrush" Color="{StaticResource BorderDefaultColor}" />
+  <SolidColorBrush x:Key="ToolTipForeground" Color="{StaticResource TextPrimaryColor}" />
+
+  <!-- Semantic geometry: see docs/design/design-system.md. -->
+  <sys:Double x:Key="OverlineTracking">0.6</sys:Double>
+  <Thickness x:Key="ChipPadding">6,2</Thickness>
+  <Thickness x:Key="SegmentPadding">4,0</Thickness>
+  <Thickness x:Key="BorderThin">1</Thickness>
+  <Thickness x:Key="BannerPadding">12,8</Thickness>
+  <sys:Double x:Key="IconStroke">2.4</sys:Double>
+  <Thickness x:Key="ToolbarPadding">8,4</Thickness>
+  <Thickness x:Key="InsetHorizontalMicro">2,0</Thickness>
+  <Thickness x:Key="InsetSmall">4</Thickness>
+  <Thickness x:Key="TextCellInset">12,0,4,0</Thickness>
+  <Thickness x:Key="GapLeftGroup">12,0,0,0</Thickness>
+  <Thickness x:Key="NoticeIconMargin">0,2,8,0</Thickness>
+  <sys:Double x:Key="GapMicro">2</sys:Double>
+  <Thickness x:Key="InsetMicro">2</Thickness>
+  <Thickness x:Key="GapBottomActions">0,0,0,8</Thickness>
+  <Thickness x:Key="GapBottomGroup">0,0,0,12</Thickness>
+  <Thickness x:Key="GapBottomMicro">0,0,0,2</Thickness>
+  <sys:Double x:Key="GapActions">8</sys:Double>
+  <Thickness x:Key="GapRightSmall">0,0,4,0</Thickness>
+  <Thickness x:Key="GapRightActions">0,0,8,0</Thickness>
+  <Thickness x:Key="GapLeftActions">8,0,0,0</Thickness>
+  <Thickness x:Key="GapLeftSmall">4,0,0,0</Thickness>
+  <Thickness x:Key="InsetHorizontalIcon">6,0</Thickness>
+  <Thickness x:Key="GapTopGroup">0,12,0,0</Thickness>
+  <Thickness x:Key="GapTopDialog">0,20,0,0</Thickness>
+  <Thickness x:Key="GapTopActions">0,8,0,0</Thickness>
+  <sys:Double x:Key="GapIcon">6</sys:Double>
+  <Thickness x:Key="InsetHorizontalActions">8,0</Thickness>
+  <CornerRadius x:Key="MarkerRadius">2</CornerRadius>
+  <Thickness x:Key="InsetSection">16</Thickness>
+  <Thickness x:Key="InsetActions">8</Thickness>
+  <Thickness x:Key="GapLeftMicro">2,0,0,0</Thickness>
+  <Thickness x:Key="GapLeftIcon">6,0,0,0</Thickness>
+  <Thickness x:Key="BorderBottom">0,0,0,1</Thickness>
+  <Thickness x:Key="GapTopSmall">0,4,0,0</Thickness>
+  <CornerRadius x:Key="AlertRadius">18</CornerRadius>
+  <Thickness x:Key="GapRightGroup">0,0,12,0</Thickness>
+  <Thickness x:Key="InsetHorizontalGroup">12,0</Thickness>
+  <Thickness x:Key="InsetWelcome">40</Thickness>
+  <sys:Double x:Key="GapSmall">4</sys:Double>
+  <Thickness x:Key="InsetVerticalMicro">0,2</Thickness>
+  <Thickness x:Key="GapTopMicro">0,2,0,0</Thickness>
+  <Thickness x:Key="GapTopIcon">0,6,0,0</Thickness>
+  <Thickness x:Key="GapRightMicro">0,0,2,0</Thickness>
+  <Thickness x:Key="GapRightIcon">0,0,6,0</Thickness>
+  <Thickness x:Key="InsetHorizontalSmall">4,0</Thickness>
+  <Thickness x:Key="GapRightPage">0,0,24,0</Thickness>
+  <sys:Double x:Key="EmptyIconStroke">0.975</sys:Double>
+  <CornerRadius x:Key="AvatarLargeRadius">14</CornerRadius>
+  <Thickness x:Key="ItemTrailingGap">0,0,4,4</Thickness>
+  <Thickness x:Key="InsetPage">24</Thickness>
+  <sys:Double x:Key="GapGroup">12</sys:Double>
+  <sys:Double x:Key="WelcomeIconStroke">0.6</sys:Double>
+  <Thickness x:Key="GapRightSection">0,0,16,0</Thickness>
+  <sys:Double x:Key="RailIconStroke">2.1333</sys:Double>
+  <CornerRadius x:Key="AvatarRadius">10</CornerRadius>
+  <Thickness x:Key="InsetVerticalSmall">0,4</Thickness>
+  <Thickness x:Key="CodeCellPadding">12,2,4,4</Thickness>
+  <Thickness x:Key="BorderTop">0,1,0,0</Thickness>
+  <Thickness x:Key="BorderHorizontal">0,1</Thickness>
+  <Thickness x:Key="GapTopSection">0,16,0,0</Thickness>
+  <Thickness x:Key="InsetGroup">12</Thickness>
+  <CornerRadius x:Key="SwatchRadius">16</CornerRadius>
+  <Thickness x:Key="BorderFocus">2</Thickness>
+  <sys:Double x:Key="LineCaption">16</sys:Double>
+  <sys:Double x:Key="LineSmall">16</sys:Double>
+  <sys:Double x:Key="LineBody">20</sys:Double>
+  <sys:Double x:Key="LineTitle">20</sys:Double>
+  <sys:Double x:Key="LineHeading">24</sys:Double>
+  <sys:Double x:Key="IconCanvasSize">24</sys:Double>
+  <sys:Double x:Key="IconSize">16</sys:Double>
+  <sys:Double x:Key="IconSmallSize">12</sys:Double>
+  <sys:Double x:Key="RailIconSize">18</sys:Double>
+  <sys:Double x:Key="SmallButtonSize">24</sys:Double>
+  <sys:Double x:Key="SplitterSize">6</sys:Double>
+  <sys:Double x:Key="TerminalPaneMinWidth">200</sys:Double>
+  <sys:Double x:Key="TerminalPaneMinHeight">60</sys:Double>
+  <sys:Double x:Key="WidgetSubmenuWidth">360</sys:Double>
+  <sys:Double x:Key="WidgetMaxHeight">540</sys:Double>
+  <BoxShadows x:Key="ShadowPopup">0 4 16 0 #60000000</BoxShadows>
+  <BoxShadows x:Key="ShadowFrame">0 2 10 2 #80000000</BoxShadows>
+  <Thickness x:Key="TerminalPadding">8,4</Thickness>
+  <Thickness x:Key="NestedContentIndent">28,0,0,0</Thickness>
+  <Thickness x:Key="TitleBarWindowsPadding">8,6,140,6</Thickness>
+  <Thickness x:Key="TitleBarMacPadding">80,6,8,6</Thickness>
+  <sys:Double x:Key="HairlineSize">1</sys:Double>
+  <sys:Double x:Key="GraphNodeSize">8</sys:Double>
+  <sys:Double x:Key="CaptionGlyphSize">11</sys:Double>
+  <sys:Double x:Key="MarkerSize">12</sys:Double>
+  <sys:Double x:Key="AvatarSize">20</sys:Double>
+  <sys:Double x:Key="TreeIconSlot">22</sys:Double>
+  <sys:Double x:Key="AvatarLargeSize">28</sys:Double>
+  <sys:Double x:Key="EmptyIconSize">32</sys:Double>
+  <sys:Double x:Key="AlertFrameSize">36</sys:Double>
+  <sys:Double x:Key="CaptionButtonWidth">40</sys:Double>
+  <sys:Double x:Key="WelcomeIconSize">48</sys:Double>
+  <sys:Double x:Key="SkeletonAuthorWidth">72</sys:Double>
+  <sys:Double x:Key="StatusProgressWidth">80</sys:Double>
+  <sys:Double x:Key="FilterPopupWidth">280</sys:Double>
+  <sys:Double x:Key="RepositoryPopupWidth">360</sys:Double>
+  <sys:Double x:Key="WidgetWidth">460</sys:Double>
+  <sys:Double x:Key="ProgressThickness">2</sys:Double>
+  <sys:Double x:Key="SkeletonLineHeight">8</sys:Double>
+  <sys:Double x:Key="SwatchSize">22</sys:Double>
+  <sys:Double x:Key="MessageEditorHeight">96</sys:Double>
+  <sys:Double x:Key="RailButtonSize">36</sys:Double>
+  <sys:Double x:Key="CaptionButtonHeight">32</sys:Double>
+  <sys:Double x:Key="RailWidth">52</sys:Double>
+  <sys:Double x:Key="TitleBarHeight">44</sys:Double>
+  <sys:Double x:Key="MultilineMinHeight">72</sys:Double>
+  <sys:Double x:Key="SkeletonMinWidth">40</sys:Double>
+  <sys:Double x:Key="RepositoryFilterMinWidth">160</sys:Double>
+  <sys:Double x:Key="SearchMinWidth">160</sys:Double>
+  <sys:Double x:Key="TrayMenuMinWidth">192</sys:Double>
+  <sys:Double x:Key="LogMinWidth">330</sys:Double>
+  <sys:Double x:Key="ToolPanelMinHeight">320</sys:Double>
+  <Thickness x:Key="CaptionButtonsMargin">0,6,8,0</Thickness>
+  <Thickness x:Key="FlyoutBorderThemePadding">4</Thickness>
+  <Thickness x:Key="MenuFlyoutScrollerMargin">0</Thickness>
+  <Thickness x:Key="MenuIconPresenterMargin">0,0,8,0</Thickness>
+  <Thickness x:Key="MenuItemPadding">12,4</Thickness>
+  <Thickness x:Key="MenuPanelPadding">4</Thickness>
+  <Thickness x:Key="MenuSeparatorMargin">12,4</Thickness>
+  <CornerRadius x:Key="OverlayCornerRadius">10</CornerRadius>
+  <Thickness x:Key="ComboBoxDropdownBorderPadding">4</Thickness>
+  <Thickness x:Key="AutoCompleteListPadding">4</Thickness>
+  <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#101216" />
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="{StaticResource AccentColor}" />
+  <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#101216" />
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="{StaticResource AccentHoverColor}" />
+  <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#101216" />
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="{StaticResource AccentColor}" />
+  <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundIndeterminate" Color="#101216" />
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminate" Color="{StaticResource AccentColor}" />
+  <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundIndeterminatePointerOver" Color="#101216" />
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminatePointerOver" Color="{StaticResource AccentHoverColor}" />
+  <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundIndeterminatePressed" Color="#101216" />
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminatePressed" Color="{StaticResource AccentColor}" />
+</ResourceDictionary>

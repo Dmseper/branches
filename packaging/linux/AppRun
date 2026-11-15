@@ -1,0 +1,4 @@
+#!/bin/sh
+# AppImage entry point: run the application from the image directory with the supplied arguments.
+here="$(dirname "$(readlink -f "$0")")"
+exec "$here/usr/lib/branches/Branches.App" "$@"

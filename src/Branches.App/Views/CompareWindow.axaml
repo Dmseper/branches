@@ -1,0 +1,128 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Branches.App.Localization"
+        xmlns:views="using:Branches.App.Views"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Branches.App.ViewModels"
+        xmlns:models="using:Branches.App.Models"
+        x:Class="Branches.App.Views.CompareWindow"
+        x:DataType="vm:CompareViewModel"
+        Title="{l:T compare.title}"
+        Icon="avares://Branches.App/Assets/app.png"
+        Width="1100" Height="680" MinWidth="640" MinHeight="360"
+        WindowStartupLocation="CenterOwner">
+
+
+  <Grid RowDefinitions="Auto,*">
+    <Border Grid.Row="0" Background="{StaticResource SurfaceBrush}" Padding="{DynamicResource PanelPadding}"
+            BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}">
+      <StackPanel>
+        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="{StaticResource FontTitle}" LineHeight="{StaticResource LineTitle}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Text="{Binding Subtitle}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <Grid Grid.Row="1" x:Name="Body">
+      <Grid ColumnDefinitions="*,Auto,*">
+        <Grid x:Name="CommitsColumn" RowDefinitions="*,Auto,*" IsVisible="{Binding ShowCommits}">
+          <Grid RowDefinitions="Auto,*">
+            <TextBlock Text="{Binding LeftTitle}" FontWeight="SemiBold" Margin="{DynamicResource PanelPadding}" />
+            <ListBox Grid.Row="1" Background="Transparent" ItemsSource="{Binding Left}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="models:CommitSummary">
+                  <Grid ColumnDefinitions="76,*,Auto">
+                    <TextBlock Text="{Binding ShortHash}" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Subject}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding Author}" Margin="{StaticResource GapLeftGroup}" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+          <GridSplitter Grid.Row="1" ResizeDirection="Rows" Height="{StaticResource SplitterSize}" HorizontalAlignment="Stretch" Background="{StaticResource BorderSubtleBrush}" />
+          <Grid Grid.Row="2" RowDefinitions="Auto,*">
+            <TextBlock Text="{Binding RightTitle}" FontWeight="SemiBold" Margin="{DynamicResource PanelPadding}" />
+            <ListBox Grid.Row="1" Background="Transparent" ItemsSource="{Binding Right}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="models:CommitSummary">
+                  <Grid ColumnDefinitions="76,*,Auto">
+                    <TextBlock Text="{Binding ShortHash}" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Subject}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding Author}" Margin="{StaticResource GapLeftGroup}" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+        </Grid>
+
+        <GridSplitter Grid.Column="1" x:Name="ColumnSplitter" ResizeDirection="Columns" Width="{StaticResource SplitterSize}" VerticalAlignment="Stretch" Background="{StaticResource BorderSubtleBrush}" IsVisible="{Binding ShowCommits}" />
+
+        <Grid x:Name="FilesColumn" Grid.Column="2" RowDefinitions="Auto,*" Background="{StaticResource SurfaceBrush}">
+          <Grid ColumnDefinitions="*,Auto,Auto" Margin="{StaticResource ToolbarPadding}">
+            <TextBlock Text="{Binding FilesTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <ToggleButton Grid.Column="1" Classes="flat icon" IsChecked="{Binding FlatFiles, Mode=TwoWay}" IsVisible="{Binding HasFiles}"
+                          ToolTip.Tip="{l:T common.flatListInsteadTree}" AutomationProperties.Name="{l:T common.flatListInsteadTree}">
+              <Viewbox Classes="iconFrame">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico" Data="{StaticResource IconListTree}" />
+                </Canvas>
+              </Viewbox>
+            </ToggleButton>
+            <views:PreviewWindowSelector x:Name="WindowSelector" Grid.Column="2" Margin="{StaticResource GapLeftSmall}" />
+          </Grid>
+          <TreeView x:Name="FilesTree" Grid.Row="1" Background="Transparent" Margin="{StaticResource ToolbarPadding}"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile, Mode=TwoWay}"
+                    DoubleTapped="FilesTree_DoubleTapped">
+            <TreeView.Styles>
+              <Style Selector="TreeViewItem" x:DataType="vm:FileNodeViewModel">
+                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+              </Style>
+            </TreeView.Styles>
+            <TreeView.DataTemplates>
+              <TreeDataTemplate x:DataType="vm:FileNodeViewModel" ItemsSource="{Binding Children}">
+                <Grid ColumnDefinitions="22,Auto,*,Auto" ToolTip.Tip="{Binding ToolTipText}">
+                  <Viewbox Classes="iconFrame" IsVisible="{Binding IsDirectory}">
+                    <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                      <Path Classes="ico" Data="{StaticResource IconFolder}" />
+                    </Canvas>
+                  </Viewbox>
+                  <Viewbox Classes="iconFrame" IsVisible="{Binding IsAdded}">
+                    <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                      <Path Classes="ico added" Data="{StaticResource IconFile}" />
+                    </Canvas>
+                  </Viewbox>
+                  <Viewbox Classes="iconFrame" IsVisible="{Binding IsModified}">
+                    <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                      <Path Classes="ico modified" Data="{StaticResource IconFile}" />
+                    </Canvas>
+                  </Viewbox>
+                  <Viewbox Classes="iconFrame" IsVisible="{Binding IsDeleted}">
+                    <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                      <Path Classes="ico deleted" Data="{StaticResource IconFile}" />
+                    </Canvas>
+                  </Viewbox>
+                  <Viewbox Classes="iconFrame" IsVisible="{Binding IsRenamed}">
+                    <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                      <Path Classes="ico renamed" Data="{StaticResource IconFile}" />
+                    </Canvas>
+                  </Viewbox>
+                  <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                             Classes.added="{Binding IsAdded}" Classes.modified="{Binding IsModified}"
+                             Classes.deleted="{Binding IsDeleted}" Classes.renamed="{Binding IsRenamed}" />
+                  <TextBlock Grid.Column="2" Text="{Binding SecondaryText}" IsVisible="{Binding HasSecondaryText}" Margin="{StaticResource GapLeftActions}"
+                             VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" />
+                  <TextBlock Grid.Column="3" Text="{Binding CountText}" IsVisible="{Binding IsDirectory}" Margin="{StaticResource TextCellInset}"
+                             VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" />
+                </Grid>
+              </TreeDataTemplate>
+            </TreeView.DataTemplates>
+          </TreeView>
+        </Grid>
+      </Grid>
+
+      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource SecondaryTextBrush}"
+                 IsVisible="{Binding IsEmpty}" Text="{Binding EmptyText}" />
+    </Grid>
+  </Grid>
+</Window>

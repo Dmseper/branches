@@ -1,0 +1,173 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Branches.App.Localization"
+             xmlns:controls="using:Branches.App.Views.Controls"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Branches.App.ViewModels"
+             xmlns:views="using:Branches.App.Views"
+             x:Class="Branches.App.Views.CommitPanelView"
+             x:DataType="vm:CommitPanelViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="CheckBox.node">
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="{StaticResource TextCellInset}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+
+  <controls:MinimumViewport HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+  <Grid MinHeight="{StaticResource ToolPanelMinHeight}" RowDefinitions="Auto,*,Auto,Auto">
+    <!-- Actions for selected files -->
+    <WrapPanel Margin="{StaticResource ToolbarPadding}">
+      <Button Classes="flat icon" Click="Refresh_Click" ToolTip.Tip="{l:T common.refresh}" AutomationProperties.Name="{l:T common.refresh}">
+        <Viewbox Classes="iconFrame">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico" Data="{StaticResource IconRefresh}" />
+          </Canvas>
+        </Viewbox>
+      </Button>
+      <Button Classes="flat icon" Click="Rollback_Click" ToolTip.Tip="{l:T changes.rollback}" AutomationProperties.Name="{l:T changes.rollback}">
+        <Viewbox Classes="iconFrame">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico" Data="{StaticResource IconUndo}" />
+          </Canvas>
+        </Viewbox>
+      </Button>
+      <Button Classes="flat icon" Click="ShowDiff_Click" ToolTip.Tip="{l:T changes.showDiff}" AutomationProperties.Name="{l:T changes.showDiff}">
+        <Viewbox Classes="iconFrame">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico" Data="{StaticResource IconEye}" />
+          </Canvas>
+        </Viewbox>
+      </Button>
+      <Button x:Name="PushButton" Margin="{StaticResource GapLeftSmall}" Click="Push_Click"
+              IsVisible="{Binding $parent[views:CommitPanelView].HasUnpushedCommits}"
+              IsEnabled="{Binding $parent[views:CommitPanelView].CanPush}" ToolTip.Tip="{l:T main.pushCurrentBranch}">
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+          <Viewbox Classes="iconFrame">
+            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+              <Path Classes="ico" Data="{StaticResource IconArrowUp}" />
+            </Canvas>
+          </Viewbox>
+          <TextBlock Text="Push" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <views:PreviewWindowSelector x:Name="WindowSelector" Margin="{StaticResource GapLeftSmall}"
+          DataContext="{Binding $parent[views:CommitPanelView].FileViewing}" />
+      <TextBlock Text="{Binding SelectionText}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="{StaticResource InsetHorizontalActions}"
+                 FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+    </WrapPanel>
+
+    <Grid Grid.Row="1">
+      <TreeView x:Name="ChangesTree" Margin="{StaticResource ToolbarPadding}" Background="Transparent" SelectionMode="Multiple"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding Nodes}" DoubleTapped="ChangesTree_DoubleTapped">
+        <TreeView.Styles>
+          <Style Selector="TreeViewItem" x:DataType="vm:ChangeNodeViewModel">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+          </Style>
+        </TreeView.Styles>
+        <TreeView.ContextMenu>
+          <ContextMenu x:Name="ChangesMenu" Opening="ChangesMenu_Opening">
+            <MenuItem x:Name="DiffItem" Header="{l:T changes.showDiff}" InputGesture="F4" Click="ShowDiff_Click" />
+            <MenuItem x:Name="OpenItem" Header="{l:T common.openIde}" Click="OpenInIde_Click" />
+            <Separator />
+            <MenuItem x:Name="RollbackItem" Header="{l:T changes.rollbackEllipsis}" Click="Rollback_Click" />
+            <MenuItem x:Name="DeleteUntrackedItem" Header="{l:T common.deleteEllipsis}" Click="DeleteUntracked_Click" />
+            <MenuItem x:Name="AddItem" Header="{l:T changes.addToVcs}" Click="AddToVcs_Click" />
+            <MenuItem x:Name="IgnoreItem" Header="{l:T changes.addToGitignore}" Click="Ignore_Click" />
+            <Separator />
+            <MenuItem x:Name="StashItem" Header="{l:T stash.stashSelected}" Click="StashSelected_Click" />
+            <MenuItem x:Name="ShelveItem" Header="{l:T stash.shelveSelected}" Click="ShelveSelected_Click" />
+          </ContextMenu>
+        </TreeView.ContextMenu>
+        <TreeView.DataTemplates>
+          <TreeDataTemplate x:DataType="vm:ChangeNodeViewModel" ItemsSource="{Binding Children}">
+            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*">
+              <CheckBox Classes="node" IsChecked="{Binding IsChecked, Mode=TwoWay}" />
+              <Panel Grid.Column="1" Width="{StaticResource TreeIconSlot}" IsVisible="{Binding HasIcon}">
+                <Border Width="{StaticResource MarkerSize}" Height="{StaticResource MarkerSize}" CornerRadius="{StaticResource MarkerRadius}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                        Background="{Binding RepositoryBrush}" IsVisible="{Binding IsRepository}" />
+                <Viewbox Classes="iconFrame" IsVisible="{Binding IsAdded}">
+                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                    <Path Classes="ico added" Data="{StaticResource IconFile}" />
+                  </Canvas>
+                </Viewbox>
+                <Viewbox Classes="iconFrame" IsVisible="{Binding IsModified}">
+                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                    <Path Classes="ico modified" Data="{StaticResource IconFile}" />
+                  </Canvas>
+                </Viewbox>
+                <Viewbox Classes="iconFrame" IsVisible="{Binding IsDeleted}">
+                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                    <Path Classes="ico deleted" Data="{StaticResource IconFile}" />
+                  </Canvas>
+                </Viewbox>
+                <Viewbox Classes="iconFrame" IsVisible="{Binding IsRenamed}">
+                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                    <Path Classes="ico renamed" Data="{StaticResource IconFile}" />
+                  </Canvas>
+                </Viewbox>
+                <Viewbox Classes="iconFrame" IsVisible="{Binding IsUntracked}">
+                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                    <Path Classes="ico" Data="{StaticResource IconFile}" />
+                  </Canvas>
+                </Viewbox>
+                <Viewbox Classes="iconFrame" IsVisible="{Binding IsConflicted}">
+                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                    <Path Classes="ico" Data="{StaticResource IconAlert}" />
+                  </Canvas>
+                </Viewbox>
+              </Panel>
+              <TextBlock Grid.Column="2" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                         Classes.section="{Binding IsBold}"
+                         Classes.added="{Binding IsAdded}" Classes.modified="{Binding IsModified}" Classes.deleted="{Binding IsDeleted}"
+                         Classes.renamed="{Binding IsRenamed}" Classes.untracked="{Binding IsUntracked}" Classes.conflicted="{Binding IsConflicted}" />
+              <TextBlock Grid.Column="3" Text="{Binding CountText}" IsVisible="{Binding HasCount}" Margin="{StaticResource GapLeftActions}"
+                         VerticalAlignment="Center" Foreground="{StaticResource SecondaryTextBrush}" />
+              <Border Grid.Column="4" Classes="chip" IsVisible="{Binding HasBranch}" Margin="{StaticResource GapLeftActions}" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Branch}" />
+              </Border>
+              <TextBlock Grid.Column="5" Text="{Binding SecondaryText}" IsVisible="{Binding HasSecondary}" Margin="{StaticResource GapLeftActions}"
+                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" />
+            </Grid>
+          </TreeDataTemplate>
+        </TreeView.DataTemplates>
+      </TreeView>
+      <TextBlock Text="{l:T changes.noChanges}" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="{StaticResource InsetSection}" />
+      <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+      <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" VerticalAlignment="Bottom" Margin="{StaticResource InsetActions}"
+                 Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
+    </Grid>
+
+    <!-- Commit message: Ctrl/⌘+Enter commits -->
+    <Grid Grid.Row="2" Margin="{StaticResource ToolbarPadding}">
+      <TextBox x:Name="MessageBox" Text="{Binding Message, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap"
+               Height="{StaticResource MessageEditorHeight}" VerticalContentAlignment="Top" PlaceholderText="{l:T changes.messagePlaceholder}">
+        <TextBox.InnerRightContent>
+          <Button x:Name="HistoryButton" Classes="flat icon" VerticalAlignment="Top" Margin="{StaticResource InsetMicro}"
+                  IsVisible="{Binding !!RecentMessages.Count}" ToolTip.Tip="{l:T changes.recentMessages}"
+                  AutomationProperties.Name="{l:T changes.recentMessages}">
+            <Viewbox Classes="iconFrame">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico" Data="{StaticResource IconHistory}" />
+              </Canvas>
+            </Viewbox>
+            <Button.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="History_Opening" />
+            </Button.Flyout>
+          </Button>
+        </TextBox.InnerRightContent>
+      </TextBox>
+    </Grid>
+
+    <WrapPanel Grid.Row="3" Classes="actions" Margin="{StaticResource ToolbarPadding}">
+      <CheckBox IsChecked="{Binding Amend, Mode=TwoWay}" Content="{l:T changes.amend}" ToolTip.Tip="{l:T changes.amendTip}" />
+      <Button x:Name="CommitButton" Classes="primary" Content="{l:T changes.commit}" IsEnabled="{Binding CanCommit}" Click="Commit_Click" />
+      <Button x:Name="CommitPushButton" Content="{l:T changes.commitAndPush}" IsEnabled="{Binding CanCommit}" Click="CommitAndPush_Click" />
+    </WrapPanel>
+  </Grid>
+  </controls:MinimumViewport>
+</UserControl>

@@ -1,0 +1,173 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Branches.App.Localization"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Branches.App.ViewModels"
+        x:Class="Branches.App.Views.SettingsWindow"
+        x:DataType="vm:SettingsViewModel"
+        Title="{l:T common.settings}"
+        Icon="avares://Branches.App/Assets/app.png"
+        Width="640" SizeToContent="Height" MaxHeight="800" CanResize="False" CanMinimize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Window.Styles>
+    <!-- Settings section: a card with a heading -->
+    <Style Selector="Border.section">
+      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="{StaticResource BorderThin}" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+      <Setter Property="Padding" Value="{DynamicResource PanelPadding}" />
+    </Style>
+    <!-- Accent color circle -->
+    <Style Selector="ListBox.accents ListBoxItem">
+      <Setter Property="Padding" Value="{StaticResource InsetMicro}" />
+      <Setter Property="Margin" Value="{StaticResource GapRightIcon}" />
+      <Setter Property="CornerRadius" Value="{StaticResource SwatchRadius}" />
+      <Setter Property="BorderThickness" Value="{StaticResource BorderFocus}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.accents ListBoxItem:selected">
+      <Setter Property="BorderBrush" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="ListBox.accents ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.accents ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel>
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto,Auto" Margin="{StaticResource ToolbarPadding}">
+      <TextBlock Text="{Binding DetectionSummary}" Classes="secondary small" VerticalAlignment="Center" TextWrapping="Wrap" />
+      <Button Grid.Column="1" Content="{l:T settings.detectAgain}" Command="{Binding RedetectCommand}" Margin="{StaticResource GapRightActions}" />
+      <Button Grid.Column="2" Content="{l:T common.close}" IsCancel="True" Click="Close_Click" />
+    </Grid>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+  <StackPanel Margin="{DynamicResource DialogPadding}" Spacing="{StaticResource GapGroup}">
+
+    <!-- Appearance -->
+    <Border Classes="section" IsVisible="{Binding HasAppearance}">
+      <StackPanel Spacing="{StaticResource GapActions}">
+        <TextBlock Text="{l:T settings.appearance}" Classes="title" />
+        <TextBlock Text="{l:T settings.accent}" Classes="secondary small" />
+        <ListBox x:Name="AccentList" Classes="accents" ItemsSource="{Binding Accents}" SelectedItem="{Binding SelectedAccent, Mode=TwoWay}"
+                 Background="Transparent" Padding="0" AutomationProperties.Name="{l:T settings.accent}">
+          <ListBox.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:AccentOption">
+              <Ellipse Width="{StaticResource SwatchSize}" Height="{StaticResource SwatchSize}" Fill="{Binding Brush}" ToolTip.Tip="{Binding Title}" AutomationProperties.Name="{Binding Title}" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <CheckBox Content="{l:T settings.compact}" IsChecked="{Binding Compact, Mode=TwoWay}" ToolTip.Tip="{l:T settings.compactHint}" />
+        <CheckBox Content="{l:T settings.reduceMotion}" IsChecked="{Binding ReduceMotion, Mode=TwoWay}" />
+        <CheckBox Content="{l:T settings.closeToTray}" IsChecked="{Binding CloseToTray, Mode=TwoWay}" IsVisible="{Binding HasTray}"
+                  ToolTip.Tip="{l:T settings.closeToTrayHint}" />
+      </StackPanel>
+    </Border>
+
+    <!-- Language -->
+    <Border Classes="section">
+      <StackPanel Spacing="{StaticResource GapActions}">
+        <TextBlock Text="{l:T settings.language}" Classes="title" />
+        <Grid ColumnDefinitions="*,Auto">
+          <ComboBox x:Name="LanguageBox" ItemsSource="{Binding LanguageChoices}" SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+          <Button Grid.Column="1" Margin="{StaticResource GapLeftActions}" Classes="primary" Content="{l:T settings.restart}" Command="{Binding RestartCommand}" IsVisible="{Binding NeedsRestart}" />
+        </Grid>
+        <TextBlock Text="{l:T settings.restartHint}" IsVisible="{Binding NeedsRestart}" Classes="secondary small" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="section" IsVisible="{Binding HasFileViewing}">
+      <StackPanel Spacing="{StaticResource GapActions}">
+        <TextBlock Text="{l:T settings.fileViewing}" Classes="title" />
+        <CheckBox x:Name="OpenFilesInNewWindowBox" Content="{l:T settings.openFilesInNewWindow}"
+                  IsChecked="{Binding FileViewing.OpenFilesInNewWindow, Mode=TwoWay}" />
+        <TextBlock Text="{l:T settings.reuseFileWindowHint}" Classes="secondary small" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <!-- Editor -->
+    <Border Classes="section">
+      <StackPanel Spacing="{StaticResource GapActions}">
+        <TextBlock Text="{l:T settings.editor}" Classes="title" />
+        <TextBlock Text="{l:T settings.editorOpensCommitFiles}" Classes="secondary small" TextWrapping="Wrap" />
+        <StackPanel Spacing="{StaticResource GapIcon}">
+          <TextBlock Text="{l:T settings.defaultEditor}" />
+          <ComboBox ItemsSource="{Binding DefaultChoices}" SelectedItem="{Binding SelectedDefault, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+          <TextBlock Text="{Binding DefaultDetails}" Classes="caption" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <StackPanel Spacing="{StaticResource GapIcon}" IsVisible="{Binding HasRepository}">
+          <TextBlock Text="{Binding RepositoryTitle}" />
+          <ComboBox ItemsSource="{Binding RepositoryChoices}" SelectedItem="{Binding SelectedRepositoryChoice, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+        </StackPanel>
+        <Border IsVisible="{Binding ShowCustom}" Padding="{StaticResource InsetGroup}" CornerRadius="{StaticResource RadiusMd}" Background="{StaticResource InsetBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderThin}">
+          <StackPanel Spacing="{StaticResource GapActions}">
+            <TextBlock Text="{l:T common.customCommand}" FontWeight="SemiBold" />
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox x:Name="ExecutableBox" PlaceholderText="{l:T settings.pathExecutable}" Text="{Binding CustomExecutable, Mode=TwoWay}" />
+              <Button Grid.Column="1" Margin="{StaticResource GapLeftActions}" Content="{l:T settings.browse}" Click="Browse_Click" />
+            </Grid>
+            <TextBox x:Name="CustomArgumentsBox" Text="{Binding CustomArguments, Mode=TwoWay}" />
+            <TextBlock Text="{Binding PlaceholdersHint}" Classes="caption" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+
+    <!-- Update and Pull -->
+    <Border Classes="section">
+      <StackPanel Spacing="{StaticResource GapActions}">
+        <TextBlock Text="{l:T settings.updateAndPull}" Classes="title" />
+        <TextBlock Text="{l:T settings.howBringChanges}" />
+        <ComboBox ItemsSource="{Binding UpdateModes}" SelectedItem="{Binding SelectedUpdateMode, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+        <CheckBox Content="{l:T settings.stashLocalChangesDuring}" IsChecked="{Binding AutoStash, Mode=TwoWay}" />
+      </StackPanel>
+    </Border>
+
+    <!-- Project -->
+    <Border Classes="section" IsVisible="{Binding HasProject}">
+      <StackPanel Spacing="{StaticResource GapActions}">
+        <TextBlock Text="{l:T settings.project}" Classes="title" />
+        <TextBlock Text="{l:T settings.repositoriesFoundProjectFolder}" Classes="secondary small" TextWrapping="Wrap" />
+        <ItemsControl ItemsSource="{Binding ProjectRepositories}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ProjectRepositoryOption">
+              <CheckBox Content="{Binding Name}" IsChecked="{Binding Included, Mode=TwoWay}" ToolTip.Tip="{Binding Path}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Content="{l:T settings.findRepositoriesAgain}" Command="{Binding RescanProjectCommand}" HorizontalAlignment="Left" />
+      </StackPanel>
+    </Border>
+
+    <!-- Keyboard shortcuts -->
+    <Border Classes="section">
+      <StackPanel Spacing="{StaticResource GapActions}">
+        <TextBlock Text="{l:T settings.keyboardShortcuts}" Classes="title" />
+        <ItemsControl ItemsSource="{Binding KeyHints}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:KeyHint">
+              <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource InsetVerticalMicro}">
+                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                <Border Grid.Column="1" Classes="kbd">
+                  <TextBlock Text="{Binding Gesture}" FontFamily="{StaticResource MonoFont}" />
+                </Border>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding KeyProblems}" IsVisible="{Binding HasKeyProblems}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" Classes="small" />
+        <TextBlock Text="{Binding KeyBindingsHint}" Classes="caption" TextWrapping="Wrap" />
+        <Button Content="{l:T settings.openSettingsJson}" Command="{Binding OpenSettingsFileCommand}" IsVisible="{Binding CanOpenSettingsFile}" HorizontalAlignment="Left" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+  </ScrollViewer>
+  </DockPanel>
+</Window>

@@ -1,0 +1,127 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Branches.App.Localization"
+             xmlns:views="using:Branches.App.Views"
+             xmlns:controls="using:Branches.App.Views.Controls"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Branches.App.ViewModels"
+             x:Class="Branches.App.Views.StashPanelView"
+             x:DataType="vm:StashPanelViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="{StaticResource ToolbarPadding}" />
+    </Style>
+    <Style Selector="ListBox.entries ListBoxItem">
+      <Setter Property="Padding" Value="{StaticResource ToolbarPadding}" />
+    </Style>
+  </UserControl.Styles>
+
+  <controls:MinimumViewport HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+  <Grid MinHeight="{StaticResource ToolPanelMinHeight}" RowDefinitions="Auto,Auto,*,Auto,*,Auto,*">
+    <WrapPanel Margin="{StaticResource ToolbarPadding}">
+      <Button Classes="flat" Click="Stash_Click" ToolTip.Tip="{l:T stash.stashAllTip}">
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+          <Viewbox Classes="iconFrame">
+            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+              <Path Classes="ico" Data="{StaticResource IconArchive}" />
+            </Canvas>
+          </Viewbox>
+          <TextBlock Text="{l:T stash.stashEllipsis}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <Button Classes="flat" Click="Shelve_Click" ToolTip.Tip="{l:T stash.shelveAllTip}" Content="{l:T stash.shelveEllipsis}" />
+      <Button Classes="flat icon" Click="Refresh_Click" ToolTip.Tip="{l:T common.refresh}" AutomationProperties.Name="{l:T common.refresh}">
+        <Viewbox Classes="iconFrame">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico" Data="{StaticResource IconRefresh}" />
+          </Canvas>
+        </Viewbox>
+      </Button>
+    </WrapPanel>
+
+    <TextBlock Grid.Row="1" Classes="section" Text="{Binding StashHeader}" />
+    <Grid Grid.Row="2">
+      <ListBox x:Name="StashList" Classes="entries" Background="Transparent" ItemsSource="{Binding Stashes}"
+               SelectedItem="{Binding SelectedStash, Mode=TwoWay}">
+        <ListBox.ContextMenu>
+          <ContextMenu x:Name="StashMenu" Opening="StashMenu_Opening">
+            <MenuItem x:Name="ApplyItem" Header="{l:T stash.apply}" Click="Apply_Click" />
+            <MenuItem x:Name="PopItem" Header="{l:T stash.pop}" Click="Pop_Click" />
+            <MenuItem x:Name="ApplyIndexItem" Header="{l:T stash.applyWithIndex}" Click="ApplyIndex_Click" />
+            <Separator />
+            <MenuItem x:Name="BranchItem" Header="{l:T stash.unstashAsBranch}" Click="ToBranch_Click" />
+            <Separator />
+            <MenuItem x:Name="DropItem" Header="{l:T stash.dropEllipsis}" Click="Drop_Click" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:StashItemViewModel">
+            <StackPanel>
+              <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding Subtitle}" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock Text="{l:T stash.noStashes}" IsVisible="{Binding !HasStashes}" Margin="{DynamicResource PanelPadding}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" />
+    </Grid>
+
+    <TextBlock Grid.Row="3" Classes="section" Text="{Binding ShelfHeader}" />
+    <Grid Grid.Row="4">
+      <ListBox x:Name="ShelfList" Classes="entries" Background="Transparent" ItemsSource="{Binding Shelves}"
+               SelectedItem="{Binding SelectedShelf, Mode=TwoWay}">
+        <ListBox.ContextMenu>
+          <ContextMenu x:Name="ShelfMenu" Opening="ShelfMenu_Opening">
+            <MenuItem x:Name="UnshelveItem" Header="{l:T stash.unshelve}" Click="Unshelve_Click" />
+            <MenuItem x:Name="UnshelveKeepItem" Header="{l:T stash.unshelveKeep}" Click="UnshelveKeep_Click" />
+            <Separator />
+            <MenuItem x:Name="DeleteShelfItem" Header="{l:T common.deleteEllipsis}" Click="DeleteShelf_Click" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:StashItemViewModel">
+            <StackPanel>
+              <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding Subtitle}" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock Text="{l:T stash.noShelves}" IsVisible="{Binding !HasShelves}" Margin="{DynamicResource PanelPadding}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" />
+    </Grid>
+
+    <Grid Grid.Row="5" ColumnDefinitions="*,Auto" Margin="{StaticResource ToolbarPadding}">
+      <TextBlock Text="{l:T stash.files}" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <views:PreviewWindowSelector x:Name="WindowSelector" Grid.Column="1" Margin="{StaticResource GapLeftSmall}"
+          DataContext="{Binding $parent[views:StashPanelView].FileViewing}" />
+    </Grid>
+    <ListBox Grid.Row="6" x:Name="FilesList" Background="Transparent" ItemsSource="{Binding Files}" DoubleTapped="FilesList_DoubleTapped">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:StashFileViewModel">
+          <Grid ColumnDefinitions="22,Auto,*">
+            <Viewbox Classes="iconFrame" IsVisible="{Binding IsAdded}">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico added" Data="{StaticResource IconFile}" />
+              </Canvas>
+            </Viewbox>
+            <Viewbox Classes="iconFrame" IsVisible="{Binding IsModified}">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico modified" Data="{StaticResource IconFile}" />
+              </Canvas>
+            </Viewbox>
+            <Viewbox Classes="iconFrame" IsVisible="{Binding IsDeleted}">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico deleted" Data="{StaticResource IconFile}" />
+              </Canvas>
+            </Viewbox>
+            <TextBlock Grid.Column="1" Text="{Binding FileName}" VerticalAlignment="Center"
+                       Classes.added="{Binding IsAdded}" Classes.modified="{Binding IsModified}" Classes.deleted="{Binding IsDeleted}" />
+            <TextBlock Grid.Column="2" Text="{Binding Directory}" Margin="{StaticResource GapLeftActions}" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}"
+                       Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </Grid>
+  </controls:MinimumViewport>
+</UserControl>

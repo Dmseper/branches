@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Branches.App.Localization"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Branches.App.Views.PathInputDialog"
+        Title="{l:T pathDialog.title}"
+        Width="520" SizeToContent="Height" CanResize="False" CanMinimize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <StackPanel Margin="{DynamicResource DialogPadding}" Spacing="{StaticResource GapActions}">
+    <TextBlock Text="{l:T pathDialog.prompt}" TextWrapping="Wrap" MaxWidth="480" />
+    <AutoCompleteBox x:Name="PathBox" PlaceholderText="\\wsl.localhost\Ubuntu\home\…" FilterMode="StartsWithOrdinal" MinimumPrefixLength="0" />
+    <TextBlock x:Name="ErrorText" IsVisible="False" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
+    <WrapPanel Classes="actions" Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource GapTopActions}">
+      <Button Content="{l:T common.cancel}" IsCancel="True" Click="Cancel_Click" />
+      <Button Classes="primary" x:Name="AcceptButton" Content="{l:T pathDialog.add}" IsDefault="True" Click="Accept_Click" />
+    </WrapPanel>
+  </StackPanel>
+</Window>

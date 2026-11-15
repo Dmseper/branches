@@ -1,0 +1,239 @@
+using System.Text;
+using Branches.App.Git;
+using Branches.App.Localization;
+using Branches.App.Models;
+
+namespace Branches.App.Services;
+
+/// <summary>
+/// Rewrites current-branch history, as in IDEA's log: Undo Commit, Edit Commit Message, Fixup, Squash, Drop,
+/// interactive rebase, Push All up to Here, and a commit link in the web interface.
+/// <para>
+/// Interactive rebase runs without an editor: prepare the step list in advance and supply it through
+/// <c>sequence.editor = cp …</c>; new commit messages use <c>exec git commit --amend -F …</c> lines.
+/// Files reside in <c>.git/branches-rewrite</c>; git sees paths in its own format (Linux paths in WSL).
+/// </para>
+/// </summary>
+public sealed partial class GitService
+{
+    private const string RewriteFolder = "branches-rewrite";
+
+    public async Task<HistoryContext> GetHistoryContextAsync(string path, string hash, CancellationToken cancellationToken = default)
+    {
+        RequireHash(hash);
+        var onBranch = (await RunAsync(path, ["symbolic-ref", "-q", "HEAD"], _timeout, cancellationToken)).Success;
+        var head = (await RunAsync(path, ["rev-parse", "HEAD"], _timeout, cancellationToken)).StandardOutput.Trim();
+        var inBranch = (await RunAsync(path, ["merge-base", "--is-ancestor", hash, "HEAD"], _timeout, cancellationToken)).ExitCode == 0;
+
+        var merges = false;
+        if (inBranch)
+        {
+            // Merges between the selected commit (inclusive) and HEAD are not preserved by rebase -i; do not rewrite such histories.
+            var range = await IsRootAsync(path, hash, cancellationToken) ? new[] { "HEAD" } : [$"{hash}^..HEAD"];
+            var count = await RunAsync(path, ["rev-list", "--merges", "--count", .. range], _timeout, cancellationToken);
+            merges = count.Success && int.TryParse(count.StandardOutput.Trim(), out var n) && n > 0;
+        }
+
+        var pushed = await RunAsync(path, ["for-each-ref", "--count=1", "--contains", hash, "--format=%(refname)", "refs/remotes"], _timeout, cancellationToken);
+        var upstream = await RunAsync(path, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"], _timeout, cancellationToken);
+        var upstreamName = upstream.Success ? upstream.StandardOutput.Trim() : null;
+        var inUpstream = upstreamName is { Length: > 0 } &&
+                         (await RunAsync(path, ["merge-base", "--is-ancestor", hash, "@{upstream}"], _timeout, cancellationToken)).ExitCode == 0;
+
+        return new HistoryContext(onBranch, inBranch, string.Equals(head, hash, StringComparison.OrdinalIgnoreCase), merges,
+            pushed.Success && pushed.StandardOutput.Trim().Length > 0, string.IsNullOrEmpty(upstreamName) ? null : upstreamName, inUpstream);
+    }
+
+    private async Task<bool> IsRootAsync(string path, string hash, CancellationToken token) =>
+        !(await RunAsync(path, ["rev-parse", "--verify", "--quiet", hash + "^"], _timeout, token)).Success;
+
+    /// <summary>Commits from <paramref name="hash"/> (inclusive) to HEAD, oldest first, with full messages.</summary>
+    public async Task<IReadOnlyList<HistoryCommit>> GetHistorySinceAsync(string path, string hash, CancellationToken cancellationToken = default)
+    {
+        RequireHash(hash);
+        var range = await IsRootAsync(path, hash, cancellationToken) ? new[] { "HEAD" } : [$"{hash}^..HEAD"];
+        var result = await RequireAsync(path, ["log", "--reverse", "--topo-order", "--format=%H%x1f%P%x1f%an%x1f%at%x1f%B%x1e", .. range],
+            L.T("git.failedReadListCommits"), cancellationToken, LongTimeout);
+        var commits = new List<HistoryCommit>();
+        foreach (var record in result.StandardOutput.Split('\x1e', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var fields = record.TrimStart('\n', '\r').Split('\x1f');
+            if (fields.Length < 5) continue;
+            var message = fields[4].TrimEnd();
+            var subject = message.Split('\n', 2)[0].Trim();
+            var parents = fields[1].Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+            commits.Add(new HistoryCommit(fields[0], subject, message, fields[2], DateTimeOffset.FromUnixTimeSeconds(long.Parse(fields[3])), parents));
+        }
+        return commits;
+    }
+
+    /// <summary>Undo Commit: removes the latest commit while keeping its changes staged (reset --soft).</summary>
+    public async Task UndoLastCommitAsync(string path, CancellationToken cancellationToken = default)
+    {
+        if (await IsRootAsync(path, "HEAD", cancellationToken))
+            await RequireAsync(path, ["update-ref", "-d", "HEAD"], L.T("git.failedUndoCommit"), cancellationToken);
+        else
+            await RequireAsync(path, ["reset", "--soft", "HEAD~1"], L.T("git.failedUndoCommit"), cancellationToken);
+    }
+
+    /// <summary>Changes the latest commit message using amend without the index (<c>--only</c>), excluding staged changes.</summary>
+    public async Task RewordHeadAsync(string path, string message, CancellationToken cancellationToken = default)
+    {
+        var (_, nativeFolder) = await PrepareRewriteFolderAsync(path, cancellationToken);
+        var file = await WriteRewriteFileAsync(path, "message-head", message, cancellationToken);
+        await RequireAsync(path, ["commit", "--amend", "--only", "--allow-empty", "--cleanup=whitespace", "-F", nativeFolder + "/" + file],
+            L.T("git.failedEditMessage"), cancellationToken, LongTimeout);
+    }
+
+    /// <summary>Local changes to tracked files, used by Fixup and Squash Into.</summary>
+    public async Task<IReadOnlyList<string>> GetTrackedChangesAsync(string path, CancellationToken cancellationToken = default)
+    {
+        var result = await RequireAsync(path, ["status", "--porcelain=v1", "--untracked-files=no", "-z"], L.T("git.failedReadWorkingTree"), cancellationToken);
+        return result.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries).Where(e => e.Length > 3).Select(e => e[3..]).ToList();
+    }
+
+    /// <summary>Commits all changes to tracked files and returns the commit hash.</summary>
+    public async Task<string> CommitTrackedChangesAsync(string path, string message, CancellationToken cancellationToken = default)
+    {
+        var (_, nativeFolder) = await PrepareRewriteFolderAsync(path, cancellationToken);
+        var file = await WriteRewriteFileAsync(path, "message-new", message, cancellationToken);
+        await RequireAsync(path, ["commit", "-a", "--cleanup=whitespace", "-F", nativeFolder + "/" + file], L.T("git.failedCommitChanges"), cancellationToken, LongTimeout);
+        return (await RequireAsync(path, ["rev-parse", "HEAD"], L.T("git.failedReadCommit"), cancellationToken)).StandardOutput.Trim();
+    }
+
+    /// <summary>
+    /// Rewrites history from <paramref name="oldest"/> to HEAD using the ordered step list, oldest first.
+    /// A conflict or Edit step leaves the rebase unfinished; the operation banner handles continuation.
+    /// </summary>
+    public async Task<OperationOutcome> RewriteHistoryAsync(string path, string oldest, IReadOnlyList<RewriteStep> steps, CancellationToken cancellationToken = default)
+    {
+        RequireHash(oldest);
+        if (steps.Count == 0) throw new ArgumentException(L.T("git.noCommitsSelected"));
+        foreach (var step in steps) RequireHash(step.Hash);
+        if (steps.FirstOrDefault(s => s.Action != RewriteAction.Drop) is { Action: RewriteAction.Squash or RewriteAction.Fixup })
+            throw new ArgumentException(L.T("git.firstCommitCannotBeSquashed"));
+
+        var (_, nativeFolder) = await PrepareRewriteFolderAsync(path, cancellationToken);
+        var todo = new StringBuilder();
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var step = steps[i];
+            todo.Append(step.Action switch
+            {
+                RewriteAction.Edit => "edit ",
+                RewriteAction.Squash or RewriteAction.Fixup => "fixup ",
+                RewriteAction.Drop => "drop ",
+                _ => "pick "
+            }).Append(step.Hash).Append('\n');
+
+            // Set the new message once, after the last commit in the group (the retained commit and commits folded into it).
+            if (step.Action == RewriteAction.Drop || JoinsPrevious(steps, i + 1)) continue;
+            if (GroupMessage(steps, i) is { } message)
+            {
+                var file = await WriteRewriteFileAsync(path, $"message-{i}", message, cancellationToken);
+                todo.Append("exec git commit --amend --only --allow-empty --cleanup=whitespace -F ").Append(ShellQuote(nativeFolder + "/" + file)).Append('\n');
+            }
+        }
+        await WriteRewriteFileAsync(path, "todo", todo.ToString(), cancellationToken);
+
+        var start = await IsRootAsync(path, oldest, cancellationToken) ? "--root" : oldest + "^";
+        var outcome = await RunOperationAsync(path,
+            ["-c", "sequence.editor=cp " + ShellQuote(nativeFolder + "/todo"), "rebase", "-i", "--autostash", "--no-autosquash", start],
+            L.T("git.failedRebase"), cancellationToken);
+        if (!outcome.HasConflicts && !await IsRebaseInProgressAsync(path, cancellationToken)) await CleanRewriteFolderAsync(path, cancellationToken);
+        return outcome;
+    }
+
+    /// <summary>
+    /// The message to use when a group (the retained commit and commits folded into it) ends at step <paramref name="last"/>:
+    /// the first commit's reword message or the final squash message. Null leaves the message unchanged.
+    /// </summary>
+    internal static string? GroupMessage(IReadOnlyList<RewriteStep> steps, int last)
+    {
+        // Skip squash, fixup, and drop steps: git folds changes into the last retained commit.
+        var first = last;
+        while (first > 0 && steps[first].Action is RewriteAction.Squash or RewriteAction.Fixup or RewriteAction.Drop) first--;
+        var message = steps[first].Action == RewriteAction.Reword ? steps[first].Message : null;
+        for (var i = first + 1; i <= last; i++)
+            if (steps[i].Action == RewriteAction.Squash && steps[i].Message is not null) message = steps[i].Message;
+        return message;
+    }
+
+    /// <summary>Whether step <paramref name="index"/>, or the next step after dropped commits, folds into the preceding commit.</summary>
+    private static bool JoinsPrevious(IReadOnlyList<RewriteStep> steps, int index)
+    {
+        while (index < steps.Count && steps[index].Action == RewriteAction.Drop) index++;
+        return index < steps.Count && steps[index].Action is RewriteAction.Squash or RewriteAction.Fixup;
+    }
+
+    private async Task<bool> IsRebaseInProgressAsync(string path, CancellationToken token)
+    {
+        var gitDir = await GitDirAsync(path, token);
+        return Directory.Exists(Path.Combine(gitDir.Windows, "rebase-merge")) || Directory.Exists(Path.Combine(gitDir.Windows, "rebase-apply"));
+    }
+
+    /// <summary>Push All up to Here: pushes commits through the selected one to the current branch's upstream.</summary>
+    public async Task PushUpToAsync(string path, string hash, CancellationToken cancellationToken = default)
+    {
+        RequireHash(hash);
+        var upstream = await RequireAsync(path, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"], L.T("git.noUpstreamForPush"), cancellationToken);
+        var remotes = await GetRemotesAsync(path, cancellationToken);
+        if (RemoteNames.Split(upstream.StandardOutput.Trim(), remotes) is not { } target) throw new InvalidOperationException(L.T("git.noUpstreamForPush"));
+        await RequireAsync(path, ["push", target.Remote, $"{hash}:refs/heads/{target.Branch}"], L.T("git.failedPushChanges"), cancellationToken, LongTimeout);
+    }
+
+    /// <summary>The remote URL used for browser commit links: the current branch's upstream, otherwise origin, otherwise the first remote.</summary>
+    public async Task<string?> GetBrowseRemoteUrlAsync(string path, CancellationToken cancellationToken = default)
+    {
+        var remotes = await GetRemotesAsync(path, cancellationToken);
+        if (remotes.Count == 0) return null;
+        var upstream = await RunAsync(path, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"], _timeout, cancellationToken);
+        var remote = (upstream.Success ? RemoteNames.Split(upstream.StandardOutput.Trim(), remotes)?.Remote : null)
+                     ?? (remotes.Contains("origin") ? "origin" : remotes[0]);
+        var url = await RunAsync(path, ["remote", "get-url", remote], _timeout, cancellationToken);
+        return url.Success ? url.StandardOutput.Trim() : null;
+    }
+
+    private async Task<(string Windows, string Native)> GitDirAsync(string path, CancellationToken token)
+    {
+        var result = await RequireAsync(path, ["rev-parse", "--absolute-git-dir"], L.T("git.failedReadWorkingTree"), token);
+        var native = result.StandardOutput.Trim();
+        return (ToWindowsPath(path, native), native);
+    }
+
+    /// <summary>The step-list and message directory; returns its Windows path and the path as seen by git.</summary>
+    private async Task<(string Windows, string Native)> PrepareRewriteFolderAsync(string path, CancellationToken token)
+    {
+        var gitDir = await GitDirAsync(path, token);
+        var folder = Path.Combine(gitDir.Windows, RewriteFolder);
+        Directory.CreateDirectory(folder);
+        _rewriteFolders[path] = folder;
+        return (folder, gitDir.Native.TrimEnd('/', '\\') + "/" + RewriteFolder);
+    }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _rewriteFolders = new(PathUtil.Comparer);
+
+    /// <summary>Writes a file in the rewrite directory (UTF-8 without BOM, LF line endings) and returns its filename.</summary>
+    private async Task<string> WriteRewriteFileAsync(string path, string name, string content, CancellationToken token, bool keepNewlines = false)
+    {
+        if (!_rewriteFolders.TryGetValue(path, out var folder)) (folder, _) = await PrepareRewriteFolderAsync(path, token);
+        // Messages and step lists use LF; patches remain byte-for-byte unchanged so CRLF hunks still apply.
+        await File.WriteAllTextAsync(Path.Combine(folder, name), keepNewlines ? content : content.Replace("\r\n", "\n"), new UTF8Encoding(false), token);
+        return name;
+    }
+
+    private async Task CleanRewriteFolderAsync(string path, CancellationToken token)
+    {
+        try
+        {
+            var gitDir = await GitDirAsync(path, token);
+            var folder = Path.Combine(gitDir.Windows, RewriteFolder);
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    /// <summary>A single-quoted string for sh (git runs the editor and exec commands through a shell).</summary>
+    private static string ShellQuote(string value) => "'" + value.Replace("'", "'\\''") + "'";
+}

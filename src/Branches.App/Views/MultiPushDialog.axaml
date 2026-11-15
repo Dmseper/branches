@@ -1,0 +1,34 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Branches.App.Localization"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Branches.App.Views.MultiPushDialog"
+        Title="Push"
+        Width="680" Height="540" MinWidth="520" MinHeight="380"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanMinimize="False">
+  <Grid Margin="{DynamicResource DialogPadding}" RowDefinitions="Auto,*,Auto,Auto">
+    <StackPanel Spacing="{StaticResource GapSmall}">
+      <TextBlock Text="{l:T push.pushBranchesProjectRepositories}" FontSize="{StaticResource FontTitle}" LineHeight="{StaticResource LineTitle}" FontWeight="SemiBold" />
+      <TextBlock Text="{l:T push.selectRepositoriesPushEach}"
+                 Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <Border Grid.Row="1" Margin="{StaticResource GapTopGroup}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderThin}" CornerRadius="{StaticResource RadiusSm}">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="EntriesPanel" Margin="{StaticResource ToolbarPadding}" Spacing="{StaticResource GapActions}" />
+      </ScrollViewer>
+    </Border>
+
+    <StackPanel Grid.Row="2" Margin="{StaticResource GapTopGroup}" Spacing="{StaticResource GapIcon}">
+      <CheckBox x:Name="UpstreamBox" Content="{l:T push.setUpstreamBranchesNot}" IsChecked="True" />
+      <CheckBox x:Name="ForceBox" Content="{l:T push.forceWithLease}" />
+      <TextBlock x:Name="ForceWarning" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" Foreground="{StaticResource ErrorTextBrush}"
+                 Text="{l:T push.overwritesBranchesServerHistory}" />
+      <TextBlock x:Name="ErrorText" IsVisible="False" TextWrapping="Wrap" Foreground="{StaticResource ErrorTextBrush}" />
+    </StackPanel>
+
+    <WrapPanel Classes="actions" Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource GapTopSection}">
+      <Button Content="{l:T common.cancel}" IsCancel="True" Click="Cancel_Click" />
+      <Button Classes="primary" x:Name="PushButton" Content="Push" IsDefault="True" Click="Push_Click" />
+    </WrapPanel>
+  </Grid>
+</Window>

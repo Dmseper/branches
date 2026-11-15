@@ -1,0 +1,18 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Branches.App.Localization"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Branches.App.Views.CommitMessageDialog"
+        Title="{l:T history.editMessageTitle}"
+        Width="620" Height="380" MinWidth="420" MinHeight="260"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanMinimize="False">
+  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="{DynamicResource DialogPadding}">
+    <TextBlock x:Name="PromptText" TextWrapping="Wrap" Margin="{StaticResource GapBottomActions}" />
+    <TextBox Grid.Row="1" x:Name="MessageBox" AcceptsReturn="True" TextWrapping="Wrap"
+             FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSmall}" VerticalContentAlignment="Top" />
+    <TextBlock Grid.Row="2" x:Name="WarningText" IsVisible="False" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" Margin="{StaticResource GapTopActions}" />
+    <WrapPanel Classes="actions" Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource GapTopGroup}">
+      <Button Content="{l:T common.cancel}" IsCancel="True" Click="Cancel_Click" />
+      <Button Classes="primary" x:Name="AcceptButton" Content="{l:T common.ok}" Click="Accept_Click" />
+    </WrapPanel>
+  </Grid>
+</Window>

@@ -1,0 +1,73 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Branches.App.Localization"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Branches.App.ViewModels"
+        x:Class="Branches.App.Views.InteractiveRebaseDialog"
+        x:DataType="vm:InteractiveRebaseViewModel"
+        Title="{l:T history.interactiveRebaseTitle}"
+        Width="860" Height="560" MinWidth="600" MinHeight="360"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanMinimize="False">
+  <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" Margin="{DynamicResource DialogPadding}">
+    <TextBlock x:Name="PromptText" TextWrapping="Wrap" Margin="{StaticResource GapBottomActions}" Foreground="{StaticResource SecondaryTextBrush}" />
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+      <ListBox x:Name="RowsList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
+               BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderThin}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:RebaseRowViewModel">
+            <Grid ColumnDefinitions="110,80,*,140" MinHeight="{DynamicResource EditableRowHeight}">
+              <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice, Mode=TwoWay}"
+                        HorizontalAlignment="Stretch" Padding="{StaticResource ChipPadding}" Margin="{StaticResource GapRightActions}" />
+              <TextBlock Grid.Column="1" Text="{Binding Commit.ShortHash}" VerticalAlignment="Center"
+                         FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" Foreground="{StaticResource SecondaryTextBrush}" />
+              <TextBlock Grid.Column="2" Text="{Binding Commit.Subject}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                         Classes.dropped="{Binding IsDropped}" />
+              <TextBlock Grid.Column="3" Text="{Binding Commit.Author}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                         Foreground="{StaticResource SecondaryTextBrush}" Margin="{StaticResource GapLeftActions}" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+        <ListBox.Styles>
+          <Style Selector="ListBoxItem"><Setter Property="Padding" Value="0" /></Style>
+          <Style Selector="TextBlock.dropped">
+            <Setter Property="TextDecorations" Value="Strikethrough" />
+            <Setter Property="Opacity" Value="0.5" />
+          </Style>
+        </ListBox.Styles>
+      </ListBox>
+      <StackPanel Grid.Column="1" Spacing="{StaticResource GapIcon}" Margin="{StaticResource GapLeftActions}">
+        <Button Classes="flat icon" Command="{Binding MoveUpCommand}" ToolTip.Tip="{l:T history.moveUp}" AutomationProperties.Name="{l:T history.moveUp}">
+          <Viewbox Classes="iconFrame">
+            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+              <Path Classes="ico" Data="{StaticResource IconChevronUp}" />
+            </Canvas>
+          </Viewbox>
+        </Button>
+        <Button Classes="flat icon" Command="{Binding MoveDownCommand}" ToolTip.Tip="{l:T history.moveDown}" AutomationProperties.Name="{l:T history.moveDown}">
+          <Viewbox Classes="iconFrame">
+            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+              <Path Classes="ico" Data="{StaticResource IconChevronDown}" />
+            </Canvas>
+          </Viewbox>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <StackPanel Grid.Row="2" Spacing="{StaticResource GapSmall}" Margin="{StaticResource GapTopActions}" IsVisible="{Binding SelectedRow.IsMessageEditable, FallbackValue=False}">
+      <TextBlock Text="{l:T history.newMessage}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" />
+      <TextBox Text="{Binding SelectedRow.Message, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" Height="{StaticResource MessageEditorHeight}"
+               FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSmall}" VerticalContentAlignment="Top" />
+    </StackPanel>
+
+    <TextBlock Grid.Row="3" x:Name="ErrorText" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+               Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" Margin="{StaticResource GapTopActions}" />
+
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="{StaticResource GapTopGroup}">
+      <TextBlock x:Name="WarningText" IsVisible="False" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="{StaticResource GapRightGroup}" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource GapActions}">
+        <Button Content="{l:T common.cancel}" IsCancel="True" Click="Cancel_Click" />
+        <Button x:Name="StartButton" Classes="primary" Content="{l:T history.startRebasing}" Click="Start_Click" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

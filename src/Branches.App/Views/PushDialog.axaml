@@ -1,0 +1,53 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Branches.App.Localization"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:models="using:Branches.App.Models"
+        x:Class="Branches.App.Views.PushDialog"
+        Title="Push"
+        Width="640" Height="520" MinWidth="520" MinHeight="420"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanMinimize="False">
+  <Grid Margin="{DynamicResource DialogPadding}" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto">
+    <TextBlock x:Name="HeaderText" FontSize="{StaticResource FontTitle}" LineHeight="{StaticResource LineTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Margin="{StaticResource GapTopGroup}">
+      <TextBlock Text="Remote" VerticalAlignment="Center" Margin="{StaticResource GapRightGroup}" Foreground="{StaticResource SecondaryTextBrush}" />
+      <ComboBox x:Name="RemoteBox" Grid.Column="1" HorizontalAlignment="Stretch" />
+      <TextBlock Grid.Row="1" Text="{l:T push.branchServer}" VerticalAlignment="Center" Margin="{StaticResource NoticeIconMargin}" Foreground="{StaticResource SecondaryTextBrush}" />
+      <TextBox x:Name="BranchBox" Grid.Row="1" Grid.Column="1" Margin="{StaticResource GapTopActions}" />
+    </Grid>
+
+    <TextBlock x:Name="ErrorText" Grid.Row="2" IsVisible="False" Margin="{StaticResource GapTopIcon}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
+
+    <StackPanel Grid.Row="3" Margin="{StaticResource ToolbarPadding}" Spacing="{StaticResource GapIcon}">
+      <CheckBox x:Name="UpstreamBox" Content="{l:T push.setUpstream}" IsChecked="True" />
+      <CheckBox x:Name="ForceBox" Content="{l:T push.forceWithLease}" />
+      <TextBlock x:Name="ForceWarning" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" Foreground="{StaticResource ErrorTextBrush}"
+                 Text="{l:T push.overwritesBranchServerHistory}" />
+    </StackPanel>
+
+    <Border Grid.Row="4" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderThin}" CornerRadius="{StaticResource RadiusSm}">
+      <Grid RowDefinitions="Auto,*">
+        <TextBlock x:Name="CommitsHeader" Margin="{StaticResource ToolbarPadding}" FontWeight="SemiBold" />
+        <ListBox x:Name="CommitsList" Grid.Row="1" Background="Transparent">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="models:CommitSummary">
+              <Grid ColumnDefinitions="76,*,Auto">
+                <TextBlock Text="{Binding ShortHash}" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Subject}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding Author}" Margin="{StaticResource GapLeftGroup}" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </Border>
+
+    <TextBlock x:Name="TruncatedText" Grid.Row="5" IsVisible="False" Margin="{StaticResource GapTopIcon}" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}"
+               Text="{l:T push.first300CommitsShown}" />
+
+    <WrapPanel Classes="actions" Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource GapTopSection}">
+      <Button Content="{l:T common.cancel}" IsCancel="True" Click="Cancel_Click" />
+      <Button Classes="primary" x:Name="PushButton" Content="Push" IsDefault="True" Click="Push_Click" />
+    </WrapPanel>
+  </Grid>
+</Window>

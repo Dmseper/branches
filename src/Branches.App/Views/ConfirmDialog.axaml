@@ -1,0 +1,25 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Branches.App.Localization"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Branches.App.Views.ConfirmDialog"
+        Width="460" SizeToContent="Height" CanResize="False" CanMinimize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Grid Margin="{DynamicResource DialogPadding}" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*">
+    <Border x:Name="DangerIcon" Width="{StaticResource AlertFrameSize}" Height="{StaticResource AlertFrameSize}" CornerRadius="{StaticResource AlertRadius}" Margin="{StaticResource GapRightGroup}" VerticalAlignment="Top" IsVisible="False"
+            Background="{StaticResource ErrorBackgroundBrush}">
+      <Viewbox Classes="iconFrame">
+        <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+          <Path Classes="ico" Data="{StaticResource IconAlert}" Stroke="{StaticResource ErrorTextBrush}" />
+        </Canvas>
+      </Viewbox>
+    </Border>
+    <StackPanel Grid.Column="1" Spacing="{StaticResource GapIcon}">
+      <TextBlock x:Name="TitleText" Classes="title" TextWrapping="Wrap" />
+      <TextBlock x:Name="MessageText" Classes="secondary" TextWrapping="Wrap" MaxWidth="380" HorizontalAlignment="Left" />
+    </StackPanel>
+    <WrapPanel Classes="actions" Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource GapTopDialog}">
+      <Button x:Name="CancelButton" Content="{l:T common.cancel}" IsCancel="True" Click="Cancel_Click" />
+      <Button x:Name="ConfirmButton" Classes="primary" Content="{l:T common.deleteButton}" IsDefault="True" Click="Confirm_Click" />
+    </WrapPanel>
+  </Grid>
+</Window>

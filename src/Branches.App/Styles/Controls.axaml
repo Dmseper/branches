@@ -1,0 +1,323 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Standard control styles layered over Fluent. Values come only from Tokens.axaml; density sizes use DynamicResource. -->
+
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{StaticResource BaseBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource FontBody}" />
+  </Style>
+
+  <!-- ShowDialog blocks its owner, but X11 still receives the Normal type by default.
+       Dialogs need an explicit type: GNOME may ignore a separate minimize restriction on a normal window. -->
+  <Style Selector="Window[CanMinimize=False]">
+    <Setter Property="X11Properties.NetWmWindowType" Value="Dialog" />
+  </Style>
+
+  <!-- The border participates in layout; Viewbox scales the full 24x24 grid,
+       preserving the natural proportions and spacing of compact icons across all sections. -->
+  <Style Selector="Viewbox.iconFrame">
+    <Setter Property="Width" Value="{StaticResource IconSize}" />
+    <Setter Property="Height" Value="{StaticResource IconSize}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Stretch" Value="Uniform" />
+  </Style>
+  <Style Selector="Path.ico">
+    <Setter Property="Width" Value="{StaticResource IconCanvasSize}" />
+    <Setter Property="Height" Value="{StaticResource IconCanvasSize}" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="StrokeThickness" Value="{StaticResource IconStroke}" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="Stroke" Value="{StaticResource SecondaryTextBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button:pointerover Path.ico, ToggleButton.flat:pointerover Path.ico">
+    <Setter Property="Stroke" Value="{StaticResource TextBrush}" />
+  </Style>
+  <Style Selector="Button:disabled Path.ico, ToggleButton:disabled Path.ico">
+    <Setter Property="Stroke" Value="{StaticResource TertiaryTextBrush}" />
+  </Style>
+  <Style Selector="Path.ico.accent">
+    <Setter Property="Stroke" Value="{StaticResource AccentTextBrush}" />
+  </Style>
+  <Style Selector="Path.ico.success">
+    <Setter Property="Stroke" Value="{StaticResource SuccessBrush}" />
+  </Style>
+  <Style Selector="Path.ico.remote">
+    <Setter Property="Stroke" Value="{StaticResource RemoteBrush}" />
+  </Style>
+  <Style Selector="Path.ico.tag">
+    <Setter Property="Stroke" Value="{StaticResource StarBrush}" />
+  </Style>
+  <Style Selector="Path.ico.star">
+    <Setter Property="Stroke" Value="{StaticResource StarBrush}" />
+    <Setter Property="Fill" Value="{StaticResource StarBrush}" />
+  </Style>
+  <Style Selector="Path.ico.added">
+    <Setter Property="Stroke" Value="{StaticResource FileAddedBrush}" />
+  </Style>
+  <Style Selector="Path.ico.modified">
+    <Setter Property="Stroke" Value="{StaticResource FileModifiedBrush}" />
+  </Style>
+  <Style Selector="Path.ico.deleted">
+    <Setter Property="Stroke" Value="{StaticResource FileDeletedBrush}" />
+  </Style>
+  <Style Selector="Path.ico.renamed">
+    <Setter Property="Stroke" Value="{StaticResource FileRenamedBrush}" />
+  </Style>
+  <Style Selector="Viewbox.iconFrame.small">
+    <Setter Property="Width" Value="{StaticResource IconSmallSize}" />
+    <Setter Property="Height" Value="{StaticResource IconSmallSize}" />
+  </Style>
+  <!-- Buttons: standard (secondary), primary, ghost (formerly flat), danger, icon -->
+  <!-- Fluent resources define the standard button background (ButtonBackground* in Tokens.axaml), including buttons inside templates. -->
+  <Style Selector="Button, ToggleButton">
+    <Setter Property="MinHeight" Value="{DynamicResource ControlHeight}" />
+    <Setter Property="Padding" Value="{DynamicResource ButtonPadding}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="BorderThickness" Value="{StaticResource BorderThin}" />
+    <Setter Property="FocusAdorner">
+      <Template>
+        <Border BorderBrush="{StaticResource FocusBrush}" BorderThickness="{StaticResource BorderFocus}"
+                CornerRadius="{StaticResource RadiusMd}" IsHitTestVisible="False" />
+      </Template>
+    </Setter>
+  </Style>
+
+  <Style Selector="Button.flat, ToggleButton.flat, Button.ghost, ToggleButton.ghost">
+    <Setter Property="Padding" Value="{DynamicResource GhostPadding}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.flat:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.flat:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+  </Style>
+  <Style Selector="Button.flat:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.flat:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.ghost:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource PressedBrush}" />
+  </Style>
+  <Style Selector="Button.flat:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.ghost:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ToggleButton.flat:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentMutedBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.flat:checked Path.ico">
+    <Setter Property="Stroke" Value="{StaticResource AccentTextBrush}" />
+  </Style>
+
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="{StaticResource AccentFillBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource AccentForegroundBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FocusAdorner">
+      <Template>
+        <Border BorderBrush="{StaticResource AccentForegroundBrush}" BorderThickness="{StaticResource BorderFocus}"
+                CornerRadius="{StaticResource RadiusMd}" IsHitTestVisible="False" />
+      </Template>
+    </Setter>
+  </Style>
+  <Style Selector="Button.primary /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="TextElement.Foreground" Value="{StaticResource AccentForegroundBrush}" />
+  </Style>
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentHoverBrush}" />
+    <Setter Property="TextElement.Foreground" Value="{StaticResource AccentForegroundBrush}" />
+  </Style>
+  <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentFillBrush}" />
+  </Style>
+  <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentMutedBrush}" />
+    <Setter Property="TextElement.Foreground" Value="{StaticResource TertiaryTextBrush}" />
+  </Style>
+  <Style Selector="Button.primary Path.ico, Button.primary:pointerover Path.ico">
+    <Setter Property="Stroke" Value="{StaticResource AccentForegroundBrush}" />
+  </Style>
+
+  <Style Selector="Button.danger">
+    <Setter Property="Foreground" Value="{StaticResource DangerForegroundBrush}" />
+    <Setter Property="Background" Value="{StaticResource DangerBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FocusAdorner">
+      <Template>
+        <Border BorderBrush="{StaticResource DangerForegroundBrush}" BorderThickness="{StaticResource BorderFocus}"
+                CornerRadius="{StaticResource RadiusMd}" IsHitTestVisible="False" />
+      </Template>
+    </Setter>
+  </Style>
+  <Style Selector="Button.danger /template/ ContentPresenter#PART_ContentPresenter, Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="TextElement.Foreground" Value="{StaticResource DangerForegroundBrush}" />
+  </Style>
+  <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErrorTextBrush}" />
+  </Style>
+
+  <Style Selector="Button.icon, ToggleButton.icon">
+    <Setter Property="MinWidth" Value="{DynamicResource IconButtonSize}" />
+    <Setter Property="MinHeight" Value="{DynamicResource IconButtonSize}" />
+    <Setter Property="Padding" Value="{StaticResource InsetSmall}" />
+  </Style>
+
+  <!-- Keyboard focus is always visible: an accent-colored ring -->
+  <Style Selector="Button:focus-visible /template/ ContentPresenter#PART_ContentPresenter, ToggleButton:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{StaticResource FocusBrush}" />
+  </Style>
+
+  <Style Selector="Button.primary:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{StaticResource AccentForegroundBrush}" />
+  </Style>
+  <Style Selector="Button.danger:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{StaticResource DangerForegroundBrush}" />
+  </Style>
+  <Style Selector="TreeView#BranchTree Viewbox.iconFrame">
+    <Setter Property="Margin" Value="{StaticResource GapRightIcon}" />
+  </Style>
+  <!-- Input fields -->
+  <Style Selector="TextBox, AutoCompleteBox">
+    <Setter Property="MinHeight" Value="{DynamicResource ControlHeight}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+  </Style>
+  <Style Selector="TextBox">
+    <Setter Property="Padding" Value="{DynamicResource InputPadding}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="SelectionBrush" Value="{StaticResource AccentMutedBrush}" />
+    <Setter Property="CaretBrush" Value="{StaticResource TextBrush}" />
+  </Style>
+  <Style Selector="ComboBox">
+    <Setter Property="MinHeight" Value="{DynamicResource ControlHeight}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+  </Style>
+  <Style Selector="CheckBox, RadioButton">
+    <Setter Property="MinHeight" Value="{DynamicResource RowHeight}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+  </Style>
+
+  <!-- Trees and lists -->
+  <Style Selector="TreeViewItem">
+    <Setter Property="MinHeight" Value="{DynamicResource RowHeight}" />
+    <Setter Property="Padding" Value="{StaticResource InsetHorizontalMicro}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+  </Style>
+  <Style Selector="TreeViewItem /template/ Border#PART_LayoutRoot">
+    <Setter Property="MinHeight" Value="{DynamicResource RowHeight}" />
+  </Style>
+  <Style Selector="TreeViewItem:selected /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{StaticResource SelectionBrush}" />
+  </Style>
+  <Style Selector="TreeViewItem:pointerover /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+  </Style>
+  <Style Selector="TreeViewItem:selected:pointerover /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{StaticResource SelectionBrush}" />
+  </Style>
+  <Style Selector="ListBoxItem">
+    <Setter Property="MinHeight" Value="{DynamicResource RowHeight}" />
+    <Setter Property="Padding" Value="{DynamicResource ListItemPadding}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+  </Style>
+  <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource SelectionBrush}" />
+  </Style>
+  <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+  </Style>
+  <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource SelectionBrush}" />
+  </Style>
+  <Style Selector="ListBoxItem /template/ Rectangle#SelectionIndicator">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+
+  <!-- Menus and popups: a raised surface with a shadow -->
+  <Style Selector="MenuFlyoutPresenter, ContextMenu">
+    <Setter Property="Background" Value="{StaticResource ElevatedBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+    <Setter Property="Padding" Value="{StaticResource MenuPanelPadding}" />
+    <Setter Property="BorderThickness" Value="{StaticResource BorderThin}" />
+  </Style>
+  <Style Selector="MenuItem">
+    <Setter Property="FontSize" Value="{StaticResource FontBody}" />
+    <Setter Property="MinHeight" Value="{DynamicResource RowHeight}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+  </Style>
+  <!-- Align iconless menu labels and separators to the same inset. -->
+  <Style Selector="ContextMenu MenuItem, MenuFlyoutPresenter MenuItem">
+    <Setter Property="Padding" Value="{DynamicResource MenuItemPadding}" />
+  </Style>
+  <Style Selector="ContextMenu Separator, MenuFlyoutPresenter Separator">
+    <Setter Property="Margin" Value="{StaticResource MenuSeparatorMargin}" />
+  </Style>
+  <Style Selector="FlyoutPresenter">
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+    <Setter Property="BorderThickness" Value="{StaticResource BorderThin}" />
+  </Style>
+  <!-- Composed menus use the same shell and rows as native MenuFlyout / ContextMenu.
+       Form flyouts keep their panel padding and control heights. -->
+  <Style Selector="FlyoutPresenter.menu">
+    <Setter Property="Background" Value="{StaticResource ElevatedBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}" />
+    <Setter Property="Padding" Value="{StaticResource MenuPanelPadding}" />
+  </Style>
+  <!-- Fluent adds its own border padding as well as the presenter's content margin. -->
+  <Style Selector="FlyoutPresenter.menu /template/ Border#LayoutRoot">
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="ComboBoxItem">
+    <Setter Property="MinHeight" Value="{DynamicResource RowHeight}" />
+    <Setter Property="Padding" Value="{DynamicResource MenuItemPadding}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+  </Style>
+  <Style Selector="AutoCompleteBox /template/ ListBox">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="AutoCompleteBox /template/ ListBox ListBoxItem">
+    <Setter Property="Padding" Value="{DynamicResource MenuItemPadding}" />
+  </Style>
+  <Style Selector="Button.menu /template/ ContentPresenter, ContextMenu MenuItem /template/ ContentPresenter, MenuFlyoutPresenter MenuItem /template/ ContentPresenter, ComboBoxItem /template/ ContentPresenter">
+    <Setter Property="LineHeight" Value="{StaticResource LineBody}" />
+  </Style>
+  <Style Selector="ListBox.menuList">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="ListBox.menuList ListBoxItem">
+    <Setter Property="Padding" Value="{DynamicResource MenuItemPadding}" />
+  </Style>
+  <Style Selector="StackPanel.menu > Separator">
+    <Setter Property="Margin" Value="{StaticResource MenuSeparatorMargin}" />
+    <Setter Property="Background" Value="{StaticResource BorderSubtleBrush}" />
+  </Style>
+  <Style Selector="ToolTip">
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+    <Setter Property="Padding" Value="{StaticResource ToolbarPadding}" />
+    <Setter Property="FontSize" Value="{StaticResource FontSmall}" />
+  </Style>
+
+  <!-- Panel splitters -->
+  <Style Selector="GridSplitter">
+    <Setter Property="Background" Value="{StaticResource BorderSubtleBrush}" />
+  </Style>
+  <Style Selector="GridSplitter:pointerover">
+    <Setter Property="Background" Value="{StaticResource AccentFillBrush}" />
+  </Style>
+
+  <!-- Thin scrollbars -->
+  <Style Selector="ScrollBar:vertical /template/ Thumb">
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+  </Style>
+  <Style Selector="ScrollBar:horizontal /template/ Thumb">
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+  </Style>
+
+  <Style Selector="ProgressBar">
+    <Setter Property="Foreground" Value="{StaticResource AccentFillBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+</Styles>

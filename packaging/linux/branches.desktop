@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Branches
+GenericName=Git branch manager
+GenericName[ru]=Менеджер веток Git
+Comment=Git branches, history graph, diffs and operations
+Comment[ru]=Ветки Git, журнал с графом, сравнение и операции
+Exec=Branches.App
+Icon=branches
+Terminal=false
+Categories=Development;RevisionControl;
+StartupWMClass=Branches.App

@@ -1,0 +1,143 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    Interface animations. Loaded as a separate file: Reduce motion (ThemeService.ApplyMotion) removes it from the application
+    styles entirely. Durations: 120 ms for hover and press, 180 ms for entrances, and 260 ms for panels. Easing: CubicEaseOut.
+    Scrolling and list virtualization are not animated.
+  -->
+
+  <!-- Hover and press: smooth background and border transitions -->
+  <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.flat /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="{DynamicResource MotionFast}" Easing="CubicEaseOut" />
+        <BrushTransition Property="BorderBrush" Duration="{DynamicResource MotionFast}" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="{DynamicResource MotionFast}" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="TreeViewItem /template/ Border#PART_LayoutRoot">
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="{DynamicResource MotionFast}" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="TextBox /template/ Border#PART_BorderElement">
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="BorderBrush" Duration="{DynamicResource MotionFast}" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Path.ico">
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Stroke" Duration="{DynamicResource MotionFast}" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <!-- Menus and flyout panels: fade and slide in -->
+  <Style Selector="MenuFlyoutPresenter, ContextMenu:open, FlyoutPresenter, ToolTip">
+    <Style.Animations>
+      <Animation Duration="{DynamicResource MotionBase}" Easing="CubicEaseOut" FillMode="Forward">
+        <KeyFrame Cue="0%">
+          <Setter Property="Opacity" Value="0" />
+          <Setter Property="TranslateTransform.Y" Value="-4" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="Opacity" Value="1" />
+          <Setter Property="TranslateTransform.Y" Value="0" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
+  <!-- Windows and dialogs: contents fade in when opened -->
+  <Style Selector="Window /template/ ContentPresenter#PART_ContentPresenter">
+    <Style.Animations>
+      <Animation Duration="{DynamicResource MotionBase}" Easing="CubicEaseOut" FillMode="Forward">
+        <KeyFrame Cue="0%">
+          <Setter Property="Opacity" Value="0" />
+          <Setter Property="ScaleTransform.ScaleX" Value="0.985" />
+          <Setter Property="ScaleTransform.ScaleY" Value="0.985" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="Opacity" Value="1" />
+          <Setter Property="ScaleTransform.ScaleX" Value="1" />
+          <Setter Property="ScaleTransform.ScaleY" Value="1" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
+  <!-- Panel switching (Branches / Commit / Stash, details panel): fade and slide in -->
+  <Style Selector=":is(Control).reveal[IsVisible=True]">
+    <Style.Animations>
+      <Animation Duration="{DynamicResource MotionSlow}" Easing="CubicEaseOut" FillMode="Forward">
+        <KeyFrame Cue="0%">
+          <Setter Property="Opacity" Value="0" />
+          <Setter Property="TranslateTransform.X" Value="-8" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="Opacity" Value="1" />
+          <Setter Property="TranslateTransform.X" Value="0" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
+  <!-- A new commit in the log (created externally): accent highlight fades over one and a half seconds -->
+  <Style Selector="Grid.fresh">
+    <Style.Animations>
+      <Animation Duration="0:0:1.6" Easing="CubicEaseIn" FillMode="Forward">
+        <KeyFrame Cue="0%">
+          <Setter Property="Background" Value="{StaticResource AccentMutedBrush}" />
+        </KeyFrame>
+        <KeyFrame Cue="60%">
+          <Setter Property="Background" Value="{StaticResource AccentMutedBrush}" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="Background" Value="Transparent" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
+  <!-- Log loading placeholder rows shimmer -->
+  <Style Selector="ItemsControl#LogSkeleton[IsVisible=True]">
+    <Style.Animations>
+      <Animation Duration="0:0:0.9" IterationCount="Infinite" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+        <KeyFrame Cue="0%">
+          <Setter Property="Opacity" Value="0.45" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="Opacity" Value="1" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
+  <!-- Banners (operation, error): slide in from the top -->
+  <Style Selector="Border.banner[IsVisible=True]">
+    <Style.Animations>
+      <Animation Duration="0:0:0.22" Easing="CubicEaseOut" FillMode="Forward">
+        <KeyFrame Cue="0%">
+          <Setter Property="Opacity" Value="0" />
+          <Setter Property="TranslateTransform.Y" Value="-6" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="Opacity" Value="1" />
+          <Setter Property="TranslateTransform.Y" Value="0" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+</Styles>

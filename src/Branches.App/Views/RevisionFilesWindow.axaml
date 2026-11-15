@@ -1,0 +1,46 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Branches.App.Localization"
+        xmlns:controls="using:Branches.App.Views.Controls"
+        xmlns:views="using:Branches.App.Views"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Branches.App.Views.RevisionFilesWindow"
+        Title="{l:T revisionFiles.title}"
+        Icon="avares://Branches.App/Assets/app.png"
+        Width="780" Height="620" MinWidth="460" MinHeight="320"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <Border Grid.Row="0" Background="{StaticResource SurfaceBrush}" Padding="{DynamicResource PanelPadding}"
+            BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}">
+      <StackPanel>
+        <TextBlock x:Name="TitleText" FontWeight="SemiBold" FontSize="{StaticResource FontTitle}" LineHeight="{StaticResource LineTitle}" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="SubtitleText" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" />
+      </StackPanel>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+    <TextBox x:Name="SearchBox" Margin="{StaticResource ToolbarPadding}" PlaceholderText="{l:T revisionFiles.filterPath}">
+      <TextBox.InnerLeftContent>
+        <Viewbox Classes="iconFrame small" Margin="{StaticResource GapLeftActions}">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico small" Data="{StaticResource IconSearch}" />
+          </Canvas>
+        </Viewbox>
+      </TextBox.InnerLeftContent>
+      <TextBox.InnerRightContent>
+        <controls:SearchClearButton Target="{Binding #SearchBox}" />
+      </TextBox.InnerRightContent>
+    </TextBox>
+    <views:PreviewWindowSelector x:Name="WindowSelector" Grid.Column="1" Margin="{StaticResource ToolbarPadding}" VerticalAlignment="Center" />
+    </Grid>
+
+    <ListBox x:Name="FilesList" Grid.Row="2" Margin="{StaticResource InsetHorizontalIcon}" Background="Transparent" DoubleTapped="FilesList_DoubleTapped">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="x:String">
+          <TextBlock Text="{Binding}" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" Padding="{StaticResource ToolbarPadding}" TextTrimming="CharacterEllipsis" />
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <TextBlock x:Name="CountText" Grid.Row="3" Margin="{DynamicResource PanelPadding}" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" />
+  </Grid>
+</Window>

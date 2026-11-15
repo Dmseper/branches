@@ -1,0 +1,156 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Branches.App.Localization;
+using Branches.App.Models;
+using Branches.App.Services;
+using CommunityToolkit.Mvvm.ComponentModel;
+
+namespace Branches.App.ViewModels;
+
+/// <summary>An entry in the Stash/Shelf window: a git stash or shelved changes in a project repository.</summary>
+public sealed class StashItemViewModel
+{
+    public StashItemViewModel(ProjectMember member, StashEntry stash, bool showRepository)
+    {
+        Member = member;
+        Stash = stash;
+        Title = stash.Title;
+        Subtitle = Join(showRepository ? member.Name : null, stash.Branch, Date(stash.Date));
+    }
+
+    public StashItemViewModel(ProjectMember member, ShelfEntry shelf, bool showRepository)
+    {
+        Member = member;
+        Shelf = shelf;
+        Title = shelf.Name;
+        Subtitle = Join(showRepository ? member.Name : null, L.Files(shelf.Files.Count), Date(shelf.Date));
+    }
+
+    public ProjectMember Member { get; }
+    public StashEntry? Stash { get; }
+    public ShelfEntry? Shelf { get; }
+    public bool IsStash => Stash is not null;
+    public string Title { get; }
+    public string Subtitle { get; }
+
+    private static string Date(DateTimeOffset date) => CommitDateFormatter.Format(date, DateTime.Now);
+
+    private static string Join(params string?[] parts) => string.Join(" · ", parts.Where(p => !string.IsNullOrEmpty(p)));
+}
+
+/// <summary>File in the selected entry: a stash commit change, or a ready-made diff from a shelf patch.</summary>
+public sealed record StashFileViewModel(ChangedFile File, DiffDocument? Diff)
+{
+    public string FileName => File.FileName;
+    public string Directory => File.Directory;
+    public bool IsAdded => File.Kind == ChangeKind.Added;
+    public bool IsDeleted => File.Kind == ChangeKind.Deleted;
+    public bool IsModified => File.Kind is ChangeKind.Modified or ChangeKind.Renamed;
+}
+
+/// <summary>
+/// Stash and Shelf window (like IDEA's Stash/Shelf tabs): stashes from all project repositories and the application's shelf;
+/// the selected entry shows a file list with change previews.
+/// </summary>
+public sealed partial class StashPanelViewModel(IGitService git, Func<IReadOnlyList<ProjectMember>> members) : ObservableObject
+{
+    private int _generation;
+    private int _filesGeneration;
+
+    public ObservableCollection<StashItemViewModel> Stashes { get; } = [];
+    public ObservableCollection<StashItemViewModel> Shelves { get; } = [];
+    public ObservableCollection<StashFileViewModel> Files { get; } = [];
+
+    [ObservableProperty]
+    private StashItemViewModel? selectedStash;
+
+    [ObservableProperty]
+    private StashItemViewModel? selectedShelf;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
+    private string? error;
+
+    public bool HasError => Error is not null;
+
+    public string StashHeader => L.T("stash.stashHeader", Stashes.Count);
+    public string ShelfHeader => L.T("stash.shelfHeader", Shelves.Count);
+    public bool HasStashes => Stashes.Count > 0;
+    public bool HasShelves => Shelves.Count > 0;
+
+    /// <summary>Selected stash or shelf entry (selecting one list clears the selection in the other).</summary>
+    public StashItemViewModel? Selected => SelectedStash ?? SelectedShelf;
+
+    partial void OnSelectedStashChanged(StashItemViewModel? value)
+    {
+        if (value is not null) SelectedShelf = null;
+        OnPropertyChanged(nameof(Selected));
+        _ = LoadFilesAsync();
+    }
+
+    partial void OnSelectedShelfChanged(StashItemViewModel? value)
+    {
+        if (value is not null) SelectedStash = null;
+        OnPropertyChanged(nameof(Selected));
+        _ = LoadFilesAsync();
+    }
+
+    public async Task RefreshAsync()
+    {
+        var generation = ++_generation;
+        var list = members().Where(m => m.State is not null).ToList();
+        try
+        {
+            var results = await Task.WhenAll(list.Select(async m => (Member: m, Stashes: await git.GetStashesAsync(m.Path), Shelves: await git.GetShelvesAsync(m.Path))));
+            if (generation != _generation) return;
+            Error = null;
+            var project = list.Count > 1;
+            var stashKey = SelectedStash is { } s ? (s.Member.Path, s.Stash!.Hash) : default;
+            var shelfKey = SelectedShelf is { } h ? (h.Member.Path, h.Shelf!.Id) : default;
+
+            Stashes.Clear();
+            Shelves.Clear();
+            foreach (var (member, stashes, shelves) in results)
+            {
+                foreach (var stash in stashes) Stashes.Add(new StashItemViewModel(member, stash, project));
+                foreach (var shelf in shelves) Shelves.Add(new StashItemViewModel(member, shelf, project));
+            }
+            // Preserve selection by stash commit (stash@{n} indices shift) and shelf ID.
+            SelectedStash = Stashes.FirstOrDefault(i => (i.Member.Path, i.Stash!.Hash) == stashKey);
+            SelectedShelf = SelectedStash is null ? Shelves.FirstOrDefault(i => (i.Member.Path, i.Shelf!.Id) == shelfKey) : null;
+            foreach (var name in new[] { nameof(StashHeader), nameof(ShelfHeader), nameof(HasStashes), nameof(HasShelves) }) OnPropertyChanged(name);
+        }
+        catch (Exception ex) when (ex is GitOperationException or InvalidOperationException or IOException)
+        {
+            if (generation == _generation) Error = ex is GitOperationException g ? GitErrorFormatter.Describe(g).Title : ex.Message;
+        }
+    }
+
+    private async Task LoadFilesAsync()
+    {
+        var generation = ++_filesGeneration;
+        Files.Clear();
+        if (Selected is not { } item) return;
+        try
+        {
+            IReadOnlyList<StashFileViewModel> files = item.Stash is { } stash
+                ? (await git.GetCommitDetailsAsync(item.Member.Path, stash.Hash)).Files.Select(f => new StashFileViewModel(f, null)).ToList()
+                : (await git.GetShelfChangesAsync(item.Member.Path, item.Shelf!.Id)).Select(c => new StashFileViewModel(c.File, c.Diff)).ToList();
+            if (generation != _filesGeneration) return;
+            foreach (var file in files) Files.Add(file);
+        }
+        catch (Exception ex) when (ex is GitOperationException or InvalidOperationException or IOException)
+        {
+            if (generation == _filesGeneration) Error = ex.Message;
+        }
+    }
+
+    /// <summary>File view for the selected entry.</summary>
+    public DiffViewModel? CreateDiff(StashFileViewModel file)
+    {
+        if (Selected is not { } item) return null;
+        var title = item.Stash is { } stash ? $"{stash.Ref} · {stash.Title}" : L.T("stash.shelfTitle", item.Shelf!.Name);
+        if (item.Stash is { } entry) return new DiffViewModel(git, item.Member.Path, new DiffRequest(entry.Hash, file.File), title);
+        return new DiffViewModel(git, item.Member.Path, new DiffRequest(DiffRequest.EmptyTree, file.File), title) { Preloaded = file.Diff };
+    }
+}

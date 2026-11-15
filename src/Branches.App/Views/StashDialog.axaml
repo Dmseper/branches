@@ -1,0 +1,18 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Branches.App.Localization"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Branches.App.Views.StashDialog"
+        Title="{l:T stash.stashTitle}"
+        Width="460" SizeToContent="Height" CanResize="False" CanMinimize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <StackPanel Margin="{DynamicResource DialogPadding}" Spacing="{StaticResource GapActions}">
+    <TextBlock x:Name="PromptText" TextWrapping="Wrap" MaxWidth="420" />
+    <TextBox x:Name="NameBox" />
+    <CheckBox x:Name="UntrackedBox" Content="{l:T stash.includeUntracked}" />
+    <CheckBox x:Name="KeepIndexBox" Content="{l:T stash.keepIndex}" />
+    <WrapPanel Classes="actions" Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource GapTopActions}">
+      <Button Content="{l:T common.cancel}" IsCancel="True" Click="Cancel_Click" />
+      <Button x:Name="AcceptButton" Classes="primary" IsDefault="True" Click="Accept_Click" />
+    </WrapPanel>
+  </StackPanel>
+</Window>
