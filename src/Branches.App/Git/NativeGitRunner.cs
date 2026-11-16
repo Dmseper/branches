@@ -23,6 +23,16 @@ public sealed class NativeGitRunner : IGitRunner
         return ProcessRunner.RunAsync(startInfo, NotFoundMessage(), timeout, cancellationToken, outputLimit);
     }
 
+    public Task<BinaryGitResult> RunBinaryAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout,
+        CancellationToken cancellationToken, int outputLimit)
+    {
+        var startInfo = ProcessRunner.CreateStartInfo("git", workingDirectory);
+        ProcessRunner.ApplyGitEnvironment(startInfo.Environment);
+        if (OsPlatform.IsMac) startInfo.Environment["PATH"] = ExtendPath(startInfo.Environment.TryGetValue("PATH", out var path) ? path : null, MacGitFolders);
+        foreach (var arg in args) startInfo.ArgumentList.Add(arg);
+        return ProcessRunner.RunBinaryAsync(startInfo, NotFoundMessage(), timeout, cancellationToken, outputLimit);
+    }
+
     /// <summary>Appends missing directories to PATH, preserving the user's existing search order.</summary>
     public static string ExtendPath(string? path, IEnumerable<string> folders)
     {

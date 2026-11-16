@@ -23,7 +23,7 @@ public partial class FileViewWindow : Window
         if (viewModel is not null) AttachViewModel(viewModel);
         Opened += async (_, _) => await LoadAsync();
         Closed += (_, _) => DetachViewModel();
-        AddHandler(PointerWheelChangedEvent, (_, e) => e.Handled |= HScroll.HandleWheel(e), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(PointerWheelChangedEvent, (_, e) => e.Handled |= _viewModel?.IsImage != true && HScroll.HandleWheel(e), Avalonia.Interactivity.RoutingStrategies.Tunnel);
         KeyDown += (_, e) =>
         {
             if (e.Key != Key.Escape) return;

@@ -1,4 +1,20 @@
 {
+  "image": {
+    "before": "修改前",
+    "after": "修改后",
+    "fit": "适应窗口",
+    "actualSize": "100%",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "workingCopy": "工作副本",
+    "absent": "此版本中不存在该文件。",
+    "byteLimit": "图片超过 20 MiB 文件大小限制。",
+    "pixelLimit": "图片超过 1600 万像素限制。",
+    "failed": "无法加载图片。",
+    "invalid": "图片已损坏或格式不受支持。",
+    "lfsPointer": "这是 Git LFS 指针。图片未存储在 Git 中；不支持自动下载 LFS 对象。",
+    "bytes": "{0} 字节"
+  },
   "branchActions": {
     "abortingReturnsRepositoryState": "{0}。中止会将仓库恢复到操作开始前的状态：其中已完成和已解决的内容都将被丢弃。",
     "abortOperation": "是否中止操作？",

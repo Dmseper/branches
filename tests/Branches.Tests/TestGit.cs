@@ -109,6 +109,14 @@ internal sealed class CountingRunner(IGitRunner inner) : IGitRunner
 {
     public List<string> Commands { get; } = [];
 
+    public Task<BinaryGitResult> RunBinaryAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout,
+        CancellationToken cancellationToken, int outputLimit)
+    {
+        lock (Commands) Commands.Add(args[0]);
+        return inner.RunBinaryAsync(workingDirectory, args, timeout, cancellationToken, outputLimit);
+    }
+
+
     public Task<GitResult> RunAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout, CancellationToken cancellationToken,
         int? outputLimit = null)
     {

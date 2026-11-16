@@ -70,6 +70,7 @@
     <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" Padding="{StaticResource ToolbarPadding}"
             BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}">
       <WrapPanel Orientation="Horizontal">
+        <WrapPanel IsVisible="{Binding !IsImage}">
         <ToggleButton Classes="flat" IsChecked="{Binding SideBySide, Mode=TwoWay}" ToolTip.Tip="{l:T diff.showOldNewVersions}" AutomationProperties.Name="{l:T diff.showOldNewVersions}">
           <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
             <Viewbox Classes="iconFrame">
@@ -106,6 +107,7 @@
         <TextBlock VerticalAlignment="Center" Margin="{StaticResource InsetHorizontalIcon}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}">
           <Run Text="{Binding ChangeCount}" /><Run Text="{l:T diff.changeBlocksSuffix}" />
         </TextBlock>
+        </WrapPanel>
         <Border Width="{StaticResource HairlineSize}" Margin="{StaticResource ToolbarPadding}" Background="{StaticResource BorderSubtleBrush}" IsVisible="{Binding CanOpenInIde}" />
         <Button Classes="flat" Click="OpenInIde_Click" IsVisible="{Binding CanOpenInIde}"
                 ToolTip.Tip="{l:T diff.openWorkingCopyFile}" AutomationProperties.Name="{l:T diff.openWorkingCopyFile}">
@@ -191,6 +193,9 @@
         </ListBox.ItemTemplate>
       </ListBox>
 
+      <Grid IsVisible="{Binding IsImage}">
+        <controls:ImagePreviewView DataContext="{Binding Images}" />
+      </Grid>
       <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
       <Border VerticalAlignment="Top" Padding="{StaticResource BannerPadding}" IsVisible="{Binding HasActionError}"
               Background="{StaticResource ErrorBackgroundBrush}" BorderBrush="{StaticResource ErrorBorderBrush}" BorderThickness="{StaticResource BorderBottom}">

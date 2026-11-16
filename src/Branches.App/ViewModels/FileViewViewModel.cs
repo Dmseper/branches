@@ -86,11 +86,13 @@ public sealed partial class FileViewViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(LineCountText))]
     private FileContent? content;
 
+    public bool IsImage => ImagePreviewService.IsImagePath(_file.Path);
+    public ImagePreviewViewModel Images { get; } = new(false);
     public bool HasError => Error is not null;
-    public bool ShowContent => Content is { IsBinary: false, IsTooLarge: false } && Error is null;
+    public bool ShowContent => !IsImage && Content is { IsBinary: false, IsTooLarge: false } && Error is null;
     public string LineCountText => Content is { IsBinary: false, IsTooLarge: false } c ? $"{c.Lines.Count} {L.Plural("plural.line", c.Lines.Count)}" : "";
 
-    public string? Message => Error is not null ? null
+    public string? Message => IsImage ? null : Error is not null ? null
         : IsLoading && Content is null ? L.T("common.loading")
         : Content is null ? null
         : Content.IsBinary ? L.T("fileView.binaryFileContentsCannot")
@@ -104,6 +106,7 @@ public sealed partial class FileViewViewModel : ObservableObject
 
     internal void CopyDisplayOptionsFrom(FileViewViewModel previous)
     {
+        Images.ShareDecodeGate(previous.Images);
         ShowWhitespace = previous.ShowWhitespace;
         SyntaxHighlighting = previous.SyntaxHighlighting;
     }
@@ -118,6 +121,14 @@ public sealed partial class FileViewViewModel : ObservableObject
 
         try
         {
+            if (IsImage)
+            {
+                Content = null; _lines = []; Rows.ReplaceAll([]);
+                var image = await _git.GetImageFileContentAsync(_repositoryPath, _hash, _file.Path, _fromParent, _parentIndex, cts.Token);
+                if (generation != _generation) return;
+                await Images.LoadFileAsync(image, cts.Token);
+                return;
+            }
             var result = await _git.GetFileContentAsync(_repositoryPath, _hash, _file.Path, _fromParent, _parentIndex, cts.Token);
             if (generation != _generation) return;
             Content = result;
@@ -143,7 +154,13 @@ public sealed partial class FileViewViewModel : ObservableObject
     }
 
     /// <summary>The window has closed: the unfinished git read is no longer needed.</summary>
-    public void CancelLoading() => _cts?.Cancel();
+    public void CancelLoading()
+    {
+        _generation++;
+        _cts?.Cancel();
+        IsLoading = false;
+        Images.Clear();
+    }
 
     private void RebuildRows()
     {

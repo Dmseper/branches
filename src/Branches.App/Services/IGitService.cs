@@ -4,6 +4,10 @@ namespace Branches.App.Services;
 
 public interface IGitService
 {
+    Task<ImageDiffContent> GetImageDiffContentAsync(string path, DiffRequest request, CancellationToken cancellationToken = default);
+    Task<ImageFileContent> GetImageFileContentAsync(string path, string hash, string filePath, bool fromParent = false,
+        int parentIndex = 0, CancellationToken cancellationToken = default);
+
     Task<bool> IsGitAvailableAsync(CancellationToken cancellationToken = default);
     Task<bool> IsRepositoryAsync(string path, CancellationToken cancellationToken = default);
     /// <summary>The working-tree root for any nested directory, or null if it is not a repository.</summary>

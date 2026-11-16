@@ -1,4 +1,20 @@
 {
+  "image": {
+    "before": "Before",
+    "after": "After",
+    "fit": "Fit",
+    "actualSize": "100%",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "workingCopy": "Working copy",
+    "absent": "The file is absent in this version.",
+    "byteLimit": "Image exceeds the 20 MiB file size limit.",
+    "pixelLimit": "Image exceeds the 16 million pixel limit.",
+    "failed": "Could not load the image.",
+    "invalid": "The image is damaged or its format is unsupported.",
+    "lfsPointer": "This is a Git LFS pointer. The image is not stored in Git; automatic LFS download is unavailable.",
+    "bytes": "{0} bytes"
+  },
   "branchActions": {
     "abortingReturnsRepositoryState": "{0}. Aborting returns the repository to its state before the operation: everything already done and resolved in it will be discarded.",
     "abortOperation": "Abort the operation?",

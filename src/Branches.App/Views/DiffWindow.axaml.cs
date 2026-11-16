@@ -25,7 +25,7 @@ public partial class DiffWindow : Window
         Opened += async (_, _) => await LoadAsync();
         Closed += (_, _) => DetachViewModel();
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
-        AddHandler(PointerWheelChangedEvent, (_, e) => e.Handled |= HScroll.HandleWheel(e), RoutingStrategies.Tunnel);
+        AddHandler(PointerWheelChangedEvent, (_, e) => e.Handled |= _viewModel?.IsImage != true && HScroll.HandleWheel(e), RoutingStrategies.Tunnel);
     }
 
     public HorizontalScroll HScroll { get; } = new();
@@ -85,7 +85,7 @@ public partial class DiffWindow : Window
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.F7)
+        if (e.Key == Key.F7 && _viewModel?.IsImage != true)
         {
             if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) _viewModel?.PreviousChange();
             else _viewModel?.NextChange();

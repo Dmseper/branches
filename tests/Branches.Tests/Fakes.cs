@@ -58,6 +58,21 @@ internal sealed class CallLog : IReadOnlyList<string>
 
 internal sealed class FakeGitService : IGitService
 {
+    public Func<DiffRequest, CancellationToken, Task<ImageDiffContent>>? ImageDiffFor { get; set; }
+    public Func<string, CancellationToken, Task<ImageFileContent>>? ImageFileFor { get; set; }
+    public Task<ImageDiffContent> GetImageDiffContentAsync(string path, DiffRequest request, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"imageDiff:{request.File.Path}");
+        return ImageDiffFor?.Invoke(request, cancellationToken) ?? Task.FromResult(new ImageDiffContent(
+            new(request.File.Path, "before", ImageContentState.Missing), new(request.File.Path, "after", ImageContentState.Missing)));
+    }
+    public Task<ImageFileContent> GetImageFileContentAsync(string path, string hash, string filePath, bool fromParent = false,
+        int parentIndex = 0, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"imageFile:{filePath}");
+        return ImageFileFor?.Invoke(filePath, cancellationToken) ?? Task.FromResult(new ImageFileContent(filePath, hash, ImageContentState.Missing));
+    }
+
     public static readonly string RepoPath = TestPaths.P(@"C:\code\repo");
 
     public static RepositoryState DefaultState(string path, params BranchInfo[] extra) => new(

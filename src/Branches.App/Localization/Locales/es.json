@@ -1,4 +1,20 @@
 {
+  "image": {
+    "before": "Antes",
+    "after": "Después",
+    "fit": "Ajustar",
+    "actualSize": "100%",
+    "zoomIn": "Ampliar",
+    "zoomOut": "Reducir",
+    "workingCopy": "Copia de trabajo",
+    "absent": "El archivo no existe en esta versión.",
+    "byteLimit": "La imagen supera el límite de tamaño de 20 MiB.",
+    "pixelLimit": "La imagen supera el límite de 16 millones de píxeles.",
+    "failed": "No se pudo cargar la imagen.",
+    "invalid": "La imagen está dañada o su formato no es compatible.",
+    "lfsPointer": "Es un puntero de Git LFS. La imagen no está almacenada en Git; la descarga automática de LFS no está disponible.",
+    "bytes": "{0} bytes"
+  },
   "branchActions": {
     "abortingReturnsRepositoryState": "{0}. Anular devolverá el repositorio al estado anterior a la operación: todo lo ya hecho y resuelto en ella se descartará.",
     "abortOperation": "¿Anular la operación?",

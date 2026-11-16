@@ -302,7 +302,7 @@ public sealed partial class DiffViewModel : ObservableObject
     /// <summary>
     /// Block checkboxes appear in the normal diff view: Whole file and Ignore whitespace produce different blocks from those in the commit.
     /// </summary>
-    public bool CanSelectHunks => Selection is not null && !FullFile && !IgnoreWhitespace;
+    public bool CanSelectHunks => !IsImage && Selection is not null && !FullFile && !IgnoreWhitespace;
     public string Title { get; }
     public string CommitTitle { get; }
 
@@ -353,8 +353,10 @@ public sealed partial class DiffViewModel : ObservableObject
     [ObservableProperty]
     private DiffRow? currentRow;
 
+    public bool IsImage => Preloaded is null && (ImagePreviewService.IsImagePath(Request.File.Path) || ImagePreviewService.IsImagePath(Request.File.OldPath));
+    public ImagePreviewViewModel Images { get; } = new();
     public bool HasError => Error is not null;
-    public bool ShowContent => Document is { IsBinary: false, IsTooLarge: false, IsEmpty: false } && Error is null;
+    public bool ShowContent => !IsImage && Document is { IsBinary: false, IsTooLarge: false, IsEmpty: false } && Error is null;
     public bool ShowUnified => ShowContent && !SideBySide;
     public bool ShowSplit => ShowContent && SideBySide;
     public int ChangeCount => _changeStarts.Count;
@@ -362,7 +364,7 @@ public sealed partial class DiffViewModel : ObservableObject
     public string Summary => Document is { } d && !d.IsBinary && !d.IsTooLarge ? $"+{d.Added} −{d.Removed}" : "";
 
     /// <summary>Text replacing the diff: binary, too large, empty, or loading.</summary>
-    public string? Message => Error is not null ? null
+    public string? Message => IsImage ? null : Error is not null ? null
         : IsLoading && Document is null ? L.T("common.loading")
         : Document is null ? null
         : Document.IsBinary ? L.T("diff.binaryFileContentsCannot")
@@ -394,6 +396,7 @@ public sealed partial class DiffViewModel : ObservableObject
 
     internal void CopyDisplayOptionsFrom(DiffViewModel previous)
     {
+        Images.ShareDecodeGate(previous.Images);
         _copyingDisplayOptions = true;
         try
         {
@@ -417,6 +420,15 @@ public sealed partial class DiffViewModel : ObservableObject
 
         try
         {
+            if (IsImage)
+            {
+                Document = null;
+                UnifiedRows.ReplaceAll([]); SplitRows.ReplaceAll([]);
+                var images = await _git.GetImageDiffContentAsync(_repositoryPath, Request, cts.Token);
+                if (generation != _generation) return;
+                await Images.LoadAsync(images, cts.Token);
+                return;
+            }
             // A supplied diff (shelved changes) is not read from git; Whole file and Ignore whitespace are unavailable for it.
             var result = Preloaded ?? await _git.GetDiffAsync(_repositoryPath, Request, cts.Token);
             if (generation != _generation) return;
@@ -443,7 +455,13 @@ public sealed partial class DiffViewModel : ObservableObject
     }
 
     /// <summary>The window has closed: the unfinished git read is no longer needed.</summary>
-    public void CancelLoading() => _cts?.Cancel();
+    public void CancelLoading()
+    {
+        _generation++;
+        _cts?.Cancel();
+        IsLoading = false;
+        Images.Clear();
+    }
 
     /// <summary>Assigns checkboxes to block header rows in order.</summary>
     private static IReadOnlyList<DiffRow> WithToggles(IReadOnlyList<DiffRow> rows, HunkSelection selection)

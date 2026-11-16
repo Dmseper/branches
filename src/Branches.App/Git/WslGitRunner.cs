@@ -45,6 +45,33 @@ public sealed class WslGitRunner : IGitRunner
         }
     }
 
+    public async Task<BinaryGitResult> RunBinaryAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout,
+        CancellationToken cancellationToken, int outputLimit)
+    {
+        var location = RepositoryLocation.Parse(workingDirectory ?? "");
+        if (!location.IsWsl) throw new InvalidOperationException(L.T("git.pathNotWslPath", workingDirectory));
+        var distro = location.Distro!;
+        if (WslHealth.IsUnavailable(distro)) throw new WslUnavailableException(L.T("git.wslNotResponding", distro));
+        var gate = WslHealth.Gate(distro);
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (WslHealth.IsUnavailable(distro)) throw new WslUnavailableException(L.T("git.wslNotResponding", distro));
+            var result = await ProcessRunner.RunBinaryAsync(CreateStartInfo(location, args, timeout), L.T("git.failedStartWslExe"), timeout, cancellationToken, outputLimit);
+            if (!result.Success && !result.TimedOut && result.ExitCode is TimeoutExitCode or TimeoutKilledExitCode)
+                result = result with { TimedOut = true };
+            if (WslHealth.IsServiceFailure(result.StandardError) ||
+                (result.TimedOut && timeout <= WslHealth.ShortCommandLimit && !await RespondsAsync(distro, cancellationToken)))
+            {
+                WslHealth.MarkUnavailable(distro);
+                throw new WslUnavailableException(L.T("git.wslNotResponding", distro));
+            }
+            WslHealth.MarkAvailable(distro);
+            return result;
+        }
+        finally { gate.Release(); }
+    }
+
     /// <summary>Checks whether the distribution responds at all: <c>wsl.exe --exec true</c> with a short timeout.</summary>
     private static async Task<bool> RespondsAsync(string distro, CancellationToken cancellationToken)
     {

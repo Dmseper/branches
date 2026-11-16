@@ -34,6 +34,8 @@ Windows · macOS · Linux &nbsp; | &nbsp; C# · .NET 10 · Avalonia
 - Cherry-pick, revert, reset, branch and tag creation from a commit, patch export, and links to commits on GitHub, GitLab, Bitbucket, or Azure DevOps.
 - History editing: Undo Commit, message editing, fixup, squash, drop, and interactive rebase.
 
+- Image previews for JPG/JPEG, PNG, WebP, BMP and GIF: before/after comparison, zoom, transparency and revision file viewing. Animated images show their first frame; limits are 20 MiB and 16 million pixels per image. Shelf previews and Git LFS downloads are not supported.
+
 ![Side-by-side diff of ProductFilter.cs showing price and availability filters](docs/screenshots/readme/diff.png)
 
 *Compare two versions of a file with line numbers and highlighted additions, deletions, and changed words.*

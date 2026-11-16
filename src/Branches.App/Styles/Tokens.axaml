@@ -40,6 +40,15 @@
   <sys:TimeSpan x:Key="MotionBase">0:0:0.18</sys:TimeSpan>
   <sys:TimeSpan x:Key="MotionSlow">0:0:0.26</sys:TimeSpan>
 
+  <!-- Image previews -->
+  <Thickness x:Key="ImageMetadataPadding">12,8</Thickness>
+  <Thickness x:Key="BorderRight">0,0,1,0</Thickness>
+  <sys:Double x:Key="ImageZoomLabelWidth">48</sys:Double>
+  <sys:Double x:Key="ImageMessageMaxWidth">450</sys:Double>
+  <sys:Double x:Key="ImageCheckerSize">12</sys:Double>
+  <SolidColorBrush x:Key="ImageCheckerLightBrush" Color="#343840" />
+  <SolidColorBrush x:Key="ImageCheckerDarkBrush" Color="#292C33" />
+
   <!-- Surfaces: a deep, cool-toned background with card panels on top -->
   <Color x:Key="BaseColor">#0F1115</Color>
   <Color x:Key="SurfaceColor">#16191F</Color>

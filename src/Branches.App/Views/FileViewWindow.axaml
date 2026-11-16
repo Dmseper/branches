@@ -48,10 +48,12 @@
     <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" Padding="{StaticResource ToolbarPadding}"
             BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}">
       <WrapPanel Orientation="Horizontal">
+        <WrapPanel IsVisible="{Binding !IsImage}">
         <ToggleButton Classes="flat" IsChecked="{Binding ShowWhitespace, Mode=TwoWay}" Content="{l:T common.whitespace}"
                       ToolTip.Tip="{l:T common.showSpacesDotsTabs}" AutomationProperties.Name="{l:T common.showSpacesDotsTabs}" />
         <ToggleButton Classes="flat" IsChecked="{Binding SyntaxHighlighting, Mode=TwoWay}" Content="{l:T common.highlighting}"
                       ToolTip.Tip="{l:T common.syntaxHighlighting}" AutomationProperties.Name="{l:T common.syntaxHighlighting}" />
+        </WrapPanel>
         <Button Classes="flat" Click="OpenInIde_Click" IsVisible="{Binding CanOpenInIde}"
                 ToolTip.Tip="{l:T fileView.openWorkingCopyFile}" AutomationProperties.Name="{l:T fileView.openWorkingCopyFile}">
           <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
@@ -66,7 +68,7 @@
       </WrapPanel>
     </Border>
 
-    <Grid Grid.Row="3" ColumnDefinitions="56,*">
+    <Grid Grid.Row="3" ColumnDefinitions="56,*" IsVisible="{Binding !IsImage}">
       <ScrollBar Grid.Column="1" Orientation="Horizontal" AllowAutoHide="False" Minimum="0" Maximum="{Binding $parent[local:FileViewWindow].HScroll.Maximum}" ViewportSize="{Binding $parent[local:FileViewWindow].HScroll.Viewport}" Value="{Binding $parent[local:FileViewWindow].HScroll.Offset, Mode=TwoWay}" IsVisible="{Binding $parent[local:FileViewWindow].HScroll.IsNeeded}" />
     </Grid>
 
@@ -85,6 +87,9 @@
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
+      <Grid IsVisible="{Binding IsImage}">
+        <controls:ImagePreviewView DataContext="{Binding Images}" />
+      </Grid>
       <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
       <Border VerticalAlignment="Top" Padding="{StaticResource BannerPadding}" IsVisible="{Binding HasActionError}"
               Background="{StaticResource ErrorBackgroundBrush}" BorderBrush="{StaticResource ErrorBorderBrush}" BorderThickness="{StaticResource BorderBottom}">

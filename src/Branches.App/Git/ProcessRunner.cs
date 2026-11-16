@@ -84,6 +84,64 @@ internal static class ProcessRunner
         return new GitResult(process.ExitCode == 0, stdout.Text, stderr.Text, process.ExitCode);
     }
 
+    /// <summary>Bounded raw stdout; never pass image bytes through a text decoder.</summary>
+    public static async Task<BinaryGitResult> RunBinaryAsync(ProcessStartInfo startInfo, string notFoundMessage,
+        TimeSpan timeout, CancellationToken cancellationToken, int outputLimit)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(outputLimit);
+        cancellationToken.ThrowIfCancellationRequested();
+        using var process = new Process { StartInfo = startInfo };
+        try { process.Start(); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException)
+        { throw new InvalidOperationException(notFoundMessage, ex); }
+        process.StandardInput.Close();
+        using var limitSource = new CancellationTokenSource();
+        using var output = new MemoryStream();
+        var truncated = false;
+        async Task ReadBytesAsync()
+        {
+            var buffer = new byte[8192];
+            try
+            {
+                int count;
+                while ((count = await process.StandardOutput.BaseStream.ReadAsync(buffer)) > 0)
+                {
+                    var room = outputLimit - (int)output.Length;
+                    output.Write(buffer, 0, Math.Min(count, room));
+                    if (count <= room) continue;
+                    truncated = true;
+                    limitSource.Cancel();
+                    return;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { }
+        }
+        var stdout = ReadBytesAsync();
+        var stderr = new BoundedReader(process.StandardError, MaxErrorCharacters, null);
+        using var timeoutSource = new CancellationTokenSource(timeout);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token, limitSource.Token);
+        var timedOut = false;
+        try { await process.WaitForExitAsync(linked.Token); }
+        catch (OperationCanceledException)
+        {
+            Kill(process);
+            await WaitForExitAfterKillAsync(process);
+            timedOut = timeoutSource.IsCancellationRequested;
+        }
+        // Close inherited pipes after a bounded grace period before disposing the byte buffer.
+        try { await Task.WhenAll(stdout, stderr.Completion).WaitAsync(Grace); }
+        catch (TimeoutException)
+        {
+            process.StandardOutput.Close();
+            process.StandardError.Close();
+            await stdout;
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        var exit = process.HasExited ? process.ExitCode : -1;
+        return new BinaryGitResult(!truncated && !timedOut && exit == 0, output.ToArray(), stderr.Text,
+            exit, timedOut, truncated);
+    }
+
     private static async Task WaitForExitAfterKillAsync(Process process)
     {
         using var grace = new CancellationTokenSource(Grace);

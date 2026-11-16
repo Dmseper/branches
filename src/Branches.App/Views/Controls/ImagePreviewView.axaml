@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:Branches.App.Localization"
+             xmlns:vm="using:Branches.App.ViewModels"
+             xmlns:controls="using:Branches.App.Views.Controls"
+             x:Class="Branches.App.Views.Controls.ImagePreviewView" x:DataType="vm:ImagePreviewViewModel">
+  <Grid RowDefinitions="Auto,*">
+    <Border Background="{StaticResource SurfaceBrush}" Padding="{StaticResource ToolbarPadding}"
+            BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}">
+      <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+        <Button Classes="flat" Content="{l:T image.fit}" Click="Fit_Click" />
+        <Button Classes="flat" Content="{l:T image.actualSize}" Click="ActualSize_Click" />
+        <Button Classes="flat" Content="−" Click="ZoomOut_Click" ToolTip.Tip="{l:T image.zoomOut}" AutomationProperties.Name="{l:T image.zoomOut}" />
+        <TextBlock Text="{Binding ZoomText}" VerticalAlignment="Center" MinWidth="{StaticResource ImageZoomLabelWidth}" TextAlignment="Center" />
+        <Button Classes="flat" Content="+" Click="ZoomIn_Click" ToolTip.Tip="{l:T image.zoomIn}" AutomationProperties.Name="{l:T image.zoomIn}" />
+      </StackPanel>
+    </Border>
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
+      <Border x:Name="BeforePanel" Grid.Column="0" IsVisible="{Binding IsComparison}"
+              Width="{Binding $parent[controls:ImagePreviewView].BeforeWidth}"
+              BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderRight}">
+        <Grid RowDefinitions="Auto,*">
+          <TextBlock Text="{l:T image.before}" Margin="{StaticResource ImageMetadataPadding}" FontWeight="SemiBold" />
+          <controls:ImagePane x:Name="BeforePane" Grid.Row="1" Source="{Binding Before}" Zoom="{Binding Zoom}" />
+        </Grid>
+      </Border>
+      <Grid Grid.Column="1" RowDefinitions="Auto,*">
+        <TextBlock Text="{l:T image.after}" Margin="{StaticResource ImageMetadataPadding}" FontWeight="SemiBold" IsVisible="{Binding IsComparison}" />
+        <controls:ImagePane x:Name="AfterPane" Grid.Row="1" Source="{Binding After}" Zoom="{Binding Zoom}" />
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

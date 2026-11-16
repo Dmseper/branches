@@ -1,4 +1,20 @@
 {
+  "image": {
+    "before": "Vorher",
+    "after": "Nachher",
+    "fit": "Einpassen",
+    "actualSize": "100%",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "workingCopy": "Arbeitskopie",
+    "absent": "Die Datei ist in dieser Version nicht vorhanden.",
+    "byteLimit": "Das Bild überschreitet die Dateigrößenbegrenzung von 20 MiB.",
+    "pixelLimit": "Das Bild überschreitet die Grenze von 16 Millionen Pixeln.",
+    "failed": "Das Bild konnte nicht geladen werden.",
+    "invalid": "Das Bild ist beschädigt oder sein Format wird nicht unterstützt.",
+    "lfsPointer": "Dies ist ein Git-LFS-Zeiger. Das Bild ist nicht in Git gespeichert; ein automatischer LFS-Download ist nicht verfügbar.",
+    "bytes": "{0} Bytes"
+  },
   "branchActions": {
     "abortingReturnsRepositoryState": "{0}. Abbrechen versetzt das Repository in den Zustand vor dem Vorgang zurück: Alles, was darin bereits erledigt und gelöst wurde, wird verworfen.",
     "abortOperation": "Vorgang abbrechen?",

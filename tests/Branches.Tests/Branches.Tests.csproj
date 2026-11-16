@@ -24,6 +24,7 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="ImageFixtures/*" />
     <ProjectReference Include="..\..\src\Branches.App\Branches.App.csproj" />
   </ItemGroup>
 </Project>
