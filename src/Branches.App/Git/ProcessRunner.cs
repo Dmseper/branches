@@ -31,6 +31,7 @@ internal static class ProcessRunner
         RedirectStandardOutput = true,
         RedirectStandardError = true,
         CreateNoWindow = true,
+        StandardInputEncoding = new UTF8Encoding(false),
         StandardOutputEncoding = Encoding.UTF8,
         StandardErrorEncoding = Encoding.UTF8
     };
@@ -46,7 +47,7 @@ internal static class ProcessRunner
     /// and sets <see cref="GitResult.OutputTruncated"/> on the result, preventing git show of a large file from consuming gigabytes of memory.
     /// </param>
     public static async Task<GitResult> RunAsync(ProcessStartInfo startInfo, string notFoundMessage, TimeSpan timeout, CancellationToken cancellationToken,
-        int? outputLimit = null)
+        int? outputLimit = null, string? standardInput = null)
     {
         using var process = new Process { StartInfo = startInfo };
         try
@@ -58,16 +59,23 @@ internal static class ProcessRunner
             throw new InvalidOperationException(notFoundMessage, ex);
         }
 
-        process.StandardInput.Close();
+        if (standardInput is null) process.StandardInput.Close();
         using var limitSource = new CancellationTokenSource();
         var stdout = new BoundedReader(process.StandardOutput, outputLimit ?? int.MaxValue, limitSource.Cancel);
         var stderr = new BoundedReader(process.StandardError, MaxErrorCharacters, null);
 
         using var timeoutSource = new CancellationTokenSource(timeout);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token, limitSource.Token);
+        async Task WriteInputAsync()
+        {
+            if (standardInput is null) return;
+            try { await process.StandardInput.WriteAsync(standardInput.AsMemory(), linked.Token); }
+            catch (IOException) { /* Git can exit early, for example on an invalid repository. */ }
+            finally { process.StandardInput.Close(); }
+        }
         try
         {
-            await process.WaitForExitAsync(linked.Token);
+            await Task.WhenAll(process.WaitForExitAsync(linked.Token), WriteInputAsync());
         }
         catch (OperationCanceledException)
         {

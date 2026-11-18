@@ -16,8 +16,8 @@ public sealed class DesignSurfaceTests
 {
     public static readonly string[] Names = [
         "BranchInputDialog", "BranchWidget", "ChoiceDialog", "CommitMessageDialog", "CommitPanelView", "CompareWindow",
-        "ConfirmDialog", "DiffWindow", "FileViewWindow", "InteractiveRebaseDialog", "MainWindow", "MergeWindow",
-        "MultiPushDialog", "PathInputDialog", "PreviewWindowSelector", "PushDialog", "RevisionFilesWindow",
+        "ConfirmDialog", "DiffWindow", "FileContentView", "FileViewWindow", "InteractiveRebaseDialog", "MainWindow", "MergeWindow",
+        "MultiPushDialog", "PathInputDialog", "PreviewWindowSelector", "ProjectFilesView", "PushDialog", "RevisionFilesWindow",
         "RevisionInputDialog", "SettingsWindow", "StashDialog", "StashPanelView", "TagDialog", "TerminalPanel"];
 
     public static IEnumerable<object[]> Surfaces => Names.SelectMany(name => new[] { false, true }
@@ -76,6 +76,12 @@ public sealed class DesignSurfaceTests
         var git = new FakeGitService();
         if (name == "MainWindow") return new MainWindow(new MainWindowViewModel(git, new MemorySettingsService(new AppSettings())));
         if (name == "CommitPanelView") return new CommitPanelView { DataContext = new CommitPanelViewModel(git, () => []) };
+        if (name == "ProjectFilesView")
+        {
+            var vm = new ProjectFilesViewModel(new ProjectFilesService());
+            vm.Rows.AddRange([new(new("src", true)), new(new("README.md", false))]);
+            return new ProjectFilesView { DataContext = vm };
+        }
         if (name == "SettingsWindow")
         {
             var vm = new SettingsViewModel(new Branches.App.Ide.EditorService(() => new EditorSettings(), () => { }), new EditorSettings(), null);

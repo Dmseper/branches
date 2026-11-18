@@ -23,6 +23,16 @@ public sealed class NativeGitRunner : IGitRunner
         return ProcessRunner.RunAsync(startInfo, NotFoundMessage(), timeout, cancellationToken, outputLimit);
     }
 
+    public Task<GitResult> RunWithInputAsync(string workingDirectory, IReadOnlyList<string> args, string input,
+        TimeSpan timeout, CancellationToken cancellationToken, int? outputLimit = null)
+    {
+        var info = ProcessRunner.CreateStartInfo("git", workingDirectory);
+        ProcessRunner.ApplyGitEnvironment(info.Environment);
+        if (OsPlatform.IsMac) info.Environment["PATH"] = ExtendPath(info.Environment.TryGetValue("PATH", out var path) ? path : null, MacGitFolders);
+        foreach (var arg in args) info.ArgumentList.Add(arg);
+        return ProcessRunner.RunAsync(info, NotFoundMessage(), timeout, cancellationToken, outputLimit, input);
+    }
+
     public Task<BinaryGitResult> RunBinaryAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout,
         CancellationToken cancellationToken, int outputLimit)
     {

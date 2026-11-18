@@ -60,6 +60,7 @@ Alle Screenshots zeigen die englische Benutzeroberfläche und verwenden fiktive 
 - Integration mit IDEs der IntelliJ-Familie, VS Code, Cursor, Visual Studio, Notepad++ und benutzerdefinierten Befehlen. Einstellungen sind global und für einzelne Repositorys verfügbar.
 - Arbeit mit WSL-Repositorys über Git innerhalb der Distribution; Öffnen in VS Code über WSL Remote.
 - Integriertes Terminal mit Tabs und geteilter Ansicht; Öffnen des Repositorys im Systemterminal oder Dateimanager.
+- Dateibereich mit bedarfsgeladenem Projektbaum (Ordner zuerst, dann nach Namen), sortierter Dateinamensuche und Umschalter für ignorierte Dateien. Texte und Bilder erscheinen schreibgeschützt im Hauptbereich anstelle des Commit-Graphen; die Vorschau-Schaltfläche oder das Dateikontextmenü öffnet ein separates Fenster. Doppelklick oder Enter zeigt die Vorschau; Ctrl/Cmd+F fokussiert die Suche.
 - Dunkles Design, sechs Akzentfarben, kompakte Darstellung und konfigurierbare Animationen.
 - Benutzeroberfläche auf Russisch, Englisch, Deutsch, Spanisch und Chinesisch; anpassbare Tastenkombinationen.
 - Unter Windows: Infobereich-Symbol, Wiederherstellung des Fensters beim erneuten Start und minimierter Start über `Branches.exe --tray`.

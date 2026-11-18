@@ -49,7 +49,7 @@ public partial class MainWindow : Window
                 CommitPanelView.FileViewing = viewModel.FileViewing;
                 StashPanelView.FileViewing = viewModel.FileViewing;
             }
-            if (e.PropertyName is nameof(MainWindowViewModel.BranchesPanelVisible) or nameof(MainWindowViewModel.DetailsPanelVisible)) ApplyLayout();
+            if (e.PropertyName is nameof(MainWindowViewModel.BranchesPanelVisible) or nameof(MainWindowViewModel.DetailsPanelVisible) or nameof(MainWindowViewModel.IsFilesMode)) ApplyLayout();
         };
         WireLog();
         SizeChanged += (_, _) => ApplyLayout();
@@ -75,6 +75,7 @@ public partial class MainWindow : Window
         Closed += (_, _) => _changesTimer?.Stop();
         Closing += OnClosingToTray;
         WireTerminal();
+        WireProjectFiles();
     }
 
     /// <summary>A tray icon exists (Windows): closing the window may hide it there instead of quitting the application.</summary>
@@ -202,7 +203,7 @@ public partial class MainWindow : Window
     private void ApplyLayout()
     {
         var branchesVisible = _viewModel.BranchesPanelVisible;
-        var detailsVisible = _viewModel.DetailsPanelVisible;
+        var detailsVisible = _viewModel.DetailsPanelVisible && !_viewModel.IsFilesMode;
         var branches = branchesVisible ? _viewModel.BranchesPanelWidth : 0;
         var details = detailsVisible ? _viewModel.DetailsPanelWidth : 0;
 
@@ -218,6 +219,7 @@ public partial class MainWindow : Window
         }
         // At minimum window width, the log yields a few DIP rather than pushing a card outside the client area.
         ((Control)LogPanel.Parent!).MinWidth = minLog;
+        FileWorkspace.MinWidth = minLog;
         var available = ClientSize.Width - chrome - minLog;
         if (ClientSize.Width > 0 && branches + details > available)
         {
@@ -541,6 +543,11 @@ public partial class MainWindow : Window
         {
             case KeyCommand.Find:
                 // As in IDEA, search targets the panel that has focus.
+                if (_viewModel.IsFilesShown && !LogPanel.IsKeyboardFocusWithin)
+                {
+                    ProjectFilesView.FocusSearch();
+                    return true;
+                }
                 var target = LogPanel.IsKeyboardFocusWithin ? LogSearchBox : SearchBox;
                 target.Focus();
                 target.SelectAll();

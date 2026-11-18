@@ -1,4 +1,15 @@
 {
+  "projectFiles": {
+    "title": "Files",
+    "search": "Search file names",
+    "collapseAll": "Collapse all",
+    "showIgnored": "Show ignored files",
+    "noResults": "No matching files.",
+    "readFailed": "Could not read project files.",
+    "openNewWindow": "Open in new window",
+    "chooseFile": "Select a file on the left to preview it",
+    "navigationHints": "Enter — open · Ctrl+F — search"
+  },
   "image": {
     "before": "Before",
     "after": "After",

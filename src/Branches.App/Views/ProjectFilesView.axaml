@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:Branches.App.Localization"
+             xmlns:vm="using:Branches.App.ViewModels"
+             xmlns:controls="using:Branches.App.Views.Controls"
+             xmlns:views="using:Branches.App.Views"
+             x:Class="Branches.App.Views.ProjectFilesView"
+             x:DataType="vm:ProjectFilesViewModel">
+  <UserControl.Styles>
+    <Style Selector="ListBox#ProjectFilesList ListBoxItem">
+      <Setter Property="Padding" Value="{StaticResource InsetHorizontalActions}" />
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="{StaticResource ToolbarPadding}">
+      <TextBlock Text="{l:T projectFiles.title}" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Classes="flat icon" Click="Collapse_Click" ToolTip.Tip="{l:T projectFiles.collapseAll}" AutomationProperties.Name="{l:T projectFiles.collapseAll}">
+        <Viewbox Classes="iconFrame"><Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}"><Path Classes="ico" Data="{StaticResource IconChevronUp}" /></Canvas></Viewbox>
+      </Button>
+      <ToggleButton Grid.Column="2" Classes="flat icon" IsChecked="{Binding ShowIgnored, Mode=TwoWay}"
+                    ToolTip.Tip="{l:T projectFiles.showIgnored}" AutomationProperties.Name="{l:T projectFiles.showIgnored}">
+        <Viewbox Classes="iconFrame"><Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}"><Path Classes="ico" Data="{StaticResource IconEye}" /></Canvas></Viewbox>
+      </ToggleButton>
+      <Button Grid.Column="3" Classes="flat icon" Click="Refresh_Click" ToolTip.Tip="{l:T common.refresh}" AutomationProperties.Name="{l:T common.refresh}">
+        <Viewbox Classes="iconFrame"><Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}"><Path Classes="ico" Data="{StaticResource IconRefresh}" /></Canvas></Viewbox>
+      </Button>
+    </Grid>
+    <TextBox Grid.Row="1" x:Name="FilesSearchBox" Margin="{StaticResource ToolbarPadding}"
+             Text="{Binding SearchText, Mode=TwoWay}" PlaceholderText="{l:T projectFiles.search}" KeyDown="Search_KeyDown">
+      <TextBox.InnerLeftContent>
+        <Viewbox Classes="iconFrame small" Margin="{StaticResource GapLeftActions}">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico small" Data="{StaticResource IconSearch}" />
+          </Canvas>
+        </Viewbox>
+      </TextBox.InnerLeftContent>
+      <TextBox.InnerRightContent><controls:SearchClearButton Target="{Binding #FilesSearchBox}" /></TextBox.InnerRightContent>
+    </TextBox>
+    <Grid Grid.Row="2">
+      <ListBox x:Name="ProjectFilesList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
+               Background="Transparent" Padding="0" Focusable="True" DoubleTapped="Files_DoubleTapped" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="{l:T projectFiles.openNewWindow}" Click="OpenInNewWindow_Click" IsEnabled="{Binding CanOpenSelectedFile}" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
+        <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ProjectFileNodeViewModel">
+            <Grid Margin="{Binding Depth, Converter={x:Static views:ProjectFilesView.IndentConverter}}" ToolTip.Tip="{Binding Entry.RelativePath}"
+                  RowDefinitions="Auto,Auto,Auto,Auto">
+              <Grid Height="{DynamicResource RowHeight}" ColumnDefinitions="Auto,Auto,*">
+                <Border Width="{StaticResource SmallButtonSize}">
+                <Button x:Name="EntryExpander" Classes="flat" Padding="0" MinWidth="0" MinHeight="0" BorderThickness="0"
+                        Width="{StaticResource SmallButtonSize}" Height="{StaticResource SmallButtonSize}"
+                        IsVisible="{Binding CanExpand}" Focusable="False" VerticalAlignment="Center"
+                        Click="Arrow_Click" DoubleTapped="Arrow_DoubleTapped" AutomationProperties.Name="{Binding Name}">
+                  <Viewbox Classes="iconFrame">
+                    <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                      <Path Classes="ico" Data="{StaticResource IconChevronDown}" IsVisible="{Binding IsExpanded}" />
+                      <Path Classes="ico" Data="{StaticResource IconChevronRight}" IsVisible="{Binding !IsExpanded}" />
+                    </Canvas>
+                  </Viewbox>
+                </Button>
+                </Border>
+                <Viewbox x:Name="EntryIcon" Grid.Column="1" Classes="iconFrame" Margin="{StaticResource GapRightIcon}">
+                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                    <Path Classes="ico" Data="{StaticResource IconFolder}" IsVisible="{Binding Entry.IsDirectory}" />
+                    <Path Classes="ico" Data="{StaticResource IconFile}" IsVisible="{Binding !Entry.IsDirectory}" />
+                  </Canvas>
+                </Viewbox>
+                <TextBlock x:Name="EntryName" Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </Grid>
+              <TextBlock Grid.Row="1" Margin="{StaticResource TreeMetadataInset}" Text="{Binding Entry.RelativePath}" IsVisible="{Binding ShowPath}" Classes="caption" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Row="2" Margin="{StaticResource TreeMetadataInset}" Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="3" Margin="{StaticResource TreeMetadataInset}" Text="{l:T common.loading}" IsVisible="{Binding IsLoading}" Classes="caption" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock IsVisible="{Binding ShowEmpty}" Text="{l:T projectFiles.noResults}" Margin="{DynamicResource PanelPadding}" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" />
+      <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+    </Grid>
+    <ScrollViewer Grid.Row="3" IsVisible="{Binding HasError}" MaxHeight="{StaticResource ToolPanelMinHeight}">
+      <TextBlock Text="{Binding Error}" Margin="{StaticResource ToolbarPadding}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
+    </ScrollViewer>
+  </Grid>
+</UserControl>

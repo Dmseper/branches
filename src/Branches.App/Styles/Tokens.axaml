@@ -318,6 +318,9 @@
   <sys:Double x:Key="MarkerSize">12</sys:Double>
   <sys:Double x:Key="AvatarSize">20</sys:Double>
   <sys:Double x:Key="TreeIconSlot">22</sys:Double>
+  <sys:Double x:Key="TreeIndent">16</sys:Double>
+  <Thickness x:Key="TreeMetadataInset">46,0,0,4</Thickness>
+  <sys:Double x:Key="FilePreviewMessageMaxWidth">520</sys:Double>
   <sys:Double x:Key="AvatarLargeSize">28</sys:Double>
   <sys:Double x:Key="EmptyIconSize">32</sys:Double>
   <sys:Double x:Key="AlertFrameSize">36</sys:Double>

@@ -1,0 +1,103 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Branches.App.Localization"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Branches.App.ViewModels"
+        xmlns:controls="using:Branches.App.Views.Controls"
+        xmlns:local="using:Branches.App.Views"
+        x:Class="Branches.App.Views.FileContentView"
+        x:DataType="vm:FileViewViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.num">
+      <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+      <Setter Property="FontSize" Value="{StaticResource FontCaption}" />
+    <Setter Property="LineHeight" Value="{StaticResource LineCaption}" />
+      <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="{StaticResource GapRightActions}" />
+    </Style>
+    <Style Selector="TextBlock.code">
+      <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+      <Setter Property="FontSize" Value="{StaticResource FontSmall}" />
+    <Setter Property="LineHeight" Value="{StaticResource CodeLineHeight}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="MinHeight" Value="{StaticResource CodeLineHeight}" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <Border Grid.Row="0" Background="{StaticResource SurfaceBrush}" Padding="{DynamicResource PanelPadding}"
+            BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel>
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="{StaticResource FontTitle}" LineHeight="{StaticResource LineTitle}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding Subtitle}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <TextBlock Grid.Column="1" Text="{Binding LineCountText}" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" Padding="{StaticResource ToolbarPadding}"
+            BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}">
+      <WrapPanel Orientation="Horizontal">
+        <WrapPanel IsVisible="{Binding !IsImage}">
+        <ToggleButton Classes="flat" IsChecked="{Binding ShowWhitespace, Mode=TwoWay}" Content="{l:T common.whitespace}"
+                      ToolTip.Tip="{l:T common.showSpacesDotsTabs}" AutomationProperties.Name="{l:T common.showSpacesDotsTabs}" />
+        <ToggleButton Classes="flat" IsChecked="{Binding SyntaxHighlighting, Mode=TwoWay}" Content="{l:T common.highlighting}"
+                      ToolTip.Tip="{l:T common.syntaxHighlighting}" AutomationProperties.Name="{l:T common.syntaxHighlighting}" />
+        </WrapPanel>
+        <Button x:Name="OpenInNewWindowButton" Classes="flat" Click="OpenInNewWindow_Click"
+                IsVisible="{Binding $parent[local:FileContentView].CanOpenNewWindow}"
+                Content="{l:T projectFiles.openNewWindow}" />
+        <Button Classes="flat" Click="OpenInIde_Click" IsVisible="{Binding CanOpenInIde}"
+                ToolTip.Tip="{l:T fileView.openWorkingCopyFile}" AutomationProperties.Name="{l:T fileView.openWorkingCopyFile}">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+            <Viewbox Classes="iconFrame">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico" Data="{StaticResource IconExternal}" />
+              </Canvas>
+            </Viewbox>
+            <TextBlock Text="{l:T common.openIde}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </WrapPanel>
+    </Border>
+
+    <Grid Grid.Row="3" ColumnDefinitions="56,*" IsVisible="{Binding !IsImage}">
+      <ScrollBar Grid.Column="1" Orientation="Horizontal" AllowAutoHide="False" Minimum="0" Maximum="{Binding $parent[local:FileContentView].HScroll.Maximum}" ViewportSize="{Binding $parent[local:FileContentView].HScroll.Viewport}" Value="{Binding $parent[local:FileContentView].HScroll.Offset, Mode=TwoWay}" IsVisible="{Binding $parent[local:FileContentView].HScroll.IsNeeded}" />
+    </Grid>
+
+    <Grid Grid.Row="2">
+      <ListBox x:Name="LinesList" Background="Transparent" Padding="0" IsVisible="{Binding ShowContent}"
+               ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:CodeLineRow">
+            <Grid ColumnDefinitions="56,*">
+              <TextBlock Classes="num" Text="{Binding NumberText}" />
+              <controls:ScrollClip Grid.Column="1" Scroll="{Binding $parent[local:FileContentView].HScroll}"
+                                   Offset="{Binding $parent[local:FileContentView].HScroll.Offset}">
+                <controls:CodeText Classes="code" Runs="{Binding Runs}" />
+              </controls:ScrollClip>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <Grid IsVisible="{Binding IsImage, FallbackValue=False}">
+        <controls:ImagePreviewView DataContext="{Binding Images}" />
+      </Grid>
+      <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+      <Border VerticalAlignment="Top" Padding="{StaticResource BannerPadding}" IsVisible="{Binding HasActionError}"
+              Background="{StaticResource ErrorBackgroundBrush}" BorderBrush="{StaticResource ErrorBorderBrush}" BorderThickness="{StaticResource BorderBottom}">
+        <TextBlock Text="{Binding ActionError}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
+      </Border>
+      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="{StaticResource InsetWelcome}" MaxWidth="{StaticResource FilePreviewMessageMaxWidth}"
+                 Foreground="{StaticResource SecondaryTextBrush}" Text="{Binding Message}" />
+      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="{StaticResource InsetWelcome}" MaxWidth="{StaticResource FilePreviewMessageMaxWidth}"
+                 Foreground="{StaticResource ErrorTextBrush}" IsVisible="{Binding HasError}" Text="{Binding Error}" />
+    </Grid>
+  </Grid>
+</UserControl>

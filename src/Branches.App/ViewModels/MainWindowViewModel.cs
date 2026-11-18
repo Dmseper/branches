@@ -269,6 +269,8 @@ public partial class MainWindowViewModel : ObservableObject
     partial void OnSelectedRepositoryChanged(RepositoryItemViewModel? value)
     {
         CancelPendingSearch();
+        ClearWorkingFile();
+        _projectFiles?.SetRoot(value?.Path);
         DisposeWatchers();
         _members = [];
         ++_pushAvailabilityGeneration;
@@ -317,6 +319,7 @@ public partial class MainWindowViewModel : ObservableObject
     partial void OnBranchesPanelVisibleChanged(bool value)
     {
         SaveLayout(l => l.BranchesPanelVisible = value);
+        if (!value) _projectFiles?.Suspend();
         NotifyLeftPanelButtons();
     }
 
@@ -371,6 +374,7 @@ public partial class MainWindowViewModel : ObservableObject
             DetailsPanelVisible = layout.DetailsPanelVisible;
             DetailsPanelWidth = layout.DetailsPanelWidth;
             Details.FlatFiles = layout.FlatChangedFiles;
+            if (_projectFiles is not null) _projectFiles.ShowIgnored = layout.ShowIgnoredProjectFiles;
         }
         finally
         {
@@ -826,6 +830,7 @@ public partial class MainWindowViewModel : ObservableObject
     public void SetWindowActive(bool active)
     {
         _windowActive = active;
+        if (!active) _projectFiles?.Suspend();
         foreach (var member in _members)
             if (member.Watcher is not null) member.Watcher.Paused = !active;
     }

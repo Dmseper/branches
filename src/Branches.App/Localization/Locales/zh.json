@@ -1,4 +1,15 @@
 {
+  "projectFiles": {
+    "title": "文件",
+    "search": "搜索文件名",
+    "collapseAll": "全部折叠",
+    "showIgnored": "显示已忽略的文件",
+    "noResults": "没有匹配的文件。",
+    "readFailed": "无法读取项目文件。",
+    "openNewWindow": "在新窗口中打开",
+    "chooseFile": "选择左侧的文件进行预览",
+    "navigationHints": "Enter — 打开 · Ctrl+F — 搜索"
+  },
   "image": {
     "before": "修改前",
     "after": "修改后",

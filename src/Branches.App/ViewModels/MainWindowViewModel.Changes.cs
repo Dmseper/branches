@@ -9,7 +9,8 @@ public enum LeftPanelMode
 {
     Branches,
     Commit,
-    Stash
+    Stash,
+    Files
 }
 
 /// <summary>
@@ -27,7 +28,7 @@ public partial class MainWindowViewModel
     public StashPanelViewModel StashPanel => _stashPanel ??= new StashPanelViewModel(_git, () => _members);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBranchesMode), nameof(IsCommitMode), nameof(IsStashMode), nameof(IsBranchesShown), nameof(IsCommitShown), nameof(IsStashShown))]
+    [NotifyPropertyChangedFor(nameof(IsBranchesMode), nameof(IsCommitMode), nameof(IsStashMode), nameof(IsBranchesShown), nameof(IsCommitShown), nameof(IsStashShown), nameof(IsFilesMode), nameof(IsFilesShown))]
     private LeftPanelMode leftPanel = LeftPanelMode.Branches;
 
     public bool IsBranchesMode => LeftPanel == LeftPanelMode.Branches;
@@ -71,6 +72,7 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(IsBranchesShown));
         OnPropertyChanged(nameof(IsCommitShown));
         OnPropertyChanged(nameof(IsStashShown));
+        OnPropertyChanged(nameof(IsFilesShown));
     }
 
     /// <summary>Refreshes the open Commit or Stash panel (after operations, on a timer, or on opening).</summary>
@@ -81,6 +83,7 @@ public partial class MainWindowViewModel
         {
             LeftPanelMode.Commit => CommitPanel.RefreshAsync(),
             LeftPanelMode.Stash => StashPanel.RefreshAsync(),
+            LeftPanelMode.Files => ProjectFiles.RefreshAsync(),
             _ => Task.CompletedTask
         };
     }

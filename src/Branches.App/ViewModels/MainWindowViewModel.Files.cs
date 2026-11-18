@@ -1,0 +1,79 @@
+using Branches.App.Models;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Branches.App.Services;
+
+namespace Branches.App.ViewModels;
+
+public partial class MainWindowViewModel
+{
+    private readonly IProjectFilesService _projectFilesService = new ProjectFilesService();
+    private ProjectFilesViewModel? _projectFiles;
+    private ProjectFileNodeViewModel? _workingFileNode;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasWorkingFile))]
+    private FileViewViewModel? workingFile;
+    public bool HasWorkingFile => WorkingFile is not null;
+
+    public async Task OpenProjectFileAsync(ProjectFileNodeViewModel node)
+    {
+        if (CreateProjectFilePreview(node) is not { } preview) return;
+        if (WorkingFile is { } previous)
+        {
+            preview.CopyDisplayOptionsFrom(previous);
+            previous.CancelLoading();
+        }
+        _workingFileNode = node;
+        WorkingFile = preview;
+        await preview.LoadAsync();
+    }
+
+    public FileViewViewModel? CreateDetachedWorkingFile() =>
+        _workingFileNode is { } node ? CreateProjectFilePreview(node) : null;
+
+    private void ClearWorkingFile()
+    {
+        WorkingFile?.CancelLoading();
+        WorkingFile = null;
+        _workingFileNode = null;
+    }
+
+    public ProjectFilesViewModel ProjectFiles
+    {
+        get
+        {
+            if (_projectFiles is null)
+            {
+                _projectFiles = new(_projectFilesService, _settings.Layout.ShowIgnoredProjectFiles,
+                    value => SaveLayout(layout => layout.ShowIgnoredProjectFiles = value));
+                _projectFiles.SetRoot(SelectedRepository?.Path);
+            }
+            return _projectFiles;
+        }
+    }
+
+    public bool IsFilesMode => LeftPanel == LeftPanelMode.Files;
+    public bool IsFilesShown => BranchesPanelVisible && IsFilesMode;
+
+    partial void OnLeftPanelChanged(LeftPanelMode value)
+    {
+        if (value != LeftPanelMode.Files) _projectFiles?.Suspend();
+    }
+
+    public FileViewViewModel? CreateProjectFilePreview(ProjectFileNodeViewModel node)
+    {
+        if (node.Entry.IsDirectory || SelectedRepository is not { } selected) return null;
+        var root = selected.Path;
+        var full = ProjectFilesService.FullPath(root, node.Entry.RelativePath);
+        var member = _members.Where(m => full.StartsWith(Path.TrimEndingDirectorySeparator(m.Path) + Path.DirectorySeparatorChar, PathUtil.Comparison))
+            .OrderByDescending(m => m.Path.Length).FirstOrDefault();
+        var editorRoot = member?.Path ?? root;
+        var editorPath = Path.GetRelativePath(editorRoot, full).Replace(Path.DirectorySeparatorChar, '/');
+        return new(_projectFilesService, root, node.Entry.RelativePath, (_, line) => OpenFileInIde(editorRoot, editorPath, line));
+    }
+
+    public void CloseProjectFiles()
+    {
+        ClearWorkingFile();
+        _projectFiles?.Dispose();
+    }
+}

@@ -14,7 +14,8 @@ public sealed record CodeLineRow(int Number, IReadOnlyList<TextRun> Runs)
 /// <summary>Read-only file at the selected revision: Open repository version in a commit file's context menu.</summary>
 public sealed partial class FileViewViewModel : ObservableObject
 {
-    private readonly IGitService _git;
+    private readonly IGitService? _git;
+    private readonly IProjectFilesService? _workingFiles;
     private readonly string _repositoryPath;
     private readonly string _hash;
     private readonly ChangedFile _file;
@@ -59,6 +60,19 @@ public sealed partial class FileViewViewModel : ObservableObject
         _parentIndex = parentIndex;
         Title = file.Path;
         Subtitle = (fromParent ? L.T("fileView.versionBeforeDeletion") : L.T("fileView.versionInCommit")) + commitTitle;
+    }
+
+    /// <summary>Read-only preview of the current file on disk, including untracked files.</summary>
+    public FileViewViewModel(IProjectFilesService files, string root, string relativePath,
+        Action<ChangedFile, int>? openInIde = null)
+    {
+        _workingFiles = files;
+        _repositoryPath = root;
+        _hash = "";
+        _file = new ChangedFile(ChangeKind.Modified, relativePath);
+        _openInIde = openInIde;
+        Title = relativePath;
+        Subtitle = L.T("image.workingCopy");
     }
 
     public string Title { get; }
@@ -124,12 +138,16 @@ public sealed partial class FileViewViewModel : ObservableObject
             if (IsImage)
             {
                 Content = null; _lines = []; Rows.ReplaceAll([]);
-                var image = await _git.GetImageFileContentAsync(_repositoryPath, _hash, _file.Path, _fromParent, _parentIndex, cts.Token);
+                var image = _workingFiles is not null
+                    ? await _workingFiles.ReadImageAsync(_repositoryPath, _file.Path, cts.Token)
+                    : await _git!.GetImageFileContentAsync(_repositoryPath, _hash, _file.Path, _fromParent, _parentIndex, cts.Token);
                 if (generation != _generation) return;
                 await Images.LoadFileAsync(image, cts.Token);
                 return;
             }
-            var result = await _git.GetFileContentAsync(_repositoryPath, _hash, _file.Path, _fromParent, _parentIndex, cts.Token);
+            var result = _workingFiles is not null
+                ? await _workingFiles.ReadTextAsync(_repositoryPath, _file.Path, cts.Token)
+                : await _git!.GetFileContentAsync(_repositoryPath, _hash, _file.Path, _fromParent, _parentIndex, cts.Token);
             if (generation != _generation) return;
             Content = result;
             _lines = result.Lines;

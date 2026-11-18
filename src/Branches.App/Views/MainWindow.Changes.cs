@@ -21,7 +21,7 @@ public partial class MainWindow : ICommitPanelHost
         _changesTimer.Tick += async (_, _) =>
         {
             // The previous check is still running (large repository or WSL); do not start another git status on top of it.
-            if (_changesRefreshing || !IsActive || _viewModel.IsBusy || !_viewModel.BranchesPanelVisible || _viewModel.IsBranchesMode) return;
+            if (_changesRefreshing || !IsActive || _viewModel.IsBusy || !_viewModel.BranchesPanelVisible || !(_viewModel.IsCommitMode || _viewModel.IsStashMode)) return;
             _changesRefreshing = true;
             try { await GuardAsync(_viewModel.RefreshLeftPanelAsync); }
             finally { _changesRefreshing = false; }

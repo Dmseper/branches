@@ -1,4 +1,15 @@
 {
+  "projectFiles": {
+    "title": "Archivos",
+    "search": "Buscar por nombre de archivo",
+    "collapseAll": "Contraer todo",
+    "showIgnored": "Mostrar archivos ignorados",
+    "noResults": "No se encontraron archivos.",
+    "readFailed": "No se pudieron leer los archivos del proyecto.",
+    "openNewWindow": "Abrir en una ventana nueva",
+    "chooseFile": "Selecciona un archivo a la izquierda para verlo",
+    "navigationHints": "Enter — abrir · Ctrl+F — buscar"
+  },
   "image": {
     "before": "Antes",
     "after": "Después",

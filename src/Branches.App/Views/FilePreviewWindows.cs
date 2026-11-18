@@ -29,17 +29,20 @@ public sealed class FilePreviewWindows(Window owner, Func<FileViewingSettings> p
         return window;
     }
 
-    public FileViewWindow OpenFile(FileViewViewModel viewModel)
+    public FileViewWindow OpenFile(FileViewViewModel viewModel, bool forceNewWindow = false)
     {
-        if (!preferences().OpenFilesInNewWindow && _file is { } existing)
+        if (!forceNewWindow && !preferences().OpenFilesInNewWindow && _file is { } existing)
         {
             _ = existing.ReplaceFileAsync(viewModel);
             Reveal(existing);
             return existing;
         }
         var window = new FileViewWindow(viewModel);
-        _file = window;
-        window.Closed += (_, _) => { if (ReferenceEquals(_file, window)) _file = null; };
+        if (!forceNewWindow)
+        {
+            _file = window;
+            window.Closed += (_, _) => { if (ReferenceEquals(_file, window)) _file = null; };
+        }
         window.Show(owner);
         return window;
     }

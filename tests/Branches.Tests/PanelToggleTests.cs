@@ -102,6 +102,7 @@ public sealed class PanelToggleTests
     [InlineData("CommitToolButton")]
     [InlineData("BranchesToolButton")]
     [InlineData("StashToolButton")]
+    [InlineData("FilesToolButton")]
     [InlineData("Details")]
     public async Task PointerClick_OpensAndClosesThePanelRepeatedly(string name)
     {

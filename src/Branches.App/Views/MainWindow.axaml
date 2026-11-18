@@ -289,7 +289,7 @@
               </Canvas>
             </Viewbox>
           </ToggleButton>
-          <ToggleButton x:Name="DetailsToolButton" Classes="flat rail" IsChecked="{Binding DetailsPanelVisible, Mode=TwoWay}" ToolTip.Tip="{l:T main.changedFilesPanel}" AutomationProperties.Name="{l:T main.changedFilesPanel}">
+          <ToggleButton x:Name="DetailsToolButton" Classes="flat rail" IsVisible="{Binding !IsFilesMode}" IsChecked="{Binding DetailsPanelVisible, Mode=TwoWay}" ToolTip.Tip="{l:T main.changedFilesPanel}" AutomationProperties.Name="{l:T main.changedFilesPanel}">
             <Viewbox>
               <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
                 <Path Classes="ico" Data="{StaticResource IconColumns}" />
@@ -313,6 +313,12 @@
               </Canvas>
             </Viewbox>
           </ToggleButton>
+          <ToggleButton x:Name="FilesToolButton" Classes="flat rail" IsChecked="{Binding IsFilesShown, Mode=OneWay}" Click="FilesTool_Click"
+                        ToolTip.Tip="{l:T projectFiles.title}" AutomationProperties.Name="{l:T projectFiles.title}">
+            <Viewbox><Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+              <Path Classes="ico" Data="{StaticResource IconFolder}" />
+            </Canvas></Viewbox>
+          </ToggleButton>
           <ToggleButton x:Name="CommitToolButton" Classes="flat rail" IsChecked="{Binding IsCommitShown, Mode=OneWay}" Click="CommitTool_Click"
                         ToolTip.Tip="{l:T changes.commitPanel}" AutomationProperties.Name="{l:T changes.commitPanel}">
             <Viewbox>
@@ -334,6 +340,9 @@
 
       <Border Grid.Column="1" x:Name="BranchesPanel" Classes="card" Margin="{StaticResource GapBottomActions}">
         <Panel>
+        <Border Classes="reveal" IsVisible="{Binding IsFilesMode}">
+          <views:ProjectFilesView x:Name="ProjectFilesView" DataContext="{Binding ProjectFiles}" />
+        </Border>
         <Border Classes="reveal" IsVisible="{Binding IsCommitMode}">
           <views:CommitPanelView x:Name="CommitPanelView" DataContext="{Binding CommitPanel}" />
         </Border>
@@ -487,8 +496,19 @@
                     ResizeBehavior="PreviousAndNext" Background="Transparent"
                     DragCompleted="BranchesSplitter_DragCompleted" />
 
+      <Border Grid.Column="3" x:Name="FileWorkspace" Classes="card" Margin="{StaticResource GapBottomActions}" IsVisible="{Binding IsFilesMode}">
+        <Grid>
+          <Grid IsVisible="{Binding HasWorkingFile}">
+            <views:FileContentView x:Name="InlineFilePreview" DataContext="{Binding WorkingFile}" CanOpenNewWindow="True" />
+          </Grid>
+          <TextBlock x:Name="ChooseProjectFileHint" Text="{l:T projectFiles.chooseFile}" IsVisible="{Binding !HasWorkingFile}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
+                     Margin="{StaticResource InsetWelcome}" Foreground="{StaticResource SecondaryTextBrush}" />
+        </Grid>
+      </Border>
+
       <!-- Commit log: filters, column headers, graph -->
-      <Border Grid.Column="3" Classes="card" Margin="{StaticResource GapBottomActions}" MinWidth="{StaticResource LogMinWidth}">
+      <Border Grid.Column="3" Classes="card" Margin="{StaticResource GapBottomActions}" MinWidth="{StaticResource LogMinWidth}" IsVisible="{Binding !IsFilesMode}">
       <Grid x:Name="LogPanel" RowDefinitions="Auto,Auto,*">
         <Border Grid.Row="0" Classes="cardHeader">
           <Grid ColumnDefinitions="*,Auto,Auto,Auto">
@@ -927,13 +947,14 @@
     <Border Grid.Row="3" Background="{StaticResource BaseBrush}" Padding="{StaticResource InsetHorizontalGroup}" Height="{DynamicResource RowHeight}">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
         <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" Classes="caption" />
-        <TextBlock Grid.Column="1" Text="{Binding Log.SelectedSummary}" Margin="{StaticResource GapRightSection}" VerticalAlignment="Center" Classes="caption" />
+        <TextBlock Grid.Column="1" IsVisible="{Binding !IsFilesMode}" Text="{Binding Log.SelectedSummary}" Margin="{StaticResource GapRightSection}" VerticalAlignment="Center" Classes="caption" />
         <ProgressBar Grid.Column="2" Width="{StaticResource StatusProgressWidth}" Height="{StaticResource ProgressThickness}" Margin="{StaticResource GapRightGroup}" VerticalAlignment="Center"
                      IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
         <Button Grid.Column="3" Classes="flat" Content="{l:T main.cancel}" Command="{Binding CancelOperationCommand}" Margin="{StaticResource GapRightGroup}"
                 IsVisible="{Binding CanCancelOperation}" FontSize="{StaticResource FontCaption}" Padding="{StaticResource InsetHorizontalActions}" MinHeight="0" Height="{StaticResource SmallButtonSize}"
                 ToolTip.Tip="{l:T main.stopNetworkOperation}" AutomationProperties.Name="{l:T main.stopNetworkOperation}" />
-        <TextBlock Grid.Column="4" Text="{l:T main.selectParentChildCtrl}" VerticalAlignment="Center" Classes="caption tertiary" />
+        <TextBlock Grid.Column="4" IsVisible="{Binding IsFilesMode}" Text="{l:T projectFiles.navigationHints}" VerticalAlignment="Center" Classes="caption tertiary" />
+        <TextBlock Grid.Column="4" IsVisible="{Binding !IsFilesMode}" Text="{l:T main.selectParentChildCtrl}" VerticalAlignment="Center" Classes="caption tertiary" />
       </Grid>
     </Border>
   </Grid>

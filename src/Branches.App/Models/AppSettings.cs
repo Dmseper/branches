@@ -136,6 +136,7 @@ public sealed class LayoutSettings
     public double DetailsPanelWidth { get; set; } = 360;
     public bool DetailsPanelVisible { get; set; } = true;
     public bool FlatChangedFiles { get; set; }
+    public bool ShowIgnoredProjectFiles { get; set; }
 
     /// <summary>In projects with multiple repositories, show a "repository → branches" tree instead of a combined list.</summary>
     public bool GroupByRepository { get; set; }

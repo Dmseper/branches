@@ -60,6 +60,7 @@ Windows · macOS · Linux &nbsp; | &nbsp; C# · .NET 10 · Avalonia
 - Integration with IntelliJ-family IDEs, VS Code, Cursor, Visual Studio, Notepad++, and custom commands. Configure defaults globally or per repository.
 - WSL repository support through Git inside the distribution, with VS Code opening files through WSL Remote.
 - A built-in terminal with tabs and split panes; open repositories in an external terminal or file manager.
+- A Files panel with a lazy project folder tree (folders first, then names), sorted filename search, and an ignored-files toggle. Text and images open read-only in the main workspace instead of the commit graph; use the preview button or file context menu to open a separate window. Double-click or Enter previews a file; Ctrl/Cmd+F focuses search.
 - A dark theme, six accent colors, compact density, and motion settings.
 - English, Russian, German, Spanish, and Chinese interfaces, with configurable keyboard shortcuts.
 - On Windows, a system tray icon, activation of the existing window on a second launch, and minimized startup through `Branches.exe --tray`.

@@ -181,3 +181,9 @@ Composite Flyout menus use `FlyoutPresenterClasses="menu"`, lists use `menuList`
 Reset the duplicate Fluent `LayoutRoot` Padding so only one inset of 4 remains. Flyouts containing filter forms
 retain panel insets and input dimensions. Native macOS/Linux menus follow platform conventions; the Avalonia
 tray menu on Windows uses the shared tokens.
+
+## Files workspace
+
+The Files tool window replaces commit history with a read-only file preview in the main area. Opening a detached window is an explicit action. The shared file content surface is used in both hosts.
+
+Virtualized file rows use `RowHeight` including padding: 28 DIP normally and 24 DIP in compact mode. Folder and file rows share a baseline; use 16 DIP icons, vector chevrons, a 24 DIP expander hit area, and `TreeIndent` for each level. Extra path/error lines align with the filename through `TreeMetadataInset`. Density changes update existing rows. Sort folders before files and names without regard to case; search ties use the relative path.

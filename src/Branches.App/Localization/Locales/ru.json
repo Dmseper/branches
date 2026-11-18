@@ -1,4 +1,15 @@
 {
+  "projectFiles": {
+    "title": "Файлы",
+    "search": "Поиск по названию файла",
+    "collapseAll": "Свернуть всё",
+    "showIgnored": "Показывать игнорируемые файлы",
+    "noResults": "Файлы не найдены.",
+    "readFailed": "Не удалось прочитать файлы проекта.",
+    "openNewWindow": "Открыть в новом окне",
+    "chooseFile": "Выберите файл слева для просмотра",
+    "navigationHints": "Enter — открыть · Ctrl+F — поиск"
+  },
   "image": {
     "before": "Было",
     "after": "Стало",

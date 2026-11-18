@@ -13,6 +13,14 @@ public sealed class WslGitRunner : IGitRunner
 
     public async Task<GitResult> RunAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout, CancellationToken cancellationToken,
         int? outputLimit = null)
+        => await RunTextAsync(workingDirectory, args, timeout, cancellationToken, outputLimit, null);
+
+    public Task<GitResult> RunWithInputAsync(string workingDirectory, IReadOnlyList<string> args, string input,
+        TimeSpan timeout, CancellationToken cancellationToken, int? outputLimit = null) =>
+        RunTextAsync(workingDirectory, args, timeout, cancellationToken, outputLimit, input);
+
+    private async Task<GitResult> RunTextAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout,
+        CancellationToken cancellationToken, int? outputLimit, string? input)
     {
         var location = RepositoryLocation.Parse(workingDirectory ?? "");
         if (!location.IsWsl) throw new InvalidOperationException(L.T("git.pathNotWslPath", workingDirectory));
@@ -25,7 +33,7 @@ public sealed class WslGitRunner : IGitRunner
         {
             // Another command may have discovered that WSL is unresponsive while this command was waiting its turn.
             if (WslHealth.IsUnavailable(distro)) throw new WslUnavailableException(L.T("git.wslNotResponding", distro));
-            var result = await ProcessRunner.RunAsync(CreateStartInfo(location, args, timeout), L.T("git.failedStartWslExe"), timeout, cancellationToken, outputLimit);
+            var result = await ProcessRunner.RunAsync(CreateStartInfo(location, args, timeout), L.T("git.failedStartWslExe"), timeout, cancellationToken, outputLimit, input);
             // Linux timeout may expire before ours: 124 means git received SIGTERM; 137 means --kill-after terminated it.
             if (!result.Success && !result.TimedOut && result.ExitCode is TimeoutExitCode or TimeoutKilledExitCode)
                 result = result with { TimedOut = true };

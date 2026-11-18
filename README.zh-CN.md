@@ -60,6 +60,7 @@ Windows · macOS · Linux &nbsp; | &nbsp; C# · .NET 10 · Avalonia
 - 集成 IntelliJ 系列 IDE、VS Code、Cursor、Visual Studio、Notepad++ 和自定义命令。支持全局设置和单个仓库设置。
 - 通过 WSL 发行版中的 Git 操作 WSL 仓库；可使用 WSL Remote 在 VS Code 中打开。
 - 内置终端支持标签页和面板拆分；可在系统终端或文件管理器中打开仓库。
+- 文件面板提供按需加载的项目树（文件夹优先，按名称排序）、有序的文件名搜索和显示已忽略文件的开关。文本和图片在主区域中以只读方式显示，替代提交图；可通过预览按钮或文件右键菜单在独立窗口中打开。双击或按 Enter 预览文件，Ctrl/Cmd+F 聚焦搜索。
 - 深色主题、六种强调色、紧凑布局和动画设置。
 - 提供俄语、英语、德语、西班牙语和中文界面；支持自定义键盘快捷键。
 - Windows 上支持系统托盘、再次启动时恢复窗口，以及通过 `Branches.exe --tray` 以最小化状态启动。
