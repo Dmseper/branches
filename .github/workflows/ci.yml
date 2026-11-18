@@ -66,11 +66,13 @@ jobs:
           name: Branches-win-x64-portable
           path: artifacts/Branches-win-x64-portable.zip
           if-no-files-found: error
+          retention-days: 1
       - uses: actions/upload-artifact@v4
         with:
           name: Branches-win-x64-setup
           path: artifacts/Branches-win-x64-setup.exe
           if-no-files-found: error
+          retention-days: 1
 
   package-linux:
     needs: test
@@ -96,6 +98,7 @@ jobs:
             artifacts/Branches-linux-x64.tar.gz
             artifacts/Branches-x86_64.AppImage
           if-no-files-found: error
+          retention-days: 1
 
   package-macos:
     needs: test
@@ -125,6 +128,7 @@ jobs:
           name: Branches-macos
           path: artifacts/Branches-macos-*.zip
           if-no-files-found: error
+          retention-days: 1
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
