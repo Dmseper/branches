@@ -57,7 +57,7 @@ public sealed class PanelToggleTests
                     break;
             }
             Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
-            var hide = window.FindControl<Button>("HideDetailsButton")!;
+            var hide = window.CommitDetailsContent.FindControl<Button>("HideDetailsButton")!;
             var rail = window.FindControl<ToggleButton>("DetailsToolButton")!;
             var panel = window.FindControl<Border>("DetailsPanel")!;
             Assert.True(hide.IsEffectivelyVisible);
@@ -74,14 +74,14 @@ public sealed class PanelToggleTests
             for (var i = 0; i < 2; i++)
             {
                 var commit = vm.Details.Commit;
-                var width = window.FindControl<Grid>("LogPanel")!.Bounds.Width;
+                var width = window.CommitLogContent.FindControl<Grid>("LogPanel")!.Bounds.Width;
                 Click(window, hide);
                 Assert.False(vm.DetailsPanelVisible);
                 Assert.False(panel.IsVisible);
                 Assert.False(storage.Value.Layout.DetailsPanelVisible);
                 Assert.False(rail.IsChecked);
                 Assert.Equal(0, window.FindControl<Grid>("ContentGrid")!.ColumnDefinitions[5].ActualWidth);
-                Assert.True(window.FindControl<Grid>("LogPanel")!.Bounds.Width > width);
+                Assert.True(window.CommitLogContent.FindControl<Grid>("LogPanel")!.Bounds.Width > width);
                 Assert.Same(commit, vm.Details.Commit);
                 Click(window, rail);
                 Assert.True(vm.DetailsPanelVisible);

@@ -17,7 +17,7 @@ public partial class MainWindowViewModel
                 .Where(t => t.Member is not null).Select(t => (t.Member!, t.Request)).ToList()
             : LoadedMembers.Select(m => (m, request)).ToList();
         await RunOnMembersAsync(L.T("stash.stashing"), targets, async (member, item, ct) =>
-            await _git.StashAsync(member.Path, item, ct) ? null : Skipped(L.T("stash.nothingToStash")),
+            await _git.StashAsync(member.Path, item, ct) ? null : ProjectOperationExecutor.Skip(L.T("stash.nothingToStash")),
             results => results.All(r => r.Skipped) ? L.T("stash.nothingToStash") : L.T("stash.stashed"));
         await RefreshPanelsAfterStashAsync();
     }

@@ -31,7 +31,6 @@ public sealed class ConflictFileItem(string path, Action open, Action markResolv
 /// <summary>Branch operations: update, pull, push, merge, rebase, Smart Checkout, comparison, and continuing unfinished operations.</summary>
 public partial class MainWindowViewModel
 {
-    private CancellationTokenSource? _operationCts;
     private ProjectMember? _operationMember;
 
     /// <summary>The window asks what to do with local changes; without a window, checkout simply reports an error.</summary>
@@ -135,7 +134,7 @@ public partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void CancelOperation() => _operationCts?.Cancel();
+    private void CancelOperation() => _operations.CancelCurrent();
 
     private bool CanUpdate() => CanUseRepository() && HasCommits;
 
@@ -164,8 +163,8 @@ public partial class MainWindowViewModel
         {
             await _git.FetchAsync(member.Path, ct);
             var current = member.CurrentBranchInfo;
-            if (current is null) return Skipped(L.T("common.fetchFinished"));
-            if (current.Upstream is null || current.IsGone) return Skipped(L.T("operations.fetchFinishedBranchNo"));
+            if (current is null) return ProjectOperationExecutor.Skip(L.T("common.fetchFinished"));
+            if (current.Upstream is null || current.IsGone) return ProjectOperationExecutor.Skip(L.T("operations.fetchFinishedBranchNo"));
             return await _git.PullAsync(member.Path, settings.UpdateMode, settings.AutoStash, cancellationToken: ct);
         }, results =>
         {
@@ -187,7 +186,7 @@ public partial class MainWindowViewModel
             var state = await _git.GetStateAsync(member.Path, ct);
             var branch = state.Branches.FirstOrDefault(b => b.Kind == BranchKind.Local && b.Name == selected.Name);
             if (branch is null || branch.Upstream is null || branch.IsGone)
-                return Skipped(L.T("operations.fetchFinishedBranchNo"));
+                return ProjectOperationExecutor.Skip(L.T("operations.fetchFinishedBranchNo"));
             if (branch.IsCurrent)
                 return await _git.PullAsync(member.Path, _settings.Operations.UpdateMode, _settings.Operations.AutoStash, cancellationToken: ct);
             await _git.FastForwardBranchAsync(member.Path, branch.Name, ct);
@@ -290,7 +289,7 @@ public partial class MainWindowViewModel
         var previous = targets.ToDictionary(t => t.Member, t => t.Member.CurrentBranch!);
         return RunOnMembersAsync(L.T("operations.checkingOutRebasing", name), targets, async (member, branch, ct) =>
         {
-            if (!await CheckoutAllowingLocalChangesAsync(member.Path, branch, null, member.Name, ct)) return Skipped(L.T("common.checkoutCancelledLower"));
+            if (!await CheckoutAllowingLocalChangesAsync(member.Path, branch, null, member.Name, ct)) return ProjectOperationExecutor.Skip(L.T("common.checkoutCancelledLower"));
             return await _git.RebaseAsync(member.Path, "refs/heads/" + previous[member], ct);
         }, results => results.All(r => r.Skipped) ? L.T("common.checkoutCancelled")
             : results.Count == 1 ? L.T("operations.rebasedOnto", name, previous[results[0].Member])
@@ -437,7 +436,7 @@ public partial class MainWindowViewModel
             return null;
         }, results =>
         {
-            if (results.Any(r => r.Success)) FavoriteSet(repo).Remove(FavoriteKey(targets[0].Branch));
+            if (results.Any(r => r.Success)) FavoriteSet(repo).Remove(BranchTreeBuilder.FavoriteKey(targets[0].Branch));
             _ = SaveSettingsAsync();
             return L.T("operations.branchDeletedServer", name);
         }, network: true);
@@ -502,7 +501,7 @@ public partial class MainWindowViewModel
     /// During an operation, reread conflicted files on every refresh: external tools (IDE, git add) can change them.
     /// In a project, the banner shows the first repository with an unfinished operation; the tooltip lists the others.
     /// </summary>
-    private async Task LoadConflictsAsync()
+    private async Task LoadConflictsAsync(RepositoryItemViewModel repo, long selection)
     {
         var member = LoadedMembers.FirstOrDefault(m => m.State!.Operation != RepositoryOperation.None);
         var memberChanged = !ReferenceEquals(member, _operationMember);
@@ -524,6 +523,7 @@ public partial class MainWindowViewModel
             return;
         }
 
+        if (!IsCurrentSelection(repo, selection)) return;
         if (memberChanged || !files.SequenceEqual(ConflictedFiles.Select(f => f.Path)))
         {
             ConflictedFiles.Clear();

@@ -55,14 +55,14 @@ public sealed class CommitFileOpeningTests
         {
             await Until(window, () => model.Log.Rows.Count > 0 && !model.IsBusy);
             Assert.False(window.FindControl<Border>("DetailsPanel")!.IsVisible);
-            var log = window.FindControl<ListBox>("LogList")!;
+            var log = window.CommitLogContent.FindControl<ListBox>("LogList")!;
             var row = log.GetVisualDescendants().OfType<ListBoxItem>().First();
             Click(window, row);
             await Until(window, () => model.Details.HasFiles && !model.Details.IsLoading);
 
             Assert.True(window.FindControl<Border>("DetailsPanel")!.IsVisible);
             Assert.NotEmpty(model.Details.Files);
-            Click(window, window.FindControl<Button>("HideDetailsButton")!);
+            Click(window, window.CommitDetailsContent.FindControl<Button>("HideDetailsButton")!);
             Assert.False(model.DetailsPanelVisible);
             Click(window, row);
             Assert.True(window.FindControl<Border>("DetailsPanel")!.IsVisible);
@@ -79,7 +79,7 @@ public sealed class CommitFileOpeningTests
             await Until(window, () => model.Log.Rows.Count > 0 && !model.IsBusy);
             model.Log.SelectedRow = model.Log.Rows[0];
             await Until(window, () => model.Details.HasFiles && !model.Details.IsLoading);
-            Click(window, window.FindControl<Button>("HideDetailsButton")!);
+            Click(window, window.CommitDetailsContent.FindControl<Button>("HideDetailsButton")!);
 
             await model.RefreshSilentAsync();
             Dispatcher.UIThread.RunJobs();
@@ -99,10 +99,10 @@ public sealed class CommitFileOpeningTests
         try
         {
             await Until(window, () => model.Log.Rows.Count > 0 && !model.IsBusy);
-            var log = window.FindControl<ListBox>("LogList")!;
+            var log = window.CommitLogContent.FindControl<ListBox>("LogList")!;
             Click(window, log.GetVisualDescendants().OfType<ListBoxItem>().First());
             await Until(window, () => model.Details.HasFiles && !model.Details.IsLoading);
-            var tree = window.FindControl<TreeView>("FilesTree")!;
+            var tree = window.CommitDetailsContent.FindControl<TreeView>("FilesTree")!;
             var file = tree.GetVisualDescendants().OfType<TreeViewItem>()
                 .Single(i => i.DataContext is FileNodeViewModel { IsFile: true });
             Click(window, file);
@@ -110,7 +110,7 @@ public sealed class CommitFileOpeningTests
             else if (gesture == "menu")
             {
                 tree.RaiseEvent(new ContextRequestedEventArgs());
-                window.FindControl<MenuItem>("ShowDiffItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                window.CommitDetailsContent.FindControl<MenuItem>("ShowDiffItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             }
             else window.KeyPress(gesture == "Enter" ? Key.Enter : Key.F4, RawInputModifiers.None,
                 gesture == "Enter" ? PhysicalKey.Enter : PhysicalKey.F4, null);

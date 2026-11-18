@@ -27,7 +27,7 @@ public sealed partial class LogViewModel : ObservableObject
 {
     private const int MaxPagesWhenSearching = 40;
 
-    private readonly IGitService _git;
+    private readonly IGitHistoryReader _git;
     private readonly int _pageSize;
     private readonly TimeSpan _debounce;
     private readonly Func<DateTime> _clock;
@@ -42,7 +42,7 @@ public sealed partial class LogViewModel : ObservableObject
     private IReadOnlyCollection<string>? _branchSources;
     private MergedLog? _merged;
 
-    public LogViewModel(IGitService git, int pageSize = 1000, TimeSpan? debounce = null, Func<DateTime>? clock = null, Action<Exception>? logger = null)
+    public LogViewModel(IGitHistoryReader git, int pageSize = 1000, TimeSpan? debounce = null, Func<DateTime>? clock = null, Action<Exception>? logger = null)
     {
         _git = git;
         _pageSize = pageSize;
@@ -300,14 +300,14 @@ public sealed partial class LogViewModel : ObservableObject
         {
             if (IsMultiRepository)
             {
-                var merged = new MergedLog(this, ActiveSources(), query);
+                var merged = new MergedLog(_git, ActiveSources(), query, _pageSize);
                 // The new cursor must pass every preserved row; otherwise the next page will repeat old commits.
                 var count = preserve ? Math.Max(_pageSize, Rows.Count) : _pageSize;
                 var rows = await merged.TakeAsync(count, cts.Token);
                 if (generation != _generation) return;
                 Error = null;
                 _merged = merged;
-                ApplyRows(merged.Compose(rows, _clock()), merged.HasMore, preserve && rows.Count >= Rows.Count, merged.TotalColumns);
+                ApplyRows(ComposeMergedRows(merged.Compose(rows), _clock()), merged.HasMore, preserve && rows.Count >= Rows.Count, merged.TotalColumns);
             }
             else
             {
@@ -350,11 +350,11 @@ public sealed partial class LogViewModel : ObservableObject
                 if (!merged.Widths().SequenceEqual(widths))
                 {
                     // One repository's lane block grew wider, shifting neighboring blocks' offsets; rebuild all rows.
-                    ApplyRows(merged.ComposeAll(now), merged.HasMore, preserve: false, merged.TotalColumns, keepSelection: true);
+                    ApplyRows(ComposeMergedRows(merged.ComposeAll(), now), merged.HasMore, preserve: false, merged.TotalColumns, keepSelection: true);
                 }
                 else
                 {
-                    var rows = merged.Compose(taken, now);
+                    var rows = ComposeMergedRows(merged.Compose(taken), now);
                     var start = Rows.Count;
                     Rows.AddRange(rows);
                     for (var i = 0; i < rows.Count; i++) _indexByKey.TryAdd(rows[i].Key, start + i);
@@ -624,109 +624,6 @@ public sealed partial class LogViewModel : ObservableObject
 
     private IReadOnlyList<SkeletonRow>? _skeletonRows;
 
-    /// <summary>
-    /// Merged log for multiple repositories. Each repository is read in its own pages (preserving git log order within it);
-    /// the next row is the newest commit among all repository heads. Graph layout is calculated separately for each repository;
-    /// lane blocks sit side by side, and open lanes continue through rows belonging to other repositories.
-    /// </summary>
-    private sealed class MergedLog(LogViewModel owner, List<LogSource> sources, LogQuery query)
-    {
-        public sealed class Cursor(LogSource source, int index)
-        {
-            public LogSource Source { get; } = source;
-            public int Index { get; } = index;
-            public int Skip { get; set; }
-            public List<CommitInfo> Buffer { get; } = [];
-            public bool HasMore { get; set; } = true;
-            public GraphLayoutBuilder Layout { get; } = new();
-            public (int Column, int Color)[] Bottom { get; set; } = [];
-            public int Width { get; set; } = 1;
-        }
-
-        /// <param name="StartsRun">First row in a run of commits from its repository: the repository column displays its name here.</param>
-        public sealed record Raw(CommitInfo Commit, Cursor Cursor, GraphRow Graph, (int Column, int Color)[][] Foreign, bool StartsRun);
-
-        private readonly List<Cursor> _cursors = sources.Select((s, i) => new Cursor(s, i)).ToList();
-        private readonly List<Raw> _raw = [];
-
-        public bool HasMore => _cursors.Any(c => c.Buffer.Count > 0 || c.HasMore);
-
-        public int[] Widths() => _cursors.Select(c => c.Width).ToArray();
-
-        public int TotalColumns => Math.Max(1, _cursors.Sum(c => c.Width));
-
-        public async Task<List<Raw>> TakeAsync(int count, CancellationToken token)
-        {
-            var taken = new List<Raw>();
-            while (taken.Count < count)
-            {
-                var empty = _cursors.Where(c => c.Buffer.Count == 0 && c.HasMore).ToList();
-                if (empty.Count > 0) await Task.WhenAll(empty.Select(c => FillAsync(c, token)));
-
-                Cursor? next = null;
-                foreach (var cursor in _cursors)
-                    if (cursor.Buffer.Count > 0 && (next is null || cursor.Buffer[0].AuthorDate > next.Buffer[0].AuthorDate)) next = cursor;
-                if (next is null) break;
-
-                var commit = next.Buffer[0];
-                next.Buffer.RemoveAt(0);
-                var graph = next.Layout.Add([new GraphCommit(commit.Hash, commit.Parents)])[0];
-                var foreign = _cursors.Select(c => c == next ? [] : c.Bottom).ToArray();
-                next.Bottom = Continuing(graph);
-                next.Width = Math.Max(next.Width, graph.ColumnCount);
-                var raw = new Raw(commit, next, graph, foreign, StartsRun: _raw.Count == 0 || _raw[^1].Cursor != next);
-                _raw.Add(raw);
-                taken.Add(raw);
-            }
-            return taken;
-        }
-
-        private async Task FillAsync(Cursor cursor, CancellationToken token)
-        {
-            var page = await owner._git.GetLogAsync(cursor.Source.Path, query, cursor.Skip, owner._pageSize, token);
-            cursor.Buffer.AddRange(page.Commits);
-            cursor.Skip += page.Commits.Count;
-            cursor.HasMore = page.HasMore;
-        }
-
-        /// <summary>Lanes continuing below the row: used to draw through-lines in rows belonging to other repositories.</summary>
-        private static (int Column, int Color)[] Continuing(GraphRow row) =>
-            row.Segments
-                .Where(s => s.Kind is SegmentKind.PassThrough or SegmentKind.FromNode or SegmentKind.Shift)
-                .Select(s => (s.ToColumn, s.Color))
-                .DistinctBy(l => l.ToColumn)
-                .ToArray();
-
-        public List<CommitRowViewModel> Compose(IEnumerable<Raw> rows, DateTime now)
-        {
-            var offsets = Offsets();
-            var total = TotalColumns;
-            return rows.Select(r => new CommitRowViewModel(r.Commit, Shift(r, offsets, total), owner.Metrics, now, r.Cursor.Source, showRepository: true, r.StartsRun)).ToList();
-        }
-
-        public List<CommitRowViewModel> ComposeAll(DateTime now) => Compose(_raw, now);
-
-        private int[] Offsets()
-        {
-            var offsets = new int[_cursors.Count];
-            for (var i = 1; i < _cursors.Count; i++) offsets[i] = offsets[i - 1] + _cursors[i - 1].Width;
-            return offsets;
-        }
-
-        private GraphRow Shift(Raw raw, int[] offsets, int total)
-        {
-            var own = offsets[raw.Cursor.Index];
-            // Offset lane colors between repositories so neighboring blocks remain distinct.
-            var colorShift = raw.Cursor.Index * 3;
-            var segments = new List<GraphSegment>(raw.Graph.Segments.Count + 4);
-            foreach (var s in raw.Graph.Segments)
-                segments.Add(s with { FromColumn = s.FromColumn + own, ToColumn = s.ToColumn + own, Color = s.Color + colorShift });
-            for (var other = 0; other < raw.Foreign.Length; other++)
-            {
-                foreach (var (column, color) in raw.Foreign[other])
-                    segments.Add(new GraphSegment(SegmentKind.PassThrough, column + offsets[other], column + offsets[other], color + other * 3));
-            }
-            return new GraphRow(raw.Graph.Hash, raw.Graph.NodeColumn + own, raw.Graph.NodeColor + colorShift, segments, total);
-        }
-    }
+    private List<CommitRowViewModel> ComposeMergedRows(IEnumerable<MergedLog.Row> rows, DateTime now) =>
+        rows.Select(row => new CommitRowViewModel(row.Commit, row.Graph, Metrics, now, row.Source, showRepository: true, row.StartsRun)).ToList();
 }

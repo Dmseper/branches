@@ -9,40 +9,6 @@ namespace Branches.App.Views;
 /// <summary>Log actions that rewrite the current branch's history (as in IDEA), plus View in Browser.</summary>
 public partial class MainWindow
 {
-    private int _historyMenuVersion;
-
-    /// <summary>
-    /// Rewrite actions depend on whether the commit is on the current branch, has later merges, or has been pushed.
-    /// Git supplies this information, so actions start disabled and become enabled when the response arrives (with the menu already open).
-    /// </summary>
-    private async void UpdateHistoryItems(IReadOnlyList<CommitInfo> commits, bool ready)
-    {
-        var items = new[] { LogUndoItem, LogEditMessageItem, LogFixupItem, LogSquashIntoItem, LogDropItem, LogSquashItem, LogInteractiveRebaseItem, LogPushUpToItem, LogBrowseItem };
-        foreach (var item in items) item.IsEnabled = false;
-        LogDropItem.Header = L.T("history.dropCommits") + (commits.Count > 1 ? $" ({commits.Count})" : "");
-        LogSquashItem.Header = L.T("history.squashCommits") + (commits.Count > 1 ? $" ({commits.Count})" : "");
-        if (commits.Count == 0 || CommitsRepository is not { } repository) return;
-
-        var version = ++_historyMenuVersion;
-        var single = commits.Count == 1;
-        var oldest = commits[^1];
-        var context = await _viewModel.LoadHistoryContextAsync(oldest.Hash, repository);
-        var url = single ? await _viewModel.GetCommitWebUrlAsync(commits[0].Hash, repository) : null;
-        if (version != _historyMenuVersion) return;
-
-        LogBrowseItem.IsEnabled = url is not null;
-        if (context is null) return;
-        var rewrite = ready && context.CanRewrite && commits.All(c => c.Parents.Count <= 1);
-        LogUndoItem.IsEnabled = single && ready && context.OnBranch && context.IsHead && !context.IsPushed && oldest.Parents.Count <= 1;
-        LogEditMessageItem.IsEnabled = single && rewrite;
-        LogFixupItem.IsEnabled = single && rewrite;
-        LogSquashIntoItem.IsEnabled = single && rewrite;
-        LogDropItem.IsEnabled = rewrite;
-        LogSquashItem.IsEnabled = commits.Count > 1 && rewrite;
-        LogInteractiveRebaseItem.IsEnabled = single && rewrite;
-        LogPushUpToItem.IsEnabled = single && !_viewModel.IsBusy && context.InCurrentBranch && context.Upstream is not null && !context.IsInUpstream;
-    }
-
     /// <summary>Warning when commits being rewritten are already on the server.</summary>
     private static string PushedWarning(HistoryContext context) => context.IsPushed ? L.T("history.alreadyPushedWarning") : "";
 
@@ -55,15 +21,15 @@ public partial class MainWindow
         return null;
     }
 
-    private async void LogUndo_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
+    internal async void LogUndo_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
     {
         if (_viewModel.SelectedCommits is [var commit] && CommitsRepository is { } repository)
             await _viewModel.UndoCommitAsync(commit.Hash, repository);
     });
 
-    private async void LogEditMessage_Click(object? sender, RoutedEventArgs e) => await GuardAsync(EditCommitMessageAsync);
+    internal async void LogEditMessage_Click(object? sender, RoutedEventArgs e) => await GuardAsync(EditCommitMessageAsync);
 
-    private async Task EditCommitMessageAsync()
+    internal async Task EditCommitMessageAsync()
     {
         if (_viewModel.SelectedCommits is not [var commit] || CommitsRepository is not { } repository) return;
         if (await RequireRewritableAsync(commit, repository) is not { } context) return;
@@ -74,9 +40,9 @@ public partial class MainWindow
         await _viewModel.EditCommitMessageAsync(commit.Hash, context.IsHead, message, repository);
     }
 
-    private async void LogFixup_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => FixupAsync(squash: false));
+    internal async void LogFixup_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => FixupAsync(squash: false));
 
-    private async void LogSquashInto_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => FixupAsync(squash: true));
+    internal async void LogSquashInto_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => FixupAsync(squash: true));
 
     /// <summary>Fixup and Squash Into: fold tracked file changes into the selected commit.</summary>
     private async Task FixupAsync(bool squash)
@@ -106,7 +72,7 @@ public partial class MainWindow
         await _viewModel.FixupAsync(commit.Hash, commit.Subject, message, repository);
     }
 
-    private async void LogDrop_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
+    internal async void LogDrop_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
     {
         var commits = _viewModel.SelectedCommits;
         if (commits.Count == 0 || CommitsRepository is not { } repository) return;
@@ -118,7 +84,7 @@ public partial class MainWindow
         await _viewModel.DropCommitsAsync(commits.Select(c => c.Hash).ToList(), commits[^1].Hash, repository);
     });
 
-    private async void LogSquash_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
+    internal async void LogSquash_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
     {
         var commits = _viewModel.SelectedCommits;
         if (commits.Count < 2 || CommitsRepository is not { } repository) return;
@@ -131,7 +97,7 @@ public partial class MainWindow
         await _viewModel.SquashCommitsAsync(hashes, commits[^1].Hash, message, repository);
     });
 
-    private async void LogInteractiveRebase_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
+    internal async void LogInteractiveRebase_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
     {
         if (_viewModel.SelectedCommits is not [var commit] || CommitsRepository is not { } repository) return;
         if (await RequireRewritableAsync(commit, repository) is not { } context) return;
@@ -143,7 +109,7 @@ public partial class MainWindow
         await _viewModel.InteractiveRebaseAsync(viewModel.OldestHash, steps, repository);
     });
 
-    private async void LogPushUpTo_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
+    internal async void LogPushUpTo_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
     {
         if (_viewModel.SelectedCommits is not [var commit] || CommitsRepository is not { } repository) return;
         var context = await _viewModel.LoadHistoryContextAsync(commit.Hash, repository);
@@ -153,7 +119,7 @@ public partial class MainWindow
         await _viewModel.PushUpToAsync(commit.Hash, repository);
     });
 
-    private async void LogBrowse_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
+    internal async void LogBrowse_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
     {
         if (_viewModel.SelectedCommits is not [var commit] || CommitsRepository is not { } repository) return;
         if (await _viewModel.GetCommitWebUrlAsync(commit.Hash, repository) is { } url) ShellLauncher.OpenUrl(url);

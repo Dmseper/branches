@@ -12,7 +12,7 @@ namespace Branches.App.ViewModels;
 /// </summary>
 public sealed partial class CommitDetailsViewModel : ObservableObject
 {
-    private readonly IGitService _git;
+    private readonly IGitHistoryReader _git;
     private readonly TimeSpan _debounce;
     private readonly Action<Exception>? _logger;
     private CancellationTokenSource? _cts;
@@ -24,7 +24,7 @@ public sealed partial class CommitDetailsViewModel : ObservableObject
     private string? _rangeBase;
     private string? _rangeKey;
 
-    public CommitDetailsViewModel(IGitService git, TimeSpan? debounce = null, Action<Exception>? logger = null)
+    public CommitDetailsViewModel(IGitHistoryReader git, TimeSpan? debounce = null, Action<Exception>? logger = null)
     {
         _git = git;
         _debounce = debounce ?? TimeSpan.FromMilliseconds(120);

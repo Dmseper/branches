@@ -1,5 +1,4 @@
 using Avalonia.Headless;
-using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
@@ -151,13 +150,12 @@ public sealed class HistoryPlanTests
 
         async Task OpenMenu()
         {
-            typeof(MainWindow).GetMethod("LogMenu_Opening", BindingFlags.NonPublic | BindingFlags.Instance)!
-                .Invoke(window, [null, new System.ComponentModel.CancelEventArgs()]);
+            window.CommitLogContent.LogMenu_Opening(null, new System.ComponentModel.CancelEventArgs());
             // Items are enabled after the asynchronous commit check; the browser link always exists in this test, so it shows when the check has finished.
-            for (var i = 0; i < 300 && !window.FindControl<MenuItem>("LogBrowseItem")!.IsEnabled; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(5); }
+            for (var i = 0; i < 300 && !window.CommitLogContent.FindControl<MenuItem>("LogBrowseItem")!.IsEnabled; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(5); }
         }
 
-        MenuItem Item(string name) => window.FindControl<MenuItem>(name)!;
+        MenuItem Item(string name) => window.CommitLogContent.FindControl<MenuItem>(name)!;
 
         // Current branch tip, not yet pushed.
         git.HistoryContextFor = _ => new HistoryContext(true, true, true, false, false, "origin/main", false);

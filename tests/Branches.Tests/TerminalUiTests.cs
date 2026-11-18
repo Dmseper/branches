@@ -180,8 +180,8 @@ public sealed class TerminalUiTests : IDisposable
 
         window.KeyPress(Key.F, RawInputModifiers.Control, PhysicalKey.F, "f");
 
-        Assert.False(window.FindControl<TextBox>("SearchBox")!.IsFocused);
-        Assert.False(window.FindControl<TextBox>("LogSearchBox")!.IsFocused);
+        Assert.False(window.BranchTreeContent.FindControl<TextBox>("SearchBox")!.IsFocused);
+        Assert.False(window.CommitLogContent.FindControl<TextBox>("LogSearchBox")!.IsFocused);
         viewModel.Terminal.CloseAll();
     }
 }

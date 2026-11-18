@@ -194,6 +194,38 @@ public sealed class ProjectViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task SilentRefresh_KeepsCachedMembersUntilExplicitRescan()
+    {
+        var viewModel = await OpenAsync();
+        // Let the initial Git history read release the repository directory before deleting it.
+        for (var i = 0; i < 200 && viewModel.Log.IsLoading; i++) await Task.Delay(25);
+        Assert.False(viewModel.Log.IsLoading);
+
+        var project = Assert.IsType<RepositoryItemViewModel>(viewModel.SelectedRepository);
+        var cachedMembers = viewModel.Members;
+        var backend = Assert.Single(cachedMembers, member => member.Path == _backend);
+        var docker = Assert.Single(cachedMembers, member => member.Path == _docker);
+        TestGit.DeleteDirectory(_docker);
+        var replacement = TestGit.CreateRepository(_project, "replacement");
+
+        await viewModel.RefreshSilentAsync();
+
+        Assert.Same(cachedMembers, viewModel.Members);
+        Assert.True(project.IsAvailable);
+        Assert.False(docker.IsAvailable);
+        Assert.Null(docker.State);
+        Assert.Contains(docker.Name, viewModel.ErrorDetails);
+        Assert.Equal([_backend, _vue], viewModel.LoadedMembers.Select(member => member.Path));
+
+        await viewModel.RescanProjectAsync();
+
+        Assert.Equal([replacement, _backend, _vue], viewModel.Members.Select(member => member.Path));
+        Assert.Same(backend, viewModel.MemberOf(_backend));
+        Assert.All(viewModel.Members, member => Assert.True(member.IsAvailable));
+        Assert.False(viewModel.HasError, viewModel.ErrorDetails);
+    }
+
+    [Fact]
     public async Task RecentBranches_ComeFromReflog()
     {
         TestGit.Run(_vue, "switch", "dev");

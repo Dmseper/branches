@@ -49,15 +49,7 @@ internal static class ProcessRunner
     public static async Task<GitResult> RunAsync(ProcessStartInfo startInfo, string notFoundMessage, TimeSpan timeout, CancellationToken cancellationToken,
         int? outputLimit = null, string? standardInput = null)
     {
-        using var process = new Process { StartInfo = startInfo };
-        try
-        {
-            process.Start();
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException)
-        {
-            throw new InvalidOperationException(notFoundMessage, ex);
-        }
+        using var process = StartProcess(startInfo, notFoundMessage);
 
         if (standardInput is null) process.StandardInput.Close();
         using var limitSource = new CancellationTokenSource();
@@ -98,10 +90,7 @@ internal static class ProcessRunner
     {
         ArgumentOutOfRangeException.ThrowIfNegative(outputLimit);
         cancellationToken.ThrowIfCancellationRequested();
-        using var process = new Process { StartInfo = startInfo };
-        try { process.Start(); }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException)
-        { throw new InvalidOperationException(notFoundMessage, ex); }
+        using var process = StartProcess(startInfo, notFoundMessage);
         process.StandardInput.Close();
         using var limitSource = new CancellationTokenSource();
         using var output = new MemoryStream();
@@ -148,6 +137,23 @@ internal static class ProcessRunner
         var exit = process.HasExited ? process.ExitCode : -1;
         return new BinaryGitResult(!truncated && !timedOut && exit == 0, output.ToArray(), stderr.Text,
             exit, timedOut, truncated);
+    }
+
+    private static Process StartProcess(ProcessStartInfo startInfo, string notFoundMessage)
+    {
+        var process = new Process { StartInfo = startInfo };
+        try
+        {
+            process.Start();
+            return process;
+        }
+        catch (Exception ex)
+        {
+            process.Dispose();
+            if (ex is System.ComponentModel.Win32Exception or FileNotFoundException)
+                throw new InvalidOperationException(notFoundMessage, ex);
+            throw;
+        }
     }
 
     private static async Task WaitForExitAfterKillAsync(Process process)

@@ -61,7 +61,7 @@ public sealed class LogUiTests
         for (var i = 0; i < 300 && !viewModel.Log.IsLoading; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(10); }
         Settle(window);
 
-        var skeleton = window.FindControl<ItemsControl>("LogSkeleton")!;
+        var skeleton = window.CommitLogContent.FindControl<ItemsControl>("LogSkeleton")!;
         Assert.True(viewModel.Log.ShowSkeleton);
         Assert.True(skeleton.IsEffectivelyVisible);
         Assert.False(viewModel.Log.IsEmpty);
@@ -192,8 +192,8 @@ public sealed class LogUiTests
 
         window.KeyPress(Key.F, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control, PhysicalKey.F, "f");
 
-        Assert.True(window.FindControl<TextBox>("LogSearchBox")!.IsFocused);
-        Assert.False(window.FindControl<TextBox>("SearchBox")!.IsFocused);
+        Assert.True(window.CommitLogContent.FindControl<TextBox>("LogSearchBox")!.IsFocused);
+        Assert.False(window.BranchTreeContent.FindControl<TextBox>("SearchBox")!.IsFocused);
     }
 
     [AvaloniaFact]
@@ -201,7 +201,7 @@ public sealed class LogUiTests
     {
         var (window, viewModel) = await OpenAsync(Merge());
 
-        window.FindControl<TextBox>("LogSearchBox")!.Text = "fix";
+        window.CommitLogContent.FindControl<TextBox>("LogSearchBox")!.Text = "fix";
 
         Assert.Equal("fix", viewModel.Log.TextFilter);
     }
@@ -210,7 +210,7 @@ public sealed class LogUiTests
     public async Task EscapeInTheCommitSearch_ClearsIt()
     {
         var (window, viewModel) = await OpenAsync(Merge());
-        var box = window.FindControl<TextBox>("LogSearchBox")!;
+        var box = window.CommitLogContent.FindControl<TextBox>("LogSearchBox")!;
         box.Text = "fix";
         box.Focus();
 
@@ -242,7 +242,7 @@ public sealed class LogUiTests
     public async Task ScrollingToTheEnd_LoadsTheNextPage()
     {
         var (window, viewModel) = await OpenAsync(FakeGitService.LinearCommits(300), pageSize: 40);
-        var scroll = window.FindControl<ListBox>("LogList")!.GetVisualDescendants().OfType<ScrollViewer>().First();
+        var scroll = window.CommitLogContent.FindControl<ListBox>("LogList")!.GetVisualDescendants().OfType<ScrollViewer>().First();
         // Pages load with a buffer of about 60 rows ahead, rather than loading the entire log at once.
         for (var i = 0; i < 100; i++)
         {

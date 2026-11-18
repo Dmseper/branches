@@ -1,4 +1,3 @@
-using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -70,7 +69,7 @@ public sealed class ProjectUiTests : IDisposable
     private static void SelectAndUpdate(MainWindow window, MainWindowViewModel viewModel, string name)
     {
         viewModel.SelectedBranch = Flatten(viewModel.BranchTree).First(n => n.Branch is { Kind: BranchKind.Local } b && b.Name == name);
-        typeof(MainWindow).GetMethod("UpdateBranchMenuState", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(window, null);
+        window.BranchTreeContent.UpdateBranchMenuState();
     }
 
     [AvaloniaFact]
@@ -83,8 +82,8 @@ public sealed class ProjectUiTests : IDisposable
             DesignSystemTests.Settle(window);
             var groups = Flatten(vm.BranchTree).Where(n => n.IsGroup).ToArray();
             Assert.Contains(groups, n => n.IsRepositoryGroup);
-            var tree = window.FindControl<TreeView>("BranchTree")!;
-            var menu = window.FindControl<ContextMenu>("BranchMenu")!;
+            var tree = window.BranchTreeContent.FindControl<TreeView>("BranchTree")!;
+            var menu = window.BranchTreeContent.FindControl<ContextMenu>("BranchMenu")!;
             foreach (var group in groups)
             {
                 vm.SelectedBranch = group;
@@ -104,19 +103,19 @@ public sealed class ProjectUiTests : IDisposable
 
         // main exists everywhere; where main is not current, the current branch is SVK-362 (backend, vue).
         SelectAndUpdate(window, viewModel, "main");
-        Assert.Equal("Влить «main» в «SVK-362»…", window.FindControl<MenuItem>("MergeItem")!.Header);
-        Assert.True(window.FindControl<MenuItem>("CheckoutItem")!.IsEnabled);
+        Assert.Equal("Влить «main» в «SVK-362»…", window.BranchTreeContent.FindControl<MenuItem>("MergeItem")!.Header);
+        Assert.True(window.BranchTreeContent.FindControl<MenuItem>("CheckoutItem")!.IsEnabled);
 
         // shared exists in backend (current: SVK-362) and docker (current: main): their current branches differ.
         SelectAndUpdate(window, viewModel, "shared");
-        Assert.Equal("Влить «shared» в текущие ветки…", window.FindControl<MenuItem>("MergeItem")!.Header);
-        Assert.Equal("Перебазировать текущие ветки на «shared»…", window.FindControl<MenuItem>("RebaseOntoItem")!.Header);
+        Assert.Equal("Влить «shared» в текущие ветки…", window.BranchTreeContent.FindControl<MenuItem>("MergeItem")!.Header);
+        Assert.Equal("Перебазировать текущие ветки на «shared»…", window.BranchTreeContent.FindControl<MenuItem>("RebaseOntoItem")!.Header);
 
         // SVK-362 is current wherever it exists: there is nothing to check out, delete, or rename.
         SelectAndUpdate(window, viewModel, "SVK-362");
-        Assert.False(window.FindControl<MenuItem>("CheckoutItem")!.IsEnabled);
-        Assert.False(window.FindControl<MenuItem>("DeleteItem")!.IsEnabled);
-        Assert.False(window.FindControl<MenuItem>("MergeItem")!.IsVisible);
+        Assert.False(window.BranchTreeContent.FindControl<MenuItem>("CheckoutItem")!.IsEnabled);
+        Assert.False(window.BranchTreeContent.FindControl<MenuItem>("DeleteItem")!.IsEnabled);
+        Assert.False(window.BranchTreeContent.FindControl<MenuItem>("MergeItem")!.IsVisible);
     }
 
     [AvaloniaFact]

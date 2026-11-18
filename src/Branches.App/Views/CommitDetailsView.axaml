@@ -1,0 +1,171 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Branches.App.Localization"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Branches.App.ViewModels"
+             xmlns:views="using:Branches.App.Views"
+             x:Class="Branches.App.Views.CommitDetailsView"
+             x:DataType="vm:MainWindowViewModel">
+  <DockPanel>
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="{StaticResource ToolbarPadding}">
+      <TextBlock Text="{l:T operations.changedFiles}" Classes="header" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      <Button x:Name="HideDetailsButton" Grid.Column="1" Classes="flat icon" Click="HideDetails_Click"
+              ToolTip.Tip="{l:T main.hideChangedFilesPanel}" AutomationProperties.Name="{l:T main.hideChangedFilesPanel}">
+        <Viewbox Classes="iconFrame">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico" Data="{StaticResource IconX}" />
+          </Canvas>
+        </Viewbox>
+      </Button>
+    </Grid>
+  <Grid RowDefinitions="Auto,Auto,*">
+    <!-- Commit information -->
+    <ScrollViewer x:Name="CommitMetadataScroll" Grid.Row="0" MaxHeight="280" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding Details.HasCommit}">
+      <Border Classes="cardHeader" Padding="{DynamicResource PanelPadding}">
+        <StackPanel Spacing="{StaticResource GapActions}">
+          <SelectableTextBlock Text="{Binding Details.Subject}" FontSize="{StaticResource FontTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <SelectableTextBlock Text="{Binding Details.Body}" IsVisible="{Binding Details.HasBody}" TextWrapping="Wrap"
+                               Foreground="{StaticResource SecondaryTextBrush}" />
+          <Grid ColumnDefinitions="Auto,*">
+            <Border Classes="avatar" Width="{StaticResource AvatarLargeSize}" Height="{StaticResource AvatarLargeSize}" CornerRadius="{StaticResource AvatarLargeRadius}" Background="{Binding Details.AuthorBrush}" Margin="{StaticResource GapRightActions}">
+              <TextBlock Text="{Binding Details.AuthorInitials}" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" />
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <SelectableTextBlock Text="{Binding Details.AuthorLine}" TextWrapping="Wrap" FontSize="{StaticResource FontSmall}" />
+              <SelectableTextBlock Text="{Binding Details.CommitterLine}" IsVisible="{Binding Details.HasCommitterLine}"
+                                   Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" FontSize="{StaticResource FontSmall}" />
+            </StackPanel>
+          </Grid>
+          <WrapPanel>
+            <Border Classes="chip head" Margin="{StaticResource ItemTrailingGap}">
+              <SelectableTextBlock Text="{Binding Details.ShortHash}" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontCaption}"
+                                   Foreground="{StaticResource AccentTextBrush}" />
+            </Border>
+            <ItemsControl ItemsSource="{Binding Details.Labels}" IsVisible="{Binding Details.HasLabels}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:RefLabel">
+                  <Border Classes="chip" Margin="{StaticResource ItemTrailingGap}" Classes.current="{Binding IsCurrentBranch}" Classes.local="{Binding IsLocalBranch}"
+                          Classes.remote="{Binding IsRemoteBranch}" Classes.tag="{Binding IsTag}" Classes.head="{Binding IsHead}">
+                    <TextBlock Text="{Binding Text}" />
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </WrapPanel>
+          <SelectableTextBlock Text="{Binding Details.ContainingText}" IsVisible="{Binding Details.HasContainingText}"
+                               Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" FontSize="{StaticResource FontSmall}" />
+        </StackPanel>
+      </Border>
+    </ScrollViewer>
+
+    <!-- Multiple selected commits: their list; combined changes appear in the tree below -->
+    <ScrollViewer x:Name="RangeMetadataScroll" Grid.Row="0" MaxHeight="220" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding Details.IsRange}">
+      <Border Classes="cardHeader" Padding="{DynamicResource PanelPadding}">
+        <StackPanel Spacing="{StaticResource GapIcon}">
+          <TextBlock Text="{l:T main.combinedChangesParentOldest}" Classes="secondary small" TextWrapping="Wrap" />
+          <SelectableTextBlock Text="{Binding Details.RangeSummary}" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSmall}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </ScrollViewer>
+
+    <!-- File list header -->
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="{StaticResource ToolbarPadding}" IsVisible="{Binding Details.HasFiles}">
+      <TextBlock Text="{Binding Details.FilesHeader}" Classes="header" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      <ToggleButton Grid.Column="1" Classes="flat icon" IsChecked="{Binding Details.FlatFiles, Mode=TwoWay}"
+                    ToolTip.Tip="{l:T common.flatListInsteadTree}" AutomationProperties.Name="{l:T common.flatListInsteadTree}">
+        <Viewbox Classes="iconFrame">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico" Data="{StaticResource IconListTree}" />
+          </Canvas>
+        </Viewbox>
+      </ToggleButton>
+      <views:PreviewWindowSelector x:Name="HistoryWindowSelector" Grid.Column="2" Margin="{StaticResource GapLeftSmall}" DataContext="{Binding FileViewing}" />
+    </Grid>
+
+    <Grid Grid.Row="2">
+      <Grid RowDefinitions="Auto,*">
+        <ComboBox IsVisible="{Binding Details.IsMerge}" HorizontalAlignment="Stretch" Margin="{StaticResource ToolbarPadding}"
+                  ItemsSource="{Binding Details.ParentOptions}"
+                  SelectedIndex="{Binding Details.SelectedParentIndex, Mode=TwoWay}" />
+        <TreeView x:Name="FilesTree" Grid.Row="1" Background="Transparent" Margin="{StaticResource ToolbarPadding}"
+                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                  ItemsSource="{Binding Details.Files}"
+                  SelectedItem="{Binding Details.SelectedFile, Mode=TwoWay}"
+                  DoubleTapped="FilesTree_DoubleTapped">
+          <TreeView.Styles>
+            <Style Selector="TreeViewItem" x:DataType="vm:FileNodeViewModel">
+              <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+            </Style>
+          </TreeView.Styles>
+          <TreeView.ContextMenu>
+            <ContextMenu x:Name="FilesMenu" Opening="FilesMenu_Opening">
+              <MenuItem x:Name="ShowDiffItem" Header="{l:T main.showChanges}" InputGesture="F4" Click="ShowDiff_Click" />
+              <MenuItem x:Name="OpenInIdeItem" Header="{l:T common.openIde}" Click="OpenInIde_Click" />
+              <MenuItem x:Name="OpenRevisionItem" Header="{l:T main.openRepositoryVersion}" Click="OpenRevision_Click" />
+              <MenuItem x:Name="FileHistoryItem" Header="{l:T main.fileHistory}" Click="FileHistory_Click" />
+              <Separator />
+              <MenuItem x:Name="CopyPathItem" Header="{l:T main.copyPath}" Click="CopyPath_Click" />
+            </ContextMenu>
+          </TreeView.ContextMenu>
+          <TreeView.DataTemplates>
+            <TreeDataTemplate x:DataType="vm:FileNodeViewModel" ItemsSource="{Binding Children}">
+              <Grid ColumnDefinitions="22,Auto,*,Auto" ToolTip.Tip="{Binding ToolTipText}">
+                <Viewbox Classes="iconFrame" IsVisible="{Binding IsDirectory}">
+                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                    <Path Classes="ico" Data="{StaticResource IconFolder}" />
+                  </Canvas>
+                </Viewbox>
+                <Viewbox Classes="iconFrame" IsVisible="{Binding IsAdded}">
+                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                    <Path Classes="ico added" Data="{StaticResource IconFile}" />
+                  </Canvas>
+                </Viewbox>
+                <Viewbox Classes="iconFrame" IsVisible="{Binding IsModified}">
+                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                    <Path Classes="ico modified" Data="{StaticResource IconFile}" />
+                  </Canvas>
+                </Viewbox>
+                <Viewbox Classes="iconFrame" IsVisible="{Binding IsDeleted}">
+                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                    <Path Classes="ico deleted" Data="{StaticResource IconFile}" />
+                  </Canvas>
+                </Viewbox>
+                <Viewbox Classes="iconFrame" IsVisible="{Binding IsRenamed}">
+                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                    <Path Classes="ico renamed" Data="{StaticResource IconFile}" />
+                  </Canvas>
+                </Viewbox>
+                <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Classes.added="{Binding IsAdded}" Classes.modified="{Binding IsModified}"
+                           Classes.deleted="{Binding IsDeleted}" Classes.renamed="{Binding IsRenamed}" />
+                <TextBlock Grid.Column="2" Text="{Binding SecondaryText}" IsVisible="{Binding HasSecondaryText}" Margin="{StaticResource GapLeftActions}"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" />
+                <TextBlock Grid.Column="3" Text="{Binding CountText}" IsVisible="{Binding IsDirectory}" Margin="{StaticResource TextCellInset}"
+                           VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" />
+              </Grid>
+            </TreeDataTemplate>
+          </TreeView.DataTemplates>
+        </TreeView>
+      </Grid>
+
+      <!-- Empty: no commit selected -->
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="{StaticResource GapActions}" Margin="{StaticResource InsetPage}" IsVisible="{Binding Details.ShowEmptyHint}">
+        <Viewbox Classes="iconFrame" Width="{StaticResource EmptyIconSize}" Height="{StaticResource EmptyIconSize}">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico" Data="{StaticResource IconCommit}" StrokeThickness="{StaticResource EmptyIconStroke}" />
+          </Canvas>
+        </Viewbox>
+        <TextBlock HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Classes="secondary"
+                   Text="{l:T main.selectCommitLogSee}" />
+      </StackPanel>
+      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="{StaticResource InsetPage}"
+                 Foreground="{StaticResource ErrorTextBrush}" IsVisible="{Binding Details.HasError}" Text="{Binding Details.Error}" />
+      <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding Details.IsLoading}" />
+    </Grid>
+  </Grid>
+  </DockPanel>
+</UserControl>

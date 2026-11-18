@@ -1,9 +1,7 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.VisualTree;
 using Branches.App.Models;
 using Branches.App.Services;
 using Branches.App.ViewModels;
@@ -70,44 +68,6 @@ public partial class MainWindow
         return BranchActionOrder.Select(id => id == "-" ? new BranchAction("-", "", true, false) : states[id]).ToList();
     }
 
-    private void BranchMenu_Opening(object? sender, System.ComponentModel.CancelEventArgs e)
-    {
-        UpdateBranchMenuState();
-        if (!BranchMenu.Items.OfType<MenuItem>().Any(item => item.IsVisible)) e.Cancel = true;
-    }
-
-    /// <summary>Applies action state to the tree's context menu items (defined in markup with names "{Id}Item").</summary>
-    private void UpdateBranchMenuState()
-    {
-        foreach (var action in BranchActionsFor(_viewModel.SelectedBranch))
-        {
-            if (action.Id == "-" || this.FindControl<MenuItem>(action.Id + "Item") is not { } item) continue;
-            item.IsVisible = action.IsVisible;
-            item.IsEnabled = action.IsEnabled;
-            // Checkout, Rename…, and similar labels stay as defined in markup; only branch-dependent labels change.
-            if (action.Id is "Compare" or "Merge" or "RebaseOnto") item.Header = action.Header;
-            if (action.Id == "Push") item.InputGesture = action.Gesture;
-        }
-
-        // A separator is meaningful only between two visible groups of actions.
-        var hasItem = false;
-        Separator? pending = null;
-        foreach (var control in BranchMenu.Items.OfType<Control>())
-        {
-            if (control is Separator separator)
-            {
-                separator.IsVisible = false;
-                pending = hasItem ? separator : null;
-            }
-            else if (control.IsVisible)
-            {
-                if (pending is not null) pending.IsVisible = true;
-                pending = null;
-                hasItem = true;
-            }
-        }
-    }
-
     /// <summary>Branch action submenu for the branch widget, using the same model as the tree menu.</summary>
     internal MenuFlyout BuildBranchFlyout(BranchNodeViewModel node)
     {
@@ -154,30 +114,8 @@ public partial class MainWindow
         _ => Task.CompletedTask
     };
 
-    // ---- Tree menu handlers ----
-
-    private BranchNodeViewModel? SelectedNode => _viewModel.SelectedBranch is { Branch: not null } node ? node : null;
-
-    private Task OnSelected(Func<BranchNodeViewModel, Task> action) => SelectedNode is { } node ? action(node) : Task.CompletedTask;
-
-    private async void Checkout_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => OnSelected(CheckoutNodeAsync));
-    private async void CreateBranchFromSelected_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => OnSelected(CreateBranchFromNodeAsync));
-    private async void CheckoutAndRebase_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => OnSelected(CheckoutAndRebaseNodeAsync));
-    private async void Compare_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => OnSelected(CompareNodeAsync));
-    private async void WorkingTreeDiff_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => OnSelected(WorkingTreeDiffNodeAsync));
-    private async void Merge_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => OnSelected(MergeNodeAsync));
-    private async void RebaseOnto_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => OnSelected(RebaseOntoNodeAsync));
-    private async void PullMerge_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => OnSelected(n => PullNodeAsync(n, PullMode.Merge)));
-    private async void PullRebase_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => OnSelected(n => PullNodeAsync(n, PullMode.Rebase)));
-    private async void UpdateBranch_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => OnSelected(UpdateNodeAsync));
-    private async void Push_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => OnSelected(n => PushBranchesAsync(n.Branches)));
-    private async void ToggleFavorite_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => OnSelected(_viewModel.ToggleFavoriteAsync));
-    private async void RenameBranch_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => OnSelected(RenameNodeAsync));
-    private async void DeleteBranch_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => OnSelected(DeleteNodeAsync));
-    private async void DeleteRemoteBranch_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => OnSelected(DeleteRemoteNodeAsync));
-
     /// <summary>New Branch button: branch from the current branch (in a project, from each checked repository's current branch).</summary>
-    private async void CreateBranch_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => NewBranchFromCurrentAsync(null));
+    internal async void CreateBranch_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => NewBranchFromCurrentAsync(null));
 
     private async void PushCurrent_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => PushBranchesAsync(_viewModel.CurrentBranches()));
 
@@ -477,24 +415,4 @@ public partial class MainWindow
     }
 
     /// <summary>The keyboard opens the menu below the selected row; right-click still opens it at the pointer.</summary>
-    private void OpenBranchMenuForSelection(BranchNodeViewModel node)
-    {
-        if (!node.IsBranch) return;
-        var item = BranchTree.GetVisualDescendants().OfType<TreeViewItem>().FirstOrDefault(i => ReferenceEquals(i.DataContext, node));
-        // A ContextMenu can open only on its attached control, so target the tree and set its position with PlacementRect.
-        if (item?.TranslatePoint(new Point(0, 0), BranchTree) is { } origin)
-        {
-            BranchMenu.Placement = PlacementMode.Bottom;
-            BranchMenu.PlacementRect = new Rect(origin, new Size(Math.Min(item.Bounds.Width, 240), item.Bounds.Height));
-        }
-
-        void Restore(object? s, RoutedEventArgs e)
-        {
-            BranchMenu.Closed -= Restore;
-            BranchMenu.Placement = PlacementMode.Pointer;
-            BranchMenu.PlacementRect = null;
-        }
-        BranchMenu.Closed += Restore;
-        BranchMenu.Open(BranchTree);
-    }
 }

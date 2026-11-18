@@ -15,7 +15,8 @@ namespace Branches.Tests;
 public sealed class DesignSurfaceTests
 {
     public static readonly string[] Names = [
-        "BranchInputDialog", "BranchWidget", "ChoiceDialog", "CommitMessageDialog", "CommitPanelView", "CompareWindow",
+        "BranchInputDialog", "BranchTreeView", "BranchWidget", "ChoiceDialog", "CommitDetailsView", "CommitLogView",
+        "CommitMessageDialog", "CommitPanelView", "CompareWindow",
         "ConfirmDialog", "DiffWindow", "FileContentView", "FileViewWindow", "InteractiveRebaseDialog", "MainWindow", "MergeWindow",
         "MultiPushDialog", "PathInputDialog", "PreviewWindowSelector", "ProjectFilesView", "PushDialog", "RevisionFilesWindow",
         "RevisionInputDialog", "SettingsWindow", "StashDialog", "StashPanelView", "TagDialog", "TerminalPanel"];
@@ -38,7 +39,7 @@ public sealed class DesignSurfaceTests
         var control = Create(name);
         var window = control as Window ?? new Window
         {
-            Width = name == "BranchWidget" ? 480 : minimum ? 180 : 400,
+            Width = name == "BranchWidget" ? 480 : minimum ? (name == "CommitLogView" ? 330 : 180) : 400,
             Height = minimum ? 360 : 600, Content = control
         };
         if (minimum && control is Window)
@@ -75,6 +76,16 @@ public sealed class DesignSurfaceTests
     {
         var git = new FakeGitService();
         if (name == "MainWindow") return new MainWindow(new MainWindowViewModel(git, new MemorySettingsService(new AppSettings())));
+        if (name is "BranchTreeView" or "CommitLogView" or "CommitDetailsView")
+        {
+            var viewModel = new MainWindowViewModel(git, new MemorySettingsService(new AppSettings()));
+            return name switch
+            {
+                "BranchTreeView" => new BranchTreeView { DataContext = viewModel },
+                "CommitLogView" => new CommitLogView { DataContext = viewModel },
+                _ => new CommitDetailsView { DataContext = viewModel }
+            };
+        }
         if (name == "CommitPanelView") return new CommitPanelView { DataContext = new CommitPanelViewModel(git, () => []) };
         if (name == "ProjectFilesView")
         {

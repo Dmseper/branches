@@ -234,6 +234,7 @@ internal sealed class FakeGitService : IGitService
     public Func<string, OperationOutcome> OutcomeFor { get; set; } = _ => OperationOutcome.Done();
     public Exception? OperationException { get; set; }
     public IReadOnlyList<string> ConflictedFiles { get; set; } = [];
+    public Func<string, Task<IReadOnlyList<string>>>? ConflictedFilesFor { get; set; }
     public PushPreview PushPreviewResult { get; set; } = new(["origin"], null, null, [], false);
     public CompareResult? CompareResultFor { get; set; }
     public Func<string, (IReadOnlyList<ChangedFile>, string)>? WorkingTreeFor { get; set; }
@@ -284,7 +285,8 @@ internal sealed class FakeGitService : IGitService
         return Task.CompletedTask;
     }
 
-    public Task<IReadOnlyList<string>> GetConflictedFilesAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult(ConflictedFiles);
+    public Task<IReadOnlyList<string>> GetConflictedFilesAsync(string path, CancellationToken cancellationToken = default) =>
+        ConflictedFilesFor?.Invoke(path) ?? Task.FromResult(ConflictedFiles);
 
     public Task StageFileAsync(string path, string filePath, CancellationToken cancellationToken = default)
     {
@@ -561,6 +563,7 @@ internal sealed class FakeWatcher(string gitDir) : IRepositoryWatcher
     public bool Disposed { get; private set; }
     public bool Paused { get; set; }
     public event Action? Changed;
+    public Action? CaptureNotification() => Changed;
     public void Raise() => Changed?.Invoke();
     public void Dispose() => Disposed = true;
 }

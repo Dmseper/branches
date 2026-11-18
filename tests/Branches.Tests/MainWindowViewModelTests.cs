@@ -115,6 +115,63 @@ public sealed class MainWindowViewModelTests
     }
 
     [Fact]
+    public async Task ManualRefresh_UpgradesAWaitingBackgroundRefreshAndWaitsForIt()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var rootReads = 0;
+        var git = new FakeGitService { FetchGate = gate, RootFor = path => { rootReads++; return path; } };
+        var viewModel = new MainWindowViewModel(git, new MemorySettingsService(CreateSettings()));
+        await viewModel.InitializeAsync();
+
+        var fetch = viewModel.FetchCommand.ExecuteAsync(null);
+        var background = viewModel.RefreshSilentAsync();
+        var manual = viewModel.RefreshAsync();
+        try
+        {
+            Assert.False(background.IsCompleted);
+            Assert.False(manual.IsCompleted);
+        }
+        finally { gate.TrySetResult(); }
+
+        await Task.WhenAll(fetch, background, manual);
+        Assert.Equal(2, rootReads);
+    }
+
+    [Fact]
+    public async Task ConflictsFromBeforeSwitchingAwayAndBack_AreNeverPublished()
+    {
+        var git = new FakeGitService();
+        var settings = CreateSettings();
+        settings.Repositories.Add(OtherPath);
+        var viewModel = new MainWindowViewModel(git, new MemorySettingsService(settings));
+        await viewModel.InitializeAsync();
+        var first = viewModel.SelectedRepository;
+        var second = viewModel.Repositories.Single(r => r.Path == OtherPath);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var result = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        git.StateFor = path => FakeGitService.DefaultState(path) with { Operation = RepositoryOperation.Merge };
+        git.ConflictedFilesFor = _ => { entered.TrySetResult(); return result.Task; };
+        var published = new CallLog();
+        viewModel.ConflictedFiles.CollectionChanged += (_, args) =>
+        {
+            if (args.NewItems is not null)
+                foreach (ConflictFileItem item in args.NewItems) published.Add(item.Path);
+        };
+
+        var refresh = viewModel.RefreshSilentAsync();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        git.StateFor = path => FakeGitService.DefaultState(path);
+        viewModel.SelectedRepository = second;
+        viewModel.SelectedRepository = first;
+        result.SetResult(["old-conflict.txt"]);
+        await refresh;
+        await viewModel.RefreshAsync();
+
+        Assert.DoesNotContain("old-conflict.txt", published);
+        Assert.Empty(viewModel.ConflictedFiles);
+    }
+
+    [Fact]
     public async Task SwitchingRepositoryDuringOperation_NeverShowsForeignBranches()
     {
         var git = new FakeGitService
@@ -319,6 +376,33 @@ public sealed class MainWindowViewModelTests
 
         Assert.True(first.Disposed);
         Assert.Equal(OtherPath + @"\.git", watchers.Created[1].GitDir);
+    }
+
+    [AvaloniaFact]
+    public async Task Watcher_DelayedNotificationIsIgnoredAfterSelectionAndWindowClose()
+    {
+        var git = new FakeGitService();
+        var watchers = new FakeWatcherFactory();
+        var settings = CreateSettings();
+        settings.Repositories.Add(OtherPath);
+        var viewModel = new MainWindowViewModel(git, new MemorySettingsService(settings), watchers: watchers);
+        var window = new Branches.App.Views.MainWindow(viewModel) { ShowActivated = false };
+        window.Show();
+        await WaitUntil(() => watchers.Created.Count == 1 && !viewModel.IsBusy);
+        var obsolete = Assert.Single(watchers.Created).CaptureNotification();
+        Assert.NotNull(obsolete);
+        viewModel.SelectedRepository = viewModel.Repositories.Single(repo => repo.Path == OtherPath);
+        await WaitUntil(() => watchers.Created.Count == 2 && !viewModel.IsBusy);
+        var current = watchers.Created[1].CaptureNotification();
+        Assert.NotNull(current);
+        var calls = git.Calls.Count(call => call.StartsWith("state:"));
+        obsolete();
+        window.Close();
+        current();
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
+
+        Assert.All(watchers.Created, watcher => Assert.True(watcher.Disposed));
+        Assert.Equal(calls, git.Calls.Count(call => call.StartsWith("state:")));
     }
 
     [Theory]

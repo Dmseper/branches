@@ -1,13 +1,9 @@
 using Avalonia;
 using Branches.App.Styles;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
-using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using Branches.App.Git;
 using Branches.App.Models;
 using Branches.App.Services;
@@ -36,10 +32,9 @@ public partial class MainWindow : Window
         Deactivated += (_, _) => _viewModel.SetWindowActive(false);
         // Tunnel: TreeView marks Enter as handled itself, so the key never reaches the window's bubbling handler.
         AddHandler(KeyDownEvent, OnWindowKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        SearchBox.KeyDown += OnSearchKeyDown;
+        BranchTreeContent.Attach(viewModel, this);
         // Flyout content is outside the window's visual tree, so set its data context explicitly.
         RepoPanel.DataContext = viewModel;
-        DatePanel.DataContext = viewModel.Log;
         viewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainWindowViewModel.HasUnpushedCommits)) CommitPanelView.HasUnpushedCommits = viewModel.HasUnpushedCommits;
@@ -51,16 +46,11 @@ public partial class MainWindow : Window
             }
             if (e.PropertyName is nameof(MainWindowViewModel.BranchesPanelVisible) or nameof(MainWindowViewModel.DetailsPanelVisible) or nameof(MainWindowViewModel.IsFilesMode)) ApplyLayout();
         };
-        WireLog();
+        CommitLogContent.Attach(viewModel, this);
         SizeChanged += (_, _) => ApplyLayout();
         SizeChanged += (_, _) => BannerScroll.MaxHeight = Math.Max(0, ClientSize.Height * 0.35);
-        DetailsPanel.SizeChanged += (_, _) =>
-        {
-            var maximum = Math.Max(0, DetailsPanel.Bounds.Height * 0.45);
-            CommitMetadataScroll.MaxHeight = Math.Min(280, maximum);
-            RangeMetadataScroll.MaxHeight = Math.Min(220, maximum);
-        };
-        LogPanel.SizeChanged += (_, e) => viewModel.Log.Metrics.UpdateForWidth(e.NewSize.Width);
+        CommitDetailsContent.Attach(viewModel, _filePreviews, Guard, GuardAsync);
+        DetailsPanel.SizeChanged += (_, e) => CommitDetailsContent.UpdateMetadataHeight(e.NewSize.Height);
         viewModel.LocalChangesPrompt = PromptLocalChangesAsync;
         viewModel.UnmergedDeletePrompt = PromptUnmergedDeleteAsync;
         viewModel.RollbackPrompt = PromptRollbackAsync;
@@ -72,7 +62,11 @@ public partial class MainWindow : Window
         StashPanelView.Attach(this);
         StashPanelView.FileViewing = viewModel.FileViewing;
         StartChangesTimer();
-        Closed += (_, _) => _changesTimer?.Stop();
+        Closed += (_, _) =>
+        {
+            _changesTimer?.Stop();
+            _viewModel.CloseRepositoryWatchers();
+        };
         Closing += OnClosingToTray;
         WireTerminal();
         WireProjectFiles();
@@ -95,87 +89,6 @@ public partial class MainWindow : Window
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
-    }
-
-    private void WireLog()
-    {
-        // Load the next page as the list approaches the end of the loaded items.
-        LogList.TemplateApplied += (_, e) =>
-        {
-            if (e.NameScope.Find<ScrollViewer>("PART_ScrollViewer") is { } scroll)
-                scroll.ScrollChanged += (_, _) => LoadMoreWhenNearEnd(scroll);
-        };
-        // Tunnel: ListBox handles arrow keys itself, so Left/Right would not reach a normal handler.
-        LogList.AddHandler(KeyDownEvent, OnLogKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        // A deliberate row click also restores a previously closed file panel, including when the row is already selected.
-        // Keep this separate from selection notifications: background refresh replaces rows too.
-        LogList.AddHandler(PointerReleasedEvent, OnLogPointerReleased, RoutingStrategies.Bubble, handledEventsToo: true);
-        LogSearchBox.KeyDown += OnLogSearchKeyDown;
-        // Multiple commit selection (Ctrl/Shift): the right panel shows their combined changes.
-        LogList.SelectionChanged += (_, _) =>
-            _viewModel.Log.SetSelection(LogList.SelectedItems?.OfType<CommitRowViewModel>() ?? []);
-        _viewModel.Log.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(LogViewModel.SelectedRow) && _viewModel.Log.SelectedRow is { } row)
-                Dispatcher.UIThread.Post(() => LogList.ScrollIntoView(row));
-        };
-    }
-
-    private void OnLogPointerReleased(object? sender, PointerReleasedEventArgs e)
-    {
-        if (e.InitialPressMouseButton != MouseButton.Left || e.Source is not Visual source) return;
-        var controls = source.GetSelfAndVisualAncestors().OfType<Control>();
-        // The repository column has its own click action and does not select a commit.
-        if (controls.Any(c => c.Name == "RepositoryCell")) return;
-        if (controls.OfType<ListBoxItem>().FirstOrDefault()?.DataContext is CommitRowViewModel)
-            _viewModel.DetailsPanelVisible = true;
-    }
-
-    private void LoadMoreWhenNearEnd(ScrollViewer scroll)
-    {
-        const double rowsAhead = 22 * 60;
-        if (scroll.Extent.Height - scroll.Offset.Y - scroll.Viewport.Height < rowsAhead && _viewModel.Log.HasMore)
-            _ = GuardAsync(_viewModel.Log.LoadMoreAsync);
-    }
-
-    private async void OnLogKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Right && e.KeyModifiers == KeyModifiers.None)
-        {
-            e.Handled = true;
-            await GuardAsync(_viewModel.Log.SelectParentAsync);
-        }
-        else if (e.Key == Key.Left && e.KeyModifiers == KeyModifiers.None)
-        {
-            e.Handled = true;
-            _viewModel.Log.SelectChild();
-        }
-        else if (e.Key == Key.F2 && e.KeyModifiers == KeyModifiers.None && _viewModel.SelectedCommits.Count == 1)
-        {
-            e.Handled = true;
-            await GuardAsync(EditCommitMessageAsync);
-        }
-        else if (e.Key == Key.C && Platform.OsPlatform.IsCommand(e.KeyModifiers) && _viewModel.Log.SelectedRow is { } row)
-        {
-            e.Handled = true;
-            if (GetTopLevel(this)?.Clipboard is { } clipboard)
-                await GuardAsync(() => clipboard.SetTextAsync(row.Commit.Hash));
-        }
-    }
-
-    private void OnLogSearchKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape && !string.IsNullOrEmpty(_viewModel.Log.TextFilter))
-        {
-            _viewModel.Log.TextFilter = "";
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Down && _viewModel.Log.Rows.Count > 0)
-        {
-            _viewModel.Log.SelectedRow ??= _viewModel.Log.Rows[0];
-            LogList.Focus();
-            e.Handled = true;
-        }
     }
 
     /// <summary>
@@ -218,7 +131,7 @@ public partial class MainWindow : Window
             minLog = Math.Min(minLog, Math.Max(0, ClientSize.Width - chrome - panelMinimums));
         }
         // At minimum window width, the log yields a few DIP rather than pushing a card outside the client area.
-        ((Control)LogPanel.Parent!).MinWidth = minLog;
+        LogCard.MinWidth = minLog;
         FileWorkspace.MinWidth = minLog;
         var available = ClientSize.Width - chrome - minLog;
         if (ClientSize.Width > 0 && branches + details > available)
@@ -316,48 +229,7 @@ public partial class MainWindow : Window
     /// <summary>Repository of the selected commits (commit actions in a project run in this repository).</summary>
     private string? CommitsRepository => _viewModel.SelectedCommitsRepository;
 
-    /// <summary>Single-commit actions require a single selection; batch actions (cherry-pick, revert, patch, copy) allow any selection.</summary>
-    private void LogMenu_Opening(object? sender, System.ComponentModel.CancelEventArgs e)
-    {
-        var commits = _viewModel.SelectedCommits;
-        var any = commits.Count > 0;
-        if (!any) e.Cancel = true;
-        var single = commits.Count == 1;
-        var idle = !_viewModel.IsBusy;
-        // New history operations are not allowed while a merge, rebase, or similar operation is in progress.
-        var ready = idle && !_viewModel.HasOperation;
-        // Commits from different project repositories can only be copied; other actions run in a single repository.
-        var oneRepository = CommitsRepository is not null;
-        idle &= oneRepository;
-        ready &= oneRepository;
-        var suffix = commits.Count > 1 ? $" ({commits.Count})" : "";
-
-        LogCopyHashItem.IsEnabled = any;
-        LogPatchItem.IsEnabled = any && idle;
-        LogPatchItem.Header = L.T("main.createPatch") + suffix;
-        LogCherryPickItem.IsEnabled = any && ready;
-        LogCherryPickItem.Header = "Cherry-pick" + suffix;
-        LogRevertItem.IsEnabled = any && ready;
-        LogRevertItem.Header = "Revert" + suffix;
-        LogResetItem.IsEnabled = single && ready;
-        LogCheckoutItem.IsEnabled = single && ready;
-        LogNewBranchItem.IsEnabled = single && idle;
-        LogNewTagItem.IsEnabled = single && idle;
-        LogCompareLocalItem.IsEnabled = single && idle;
-        LogShowTreeItem.IsEnabled = single && idle;
-        LogGoParentItem.IsEnabled = single && commits[0].Parents.Count > 0;
-        LogGoChildItem.IsEnabled = single;
-        UpdateHistoryItems(commits, ready);
-    }
-
-    private async void LogCopyHash_Click(object? sender, RoutedEventArgs e)
-    {
-        var commits = _viewModel.SelectedCommits;
-        if (commits.Count == 0 || GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-        await GuardAsync(() => clipboard.SetTextAsync(string.Join(Environment.NewLine, commits.Select(c => c.Hash))));
-    }
-
-    private async void LogPatch_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
+    internal async void LogPatch_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
     {
         var commits = _viewModel.SelectedCommits;
         if (commits.Count == 0) return;
@@ -394,11 +266,11 @@ public partial class MainWindow : Window
         return cleaned.Length == 0 ? "commit" : cleaned.Length > 50 ? cleaned[..50] : cleaned;
     }
 
-    private async void LogCherryPick_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => _viewModel.CherryPickAsync(_viewModel.SelectedCommits, CommitsRepository));
+    internal async void LogCherryPick_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => _viewModel.CherryPickAsync(_viewModel.SelectedCommits, CommitsRepository));
 
-    private async void LogRevert_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => _viewModel.RevertAsync(_viewModel.SelectedCommits, CommitsRepository));
+    internal async void LogRevert_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => _viewModel.RevertAsync(_viewModel.SelectedCommits, CommitsRepository));
 
-    private async void LogReset_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
+    internal async void LogReset_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
     {
         if (SingleCommit is not { } commit) return;
         var repository = CommitsRepository;
@@ -438,7 +310,7 @@ public partial class MainWindow : Window
         await _viewModel.ResetAsync(commit.Hash, mode, repository);
     });
 
-    private async void LogCheckoutRevision_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
+    internal async void LogCheckoutRevision_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
     {
         if (SingleCommit is not { } commit) return;
         var confirmed = await new ConfirmDialog(L.T("main.checkoutRevisionTitle"),
@@ -446,7 +318,7 @@ public partial class MainWindow : Window
         if (confirmed) await _viewModel.CheckoutRevisionAsync(commit.Hash, CommitsRepository);
     });
 
-    private async void LogNewBranch_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
+    internal async void LogNewBranch_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
     {
         if (SingleCommit is not { } commit) return;
         var dialog = new BranchInputDialog(L.T("common.newBranch"), L.T("main.newBranchName", commit.ShortHash), L.T("common.create"),
@@ -456,7 +328,7 @@ public partial class MainWindow : Window
             await _viewModel.CreateBranchInAsync(result.Value.Text, result.Value.Checkout, [(repository, commit.Hash)]);
     });
 
-    private async void LogNewTag_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
+    internal async void LogNewTag_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
     {
         if (SingleCommit is not { } commit) return;
         var repository = CommitsRepository;
@@ -464,7 +336,7 @@ public partial class MainWindow : Window
         if (result is { } tag) await _viewModel.CreateTagAsync(tag.Name, commit.Hash, tag.Message, repository);
     });
 
-    private async void LogCompareLocal_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
+    internal async void LogCompareLocal_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
     {
         if (SingleCommit is not { } commit) return;
         var repository = CommitsRepository;
@@ -472,7 +344,7 @@ public partial class MainWindow : Window
         if (changes is { } c && _viewModel.CreateWorkingTreeView(commit.ShortHash, c.Files, c.Hash, repository) is { } view) new CompareWindow(view).Show(this);
     });
 
-    private async void LogShowTree_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
+    internal async void LogShowTree_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
     {
         if (SingleCommit is not { } commit) return;
         var repository = CommitsRepository;
@@ -481,49 +353,6 @@ public partial class MainWindow : Window
         new RevisionFilesWindow($"{commit.ShortHash} · {commit.Subject}", L.T("main.revisionTreeDoubleClick", L.Files(files.Count)),
             files, path => _viewModel.CreateRevisionFileView(commit.Hash, path, repository), _filePreviews).Show(this);
     });
-
-    private async void LogGoParent_Click(object? sender, RoutedEventArgs e) => await GuardAsync(_viewModel.Log.SelectParentAsync);
-
-    private void LogGoChild_Click(object? sender, RoutedEventArgs e) => _viewModel.Log.SelectChild();
-
-    /// <summary>Clicking the repository column expands or collapses it without selecting the row.</summary>
-    private void RepositoryCell_PointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-        _viewModel.LogRepositoryColumnExpanded = !_viewModel.LogRepositoryColumnExpanded;
-        e.Handled = true;
-    }
-
-    private void OnSearchKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape && !string.IsNullOrEmpty(_viewModel.SearchText))
-        {
-            _viewModel.SearchText = "";
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Down)
-        {
-            _viewModel.FlushBranchSearch();
-            FocusFirstBranch();
-            e.Handled = true;
-        }
-    }
-
-    private void FocusFirstBranch()
-    {
-        _viewModel.SelectedBranch ??= FirstBranchNode(_viewModel.BranchTree);
-        BranchTree.Focus();
-    }
-
-    private static BranchNodeViewModel? FirstBranchNode(IEnumerable<BranchNodeViewModel> nodes)
-    {
-        foreach (var node in nodes)
-        {
-            if (node.IsBranch) return node;
-            if (FirstBranchNode(node.Children) is { } found) return found;
-        }
-        return null;
-    }
 
     /// <summary>
     /// Executes the command assigned to a keyboard shortcut in settings. Shortcuts without modifiers are not intercepted in input fields,
@@ -543,14 +372,13 @@ public partial class MainWindow : Window
         {
             case KeyCommand.Find:
                 // As in IDEA, search targets the panel that has focus.
-                if (_viewModel.IsFilesShown && !LogPanel.IsKeyboardFocusWithin)
+                if (_viewModel.IsFilesShown && !CommitLogContent.IsKeyboardFocusWithin)
                 {
                     ProjectFilesView.FocusSearch();
                     return true;
                 }
-                var target = LogPanel.IsKeyboardFocusWithin ? LogSearchBox : SearchBox;
-                target.Focus();
-                target.SelectAll();
+                if (CommitLogContent.IsKeyboardFocusWithin) CommitLogContent.FocusSearch();
+                else BranchTreeContent.FocusSearch();
                 return true;
             case KeyCommand.Refresh:
                 if (_viewModel.RefreshCommand.CanExecute(null)) _viewModel.RefreshCommand.Execute(null);
@@ -590,8 +418,8 @@ public partial class MainWindow : Window
         ToolTip.SetTip(PushButton, With(L.T("main.pushCurrentBranch"), KeyCommand.Push));
         ToolTip.SetTip(BranchButton, With(L.T("common.quickBranchList"), KeyCommand.BranchPopup));
         ToolTip.SetTip(RefreshButton, With(L.T("common.refresh"), KeyCommand.Refresh));
-        PushItem.InputGesture = _viewModel.Keys.Gesture(KeyCommand.Push);
-        LogCopyHashItem.InputGesture = new KeyGesture(Key.C, Platform.OsPlatform.CommandModifier);
+        BranchTreeContent.ApplyKeyHints();
+        CommitLogContent.ApplyKeyHints();
         OpenFolderButton.Content = Platform.OsPlatform.Current switch
         {
             Platform.OsPlatform.Kind.MacOS => L.T("main.openFinder"),
@@ -606,40 +434,17 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
         }
-        else if (e.Key == Key.Enter && BranchTree.IsKeyboardFocusWithin && _viewModel.SelectedBranch is { } node)
+        else if (BranchTreeContent.HandleEnter(e) || CommitDetailsContent.HandleKey(e) || BranchTreeContent.HandleEscape(e))
         {
-            if (node.IsGroup) node.IsExpanded = !node.IsExpanded;
-            else
-            {
-                UpdateBranchMenuState();
-                OpenBranchMenuForSelection(node);
-            }
-            e.Handled = true;
-        }
-        else if ((e.Key == Key.F4 || e.Key == Key.Enter) && FilesTree.IsKeyboardFocusWithin && _viewModel.Details.SelectedFile is { } file)
-        {
-            // TreeView marks Enter as handled itself, so catch keys in the window's tunneling handler.
-            OpenDiff(file);
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Escape && BranchMenu.IsOpen)
-        {
-            BranchMenu.Close();
             e.Handled = true;
         }
     }
-
-    private void HideDetails_Click(object? sender, RoutedEventArgs e) => _viewModel.DetailsPanelVisible = false;
 
     private void DetailsSplitter_DragCompleted(object? sender, Avalonia.Input.VectorEventArgs e)
     {
         var width = ContentGrid.ColumnDefinitions[5].ActualWidth;
         if (width > 0) _viewModel.DetailsPanelWidth = width;
     }
-
-    private void FilesTree_DoubleTapped(object? sender, TappedEventArgs e) => OpenDiff(_viewModel.Details.SelectedFile);
-
-    private void ShowDiff_Click(object? sender, RoutedEventArgs e) => OpenDiff(_viewModel.Details.SelectedFile);
 
     /// <summary>Settings window (from the macOS application menu).</summary>
     public void OpenSettings() => Settings_Click(this, new RoutedEventArgs());
@@ -672,51 +477,7 @@ public partial class MainWindow : Window
         _viewModel.OpenRepositoryInIde();
     }
 
-    private void OpenInIde_Click(object? sender, RoutedEventArgs e) => _viewModel.OpenSelectedFileInIde(_viewModel.Details.SelectedFile);
-
-    private void OpenRevision_Click(object? sender, RoutedEventArgs e) =>
-        Guard(() =>
-        {
-            if (_viewModel.CreateFileView(_viewModel.Details.SelectedFile) is { } view) _filePreviews.OpenFile(view);
-        });
-
-    private void FileHistory_Click(object? sender, RoutedEventArgs e) => _viewModel.ShowFileHistory(_viewModel.Details.SelectedFile);
-
-    private async void CopyPath_Click(object? sender, RoutedEventArgs e)
-    {
-        if (_viewModel.Details.SelectedFile?.File is not { } file || GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-        await GuardAsync(() => clipboard.SetTextAsync(file.Path));
-    }
-
-    /// <summary>File menu items are enabled only when a file is selected, rather than a directory.</summary>
-    private void FilesMenu_Opening(object? sender, System.ComponentModel.CancelEventArgs e)
-    {
-        var isFile = _viewModel.Details.SelectedFile?.IsFile == true;
-        if (!isFile) e.Cancel = true;
-        ShowDiffItem.IsEnabled = isFile;
-        FileHistoryItem.IsEnabled = isFile;
-        OpenInIdeItem.IsEnabled = _viewModel.CanOpenFileInIde(_viewModel.Details.SelectedFile);
-        OpenInIdeItem.Header = _viewModel.SelectedRepository is { } repo ? L.T("main.openIn", _viewModel.Editor.DescribeEditor(repo.Path)) : L.T("common.openIde");
-        OpenRevisionItem.IsEnabled = _viewModel.Details.CreateFileViewRequest(_viewModel.Details.SelectedFile) is not null;
-        CopyPathItem.IsEnabled = isFile;
-    }
-
-    /// <summary>Opens a file diff in a separate window; expands or collapses a directory.</summary>
-    private void OpenDiff(FileNodeViewModel? node)
-    {
-        if (node is null) return;
-        if (node.IsDirectory)
-        {
-            node.IsExpanded = !node.IsExpanded;
-            return;
-        }
-        Guard(() =>
-        {
-            if (_viewModel.CreateDiff(node) is { } diff) _filePreviews.OpenDiff(diff);
-        });
-    }
-
-    private async Task GuardAsync(Func<Task> action)
+    internal async Task GuardAsync(Func<Task> action)
     {
         try { await action(); }
         catch (Exception ex) { AppLog.Write(ex); _viewModel.ReportError(ex); }

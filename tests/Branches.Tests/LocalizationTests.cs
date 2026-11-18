@@ -231,8 +231,8 @@ public sealed class LanguageSwitchTests : IDisposable
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal("Ready", viewModel.StatusText);
-        Assert.Equal("Copy Revision Number", window.FindControl<MenuItem>("LogCopyHashItem")!.Header);
-        Assert.Equal("Checkout", window.FindControl<MenuItem>("CheckoutItem")!.Header);
+        Assert.Equal("Copy Revision Number", window.CommitLogContent.FindControl<MenuItem>("LogCopyHashItem")!.Header);
+        Assert.Equal("Checkout", window.BranchTreeContent.FindControl<MenuItem>("CheckoutItem")!.Header);
         window.Close();
     }
 

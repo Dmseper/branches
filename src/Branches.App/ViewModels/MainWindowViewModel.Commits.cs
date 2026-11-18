@@ -70,7 +70,7 @@ public partial class MainWindowViewModel
 
     public Task CheckoutRevisionAsync(string hash, string? repositoryPath = null) =>
         RunOnMembersAsync(L.T("common.checkingOut", Short(hash)), InRepository(repositoryPath, hash), async (member, revision, ct) =>
-            await CheckoutRevisionAllowingLocalChangesAsync(member.Path, revision, member.Name, ct) ? null : Skipped(L.T("common.checkoutCancelledLower")),
+            await CheckoutRevisionAllowingLocalChangesAsync(member.Path, revision, member.Name, ct) ? null : ProjectOperationExecutor.Skip(L.T("common.checkoutCancelledLower")),
             results => results.All(r => r.Skipped) ? L.T("common.checkoutCancelled") : L.T("commits.headDetached", Short(hash)));
 
     /// <summary>Checks out a tag or revision in several repositories (Checkout Tag or Revision in the branch widget).</summary>
@@ -79,7 +79,7 @@ public partial class MainWindowViewModel
         var members = targets.Select(t => (Member: MemberOf(t.RepositoryPath), t.Hash)).Where(t => t.Member is not null).Select(t => (t.Member!, t.Hash)).ToList();
         var previous = members.ToDictionary(t => t.Item1, t => t.Item1.CurrentBranch);
         return RunOnMembersAsync(L.T("common.checkingOut", title), members, async (member, hash, ct) =>
-                await CheckoutRevisionAllowingLocalChangesAsync(member.Path, hash, member.Name, ct) ? null : Skipped(L.T("common.checkoutCancelledLower")),
+                await CheckoutRevisionAllowingLocalChangesAsync(member.Path, hash, member.Name, ct) ? null : ProjectOperationExecutor.Skip(L.T("common.checkoutCancelledLower")),
             results => results.All(r => r.Skipped) ? L.T("common.checkoutCancelled") : L.T("commits.headDetached", title),
             rollback: (member, ct) => previous.TryGetValue(member, out var before) && before is not null
                 ? _git.CheckoutAsync(member.Path, new BranchInfo(before, BranchKind.Local), cancellationToken: ct)

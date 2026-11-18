@@ -283,12 +283,14 @@ public sealed class MainWindowOperationsUiTests
     private static IEnumerable<BranchNodeViewModel> Flatten(IEnumerable<BranchNodeViewModel> nodes) =>
         nodes.SelectMany(n => new[] { n }.Concat(Flatten(n.Children)));
 
-    private static MenuItem Item(MainWindow window, string name) => window.FindControl<MenuItem>(name)!;
+    private static MenuItem Item(MainWindow window, string name) =>
+        (name.StartsWith("Log", StringComparison.Ordinal) ? (Control)window.CommitLogContent : window.BranchTreeContent)
+            .FindControl<MenuItem>(name)!;
 
     private static void SelectBranch(MainWindow window, MainWindowViewModel viewModel, string name, BranchKind kind)
     {
         viewModel.SelectedBranch = Flatten(viewModel.BranchTree).First(n => n.Branch is { } b && b.Name == name && b.Kind == kind);
-        Invoke(window, "UpdateBranchMenuState");
+        window.BranchTreeContent.UpdateBranchMenuState();
     }
 
     [AvaloniaFact]
@@ -360,8 +362,8 @@ public sealed class MainWindowOperationsUiTests
     {
         var (window, viewModel, _) = await OpenAsync();
         SelectBranch(window, viewModel, "feature/one", BranchKind.Local);
-        var menu = window.FindControl<ContextMenu>("BranchMenu")!;
-        menu.Open(window.FindControl<TreeView>("BranchTree")!);
+        var menu = window.BranchTreeContent.FindControl<ContextMenu>("BranchMenu")!;
+        menu.Open(window.BranchTreeContent.FindControl<TreeView>("BranchTree")!);
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         var header = Item(window, "CheckoutItem").GetVisualDescendants()
@@ -377,7 +379,7 @@ public sealed class MainWindowOperationsUiTests
     public async Task CommitClick_LoadsTheChangedFilesInTheRightPanel()
     {
         var (window, viewModel, _) = await OpenAsync();
-        var list = window.FindControl<ListBox>("LogList")!;
+        var list = window.CommitLogContent.FindControl<ListBox>("LogList")!;
         var row = list.GetVisualDescendants().OfType<ListBoxItem>().First(c => c.DataContext == viewModel.Log.Rows[1]);
         var point = row.TranslatePoint(new Avalonia.Point(row.Bounds.Width / 2, row.Bounds.Height / 2), window)!.Value;
         window.MouseDown(point, MouseButton.Left);
@@ -411,14 +413,14 @@ public sealed class MainWindowOperationsUiTests
 
         viewModel.Log.SelectedRow = viewModel.Log.Rows[1];
         viewModel.Log.SetSelection([viewModel.Log.Rows[1]]);
-        Invoke(window, "LogMenu_Opening", null, new System.ComponentModel.CancelEventArgs());
+        window.CommitLogContent.LogMenu_Opening(null, new System.ComponentModel.CancelEventArgs());
         foreach (var name in new[] { "LogCopyHashItem", "LogPatchItem", "LogCherryPickItem", "LogRevertItem", "LogResetItem", "LogCheckoutItem",
                      "LogNewBranchItem", "LogNewTagItem", "LogCompareLocalItem", "LogShowTreeItem", "LogGoParentItem", "LogGoChildItem" })
             Assert.True(Item(window, name).IsEnabled, name);
         Assert.Equal("Cherry-pick", Item(window, "LogCherryPickItem").Header);
 
         viewModel.Log.SetSelection([viewModel.Log.Rows[0], viewModel.Log.Rows[2]]);
-        Invoke(window, "LogMenu_Opening", null, new System.ComponentModel.CancelEventArgs());
+        window.CommitLogContent.LogMenu_Opening(null, new System.ComponentModel.CancelEventArgs());
         Assert.True(Item(window, "LogCherryPickItem").IsEnabled);
         Assert.Equal("Cherry-pick (2)", Item(window, "LogCherryPickItem").Header);
         Assert.Equal("Revert (2)", Item(window, "LogRevertItem").Header);
@@ -436,7 +438,7 @@ public sealed class MainWindowOperationsUiTests
         var root = viewModel.Log.Rows[^1];
         viewModel.Log.SelectedRow = root;
         viewModel.Log.SetSelection([root]);
-        Invoke(window, "LogMenu_Opening", null, new System.ComponentModel.CancelEventArgs());
+        window.CommitLogContent.LogMenu_Opening(null, new System.ComponentModel.CancelEventArgs());
 
         Assert.False(Item(window, "LogGoParentItem").IsEnabled);
         Assert.False(Item(window, "LogCherryPickItem").IsEnabled);
@@ -456,8 +458,8 @@ public sealed class MainWindowOperationsUiTests
 
         Assert.InRange(branches, LayoutSettings.MinPanelWidth, 300 - 1);
         Assert.Equal(LayoutSettings.MinPanelWidth, details);
-        Assert.True(window.FindControl<Grid>("LogPanel")!.Bounds.Width >= 320);
-        Assert.False(((Avalonia.Controls.Control)window.FindControl<Grid>("LogPanel")!).DataContext is null);
+        Assert.True(window.CommitLogContent.FindControl<Grid>("LogPanel")!.Bounds.Width >= 320);
+        Assert.False(((Avalonia.Controls.Control)window.CommitLogContent.FindControl<Grid>("LogPanel")!).DataContext is null);
     }
 
     [AvaloniaFact]
@@ -502,7 +504,7 @@ public sealed class MainWindowOperationsUiTests
         for (var i = 0; i < 100 && !git.Calls.Any(c => c.StartsWith("fetch:")); i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(10); }
 
         Assert.Contains(git.Calls, c => c.StartsWith("fetch:"));
-        Assert.Equal("Ctrl+Alt+P", window.FindControl<MenuItem>("PushItem")!.InputGesture?.ToString());
+        Assert.Equal("Ctrl+Alt+P", window.BranchTreeContent.FindControl<MenuItem>("PushItem")!.InputGesture?.ToString());
         Assert.Contains(KeyBindingMap.Pretty("Ctrl+Alt+P"), ToolTip.GetTip(window.FindControl<Button>("PushButton")!) as string);
     }
 
@@ -520,7 +522,7 @@ public sealed class MainWindowOperationsUiTests
     {
         var settings = new AppSettings { KeyBindings = new Dictionary<string, string> { [KeyCommand.Fetch] = "G" } };
         var (window, _, git) = await OpenAsync(settings: settings);
-        var search = window.FindControl<TextBox>("SearchBox")!;
+        var search = window.BranchTreeContent.FindControl<TextBox>("SearchBox")!;
         search.Focus();
         var before = git.Calls.Count(c => c.StartsWith("state:"));
 

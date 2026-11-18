@@ -19,7 +19,7 @@ public sealed class MainWindowUiTests
 
         window.KeyPress(Key.F, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control, PhysicalKey.F, "f");
 
-        Assert.True(window.FindControl<TextBox>("SearchBox")!.IsFocused);
+        Assert.True(window.BranchTreeContent.FindControl<TextBox>("SearchBox")!.IsFocused);
     }
 
     [AvaloniaFact]
@@ -31,10 +31,10 @@ public sealed class MainWindowUiTests
 
         window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
 
-        var menu = window.FindControl<ContextMenu>("BranchMenu")!;
+        var menu = window.BranchTreeContent.FindControl<ContextMenu>("BranchMenu")!;
         Assert.True(menu.IsOpen);
-        Assert.True(window.FindControl<MenuItem>("CheckoutItem")!.IsEnabled);
-        Assert.True(window.FindControl<MenuItem>("DeleteItem")!.IsEnabled);
+        Assert.True(window.BranchTreeContent.FindControl<MenuItem>("CheckoutItem")!.IsEnabled);
+        Assert.True(window.BranchTreeContent.FindControl<MenuItem>("DeleteItem")!.IsEnabled);
 
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         Assert.False(menu.IsOpen);
@@ -48,13 +48,13 @@ public sealed class MainWindowUiTests
 
         window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
 
-        Assert.False(window.FindControl<MenuItem>("CheckoutItem")!.IsEnabled);
-        Assert.False(window.FindControl<MenuItem>("DeleteItem")!.IsEnabled);
-        Assert.True(window.FindControl<MenuItem>("RenameItem")!.IsEnabled);
+        Assert.False(window.BranchTreeContent.FindControl<MenuItem>("CheckoutItem")!.IsEnabled);
+        Assert.False(window.BranchTreeContent.FindControl<MenuItem>("DeleteItem")!.IsEnabled);
+        Assert.True(window.BranchTreeContent.FindControl<MenuItem>("RenameItem")!.IsEnabled);
         var flyout = window.BuildBranchFlyout(viewModel.SelectedBranch!);
         Assert.Contains(flyout.Items.OfType<MenuItem>(), i => Equals(i.Header, "Переименовать…") && i.IsEnabled);
         Assert.Contains(flyout.Items.OfType<MenuItem>(), i => Equals(i.Header, "Удалить…") && !i.IsEnabled);
-        Assert.True(window.FindControl<MenuItem>("FavoriteItem")!.IsEnabled);
+        Assert.True(window.BranchTreeContent.FindControl<MenuItem>("FavoriteItem")!.IsEnabled);
     }
 
     [AvaloniaFact]
@@ -67,7 +67,7 @@ public sealed class MainWindowUiTests
         window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
 
         Assert.False(group.IsExpanded);
-        Assert.False(window.FindControl<ContextMenu>("BranchMenu")!.IsOpen);
+        Assert.False(window.BranchTreeContent.FindControl<ContextMenu>("BranchMenu")!.IsOpen);
     }
 
     [AvaloniaFact]
@@ -150,7 +150,7 @@ public sealed class MainWindowUiTests
     public async Task DownBeforeSearchDelay_SelectsTheLatestMatchingBranch()
     {
         var (window, viewModel) = await OpenAsync();
-        var box = window.FindControl<TextBox>("SearchBox")!;
+        var box = window.BranchTreeContent.FindControl<TextBox>("SearchBox")!;
         box.Focus();
         box.Text = "feature/one";
         Dispatcher.UIThread.RunJobs();
@@ -166,7 +166,7 @@ public sealed class MainWindowUiTests
     {
         var (window, viewModel) = await OpenAsync();
         viewModel.SearchText = "feature";
-        window.FindControl<TextBox>("SearchBox")!.Focus();
+        window.BranchTreeContent.FindControl<TextBox>("SearchBox")!.Focus();
 
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
 

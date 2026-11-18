@@ -1,5 +1,4 @@
 using Avalonia.Media;
-using Branches.App.Git;
 using Branches.App.Models;
 using Branches.App.Localization;
 
@@ -20,9 +19,6 @@ public sealed class ProjectMember(string path, string name, int colorIndex)
 
     /// <summary>Why the repository is unavailable (directory removed or no longer a repository).</summary>
     public string? Error { get; set; }
-
-    public IRepositoryWatcher? Watcher { get; set; }
-    public string? WatchedGitDir { get; set; }
 
     public string? CurrentBranch => State?.CurrentBranch;
     public BranchInfo? CurrentBranchInfo => State?.Branches.FirstOrDefault(b => b is { Kind: BranchKind.Local, IsCurrent: true });

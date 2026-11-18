@@ -14,7 +14,7 @@ public sealed record CodeLineRow(int Number, IReadOnlyList<TextRun> Runs)
 /// <summary>Read-only file at the selected revision: Open repository version in a commit file's context menu.</summary>
 public sealed partial class FileViewViewModel : ObservableObject
 {
-    private readonly IGitService? _git;
+    private readonly IGitFilePreviewReader? _git;
     private readonly IProjectFilesService? _workingFiles;
     private readonly string _repositoryPath;
     private readonly string _hash;
@@ -22,8 +22,7 @@ public sealed partial class FileViewViewModel : ObservableObject
     private readonly bool _fromParent;
     private readonly int _parentIndex;
     private IReadOnlyList<string> _lines = [];
-    private CancellationTokenSource? _cts;
-    private int _generation;
+    private readonly PreviewLoadRequest _loading = new();
 
     private readonly Action<ChangedFile, int>? _openInIde;
 
@@ -48,7 +47,7 @@ public sealed partial class FileViewViewModel : ObservableObject
         catch (Exception ex) when (ex is InvalidOperationException or IOException or ArgumentException) { ActionError = ex.Message; }
     }
 
-    public FileViewViewModel(IGitService git, string repositoryPath, string hash, ChangedFile file, bool fromParent, int parentIndex, string commitTitle,
+    public FileViewViewModel(IGitFilePreviewReader git, string repositoryPath, string hash, ChangedFile file, bool fromParent, int parentIndex, string commitTitle,
         Action<ChangedFile, int>? openInIde = null)
     {
         _openInIde = openInIde;
@@ -127,9 +126,7 @@ public sealed partial class FileViewViewModel : ObservableObject
 
     public async Task LoadAsync()
     {
-        _cts?.Cancel();
-        var cts = _cts = new CancellationTokenSource();
-        var generation = ++_generation;
+        using var request = _loading.Begin();
         IsLoading = true;
         Error = null;
 
@@ -139,16 +136,16 @@ public sealed partial class FileViewViewModel : ObservableObject
             {
                 Content = null; _lines = []; Rows.ReplaceAll([]);
                 var image = _workingFiles is not null
-                    ? await _workingFiles.ReadImageAsync(_repositoryPath, _file.Path, cts.Token)
-                    : await _git!.GetImageFileContentAsync(_repositoryPath, _hash, _file.Path, _fromParent, _parentIndex, cts.Token);
-                if (generation != _generation) return;
-                await Images.LoadFileAsync(image, cts.Token);
+                    ? await _workingFiles.ReadImageAsync(_repositoryPath, _file.Path, request.Token)
+                    : await _git!.GetImageFileContentAsync(_repositoryPath, _hash, _file.Path, _fromParent, _parentIndex, request.Token);
+                if (!_loading.IsCurrent(request)) return;
+                await Images.LoadFileAsync(image, request.Token);
                 return;
             }
             var result = _workingFiles is not null
-                ? await _workingFiles.ReadTextAsync(_repositoryPath, _file.Path, cts.Token)
-                : await _git!.GetFileContentAsync(_repositoryPath, _hash, _file.Path, _fromParent, _parentIndex, cts.Token);
-            if (generation != _generation) return;
+                ? await _workingFiles.ReadTextAsync(_repositoryPath, _file.Path, request.Token)
+                : await _git!.GetFileContentAsync(_repositoryPath, _hash, _file.Path, _fromParent, _parentIndex, request.Token);
+            if (!_loading.IsCurrent(request)) return;
             Content = result;
             _lines = result.Lines;
             RebuildRows();
@@ -158,24 +155,21 @@ public sealed partial class FileViewViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            if (generation != _generation) return;
+            if (!_loading.IsCurrent(request)) return;
             Error = ex is GitOperationException git ? GitErrorFormatter.Describe(git).Title : ex.Message;
             Content = null;
             Rows.ReplaceAll([]);
         }
         finally
         {
-            if (generation == _generation) IsLoading = false;
-            if (ReferenceEquals(_cts, cts)) _cts = null;
-            cts.Dispose();
+            if (_loading.Complete(request)) IsLoading = false;
         }
     }
 
     /// <summary>The window has closed: the unfinished git read is no longer needed.</summary>
     public void CancelLoading()
     {
-        _generation++;
-        _cts?.Cancel();
+        _loading.Cancel();
         IsLoading = false;
         Images.Clear();
     }

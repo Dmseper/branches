@@ -1,0 +1,148 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Branches.App.Localization"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Branches.App.ViewModels"
+             xmlns:controls="using:Branches.App.Views.Controls"
+             x:Class="Branches.App.Views.BranchTreeView"
+             x:DataType="vm:MainWindowViewModel">
+  <Grid RowDefinitions="Auto,*">
+    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="{StaticResource ToolbarPadding}">
+      <TextBox x:Name="SearchBox" PlaceholderText="{l:T main.branchCtrlF}" Text="{Binding SearchText, Mode=TwoWay}">
+        <TextBox.InnerLeftContent>
+          <Viewbox Classes="iconFrame small" Margin="{StaticResource GapLeftActions}">
+            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+              <Path Classes="ico small" Data="{StaticResource IconSearch}" />
+            </Canvas>
+          </Viewbox>
+        </TextBox.InnerLeftContent>
+        <TextBox.InnerRightContent>
+          <controls:SearchClearButton Target="{Binding #SearchBox}" />
+        </TextBox.InnerRightContent>
+      </TextBox>
+      <ToggleButton Grid.Column="1" Classes="flat icon" Margin="{StaticResource GapLeftSmall}" IsChecked="{Binding GroupByDirectory, Mode=TwoWay}"
+                    ToolTip.Tip="{l:T main.groupBranchesDirectory}" AutomationProperties.Name="{l:T main.groupBranchesDirectory}">
+        <Viewbox Classes="iconFrame">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico" Data="{StaticResource IconListTree}" />
+          </Canvas>
+        </Viewbox>
+      </ToggleButton>
+      <ToggleButton Grid.Column="2" Classes="flat icon" IsChecked="{Binding GroupByRepository, Mode=TwoWay}" IsVisible="{Binding IsMultiRepository}"
+                    ToolTip.Tip="{l:T common.groupBranchesRepository}" AutomationProperties.Name="{l:T common.groupBranchesRepository}">
+        <Viewbox Classes="iconFrame">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico" Data="{StaticResource IconFolder}" />
+          </Canvas>
+        </Viewbox>
+      </ToggleButton>
+      <Button Grid.Column="3" Classes="flat icon" Command="{Binding FetchCommand}" ToolTip.Tip="Fetch" AutomationProperties.Name="Fetch">
+        <Viewbox Classes="iconFrame">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico" Data="{StaticResource IconDownload}" />
+          </Canvas>
+        </Viewbox>
+      </Button>
+      <Button Grid.Column="4" Classes="flat icon" IsEnabled="{Binding HasCommits}" Click="CreateBranch_Click"
+              ToolTip.Tip="{l:T common.newBranch}" AutomationProperties.Name="{l:T common.newBranch}">
+        <Viewbox Classes="iconFrame">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico" Data="{StaticResource IconPlus}" />
+          </Canvas>
+        </Viewbox>
+      </Button>
+    </Grid>
+
+    <TreeView x:Name="BranchTree" Grid.Row="1" Margin="{StaticResource ToolbarPadding}" Background="Transparent"
+              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+              ItemsSource="{Binding BranchTree}"
+              SelectedItem="{Binding SelectedBranch, Mode=TwoWay}">
+      <TreeView.Styles>
+        <Style Selector="TreeViewItem" x:DataType="vm:BranchNodeViewModel">
+          <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+        </Style>
+      </TreeView.Styles>
+      <TreeView.ContextMenu>
+        <ContextMenu x:Name="BranchMenu" Opening="BranchMenu_Opening">
+          <MenuItem x:Name="CheckoutItem" Header="{l:T common.checkout}" Click="BranchAction_Click" />
+          <MenuItem x:Name="CreateFromItem" Header="{l:T common.newBranchHere}" Click="BranchAction_Click" />
+          <MenuItem x:Name="CheckoutRebaseItem" Header="{l:T common.checkoutRebaseOntoCurrent}" Click="BranchAction_Click" />
+          <Separator />
+          <MenuItem x:Name="CompareItem" Header="{l:T main.compareCurrent}" Click="BranchAction_Click" />
+          <MenuItem x:Name="WorkingTreeDiffItem" Header="{l:T common.showDiffWorkingTree}" Click="BranchAction_Click" />
+          <Separator />
+          <MenuItem x:Name="MergeItem" Header="{l:T main.mergeIntoCurrent}" Click="BranchAction_Click" />
+          <MenuItem x:Name="RebaseOntoItem" Header="{l:T main.rebaseCurrentOnto}" Click="BranchAction_Click" />
+          <MenuItem x:Name="PullMergeItem" Header="{l:T common.pullIntoCurrentUsing}" Click="BranchAction_Click" />
+          <MenuItem x:Name="PullRebaseItem" Header="{l:T common.pullIntoCurrentUsingRebase}" Click="BranchAction_Click" />
+          <MenuItem x:Name="UpdateItem" Header="Update" Click="BranchAction_Click" />
+          <MenuItem x:Name="PushItem" Header="Push…" InputGesture="Ctrl+Shift+K" Click="BranchAction_Click" />
+          <Separator />
+          <MenuItem x:Name="FavoriteItem" Header="{l:T main.addRemoveFavorites}" Click="BranchAction_Click" />
+          <MenuItem x:Name="RenameItem" Header="{l:T common.renameEllipsis}" Click="BranchAction_Click" />
+          <MenuItem x:Name="DeleteItem" Header="{l:T common.deleteEllipsis}" Click="BranchAction_Click" />
+          <MenuItem x:Name="DeleteRemoteItem" Header="{l:T common.deleteServer}" Click="BranchAction_Click" />
+        </ContextMenu>
+      </TreeView.ContextMenu>
+      <TreeView.DataTemplates>
+        <TreeDataTemplate x:DataType="vm:BranchNodeViewModel" ItemsSource="{Binding Children}">
+          <Grid ColumnDefinitions="Auto,*,Auto" ToolTip.Tip="{Binding ToolTipText}">
+            <Viewbox Classes="iconFrame" IsVisible="{Binding ShowDefaultCurrentIcon}">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico success" Data="{StaticResource IconBranch}" />
+              </Canvas>
+            </Viewbox>
+            <Viewbox Classes="iconFrame" IsVisible="{Binding HasCurrentBrush}">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico" Data="{StaticResource IconTag}" Stroke="{Binding CurrentBrush}" />
+              </Canvas>
+            </Viewbox>
+            <Rectangle Width="{StaticResource MarkerSize}" Height="{StaticResource MarkerSize}" RadiusX="2" RadiusY="2" Fill="{Binding RepositoryBrush}" IsVisible="{Binding IsRepositoryGroup}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Viewbox Classes="iconFrame" IsVisible="{Binding IsRegularLocal}">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico" Data="{StaticResource IconBranch}" />
+              </Canvas>
+            </Viewbox>
+            <Viewbox Classes="iconFrame" IsVisible="{Binding IsRemote}">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico remote" Data="{StaticResource IconBranch}" />
+              </Canvas>
+            </Viewbox>
+            <Viewbox Classes="iconFrame" IsVisible="{Binding IsSubGroup}">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico" Data="{StaticResource IconFolder}" />
+              </Canvas>
+            </Viewbox>
+            <Viewbox Classes="iconFrame" IsVisible="{Binding IsTag}">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico tag" Data="{StaticResource IconTag}" />
+              </Canvas>
+            </Viewbox>
+            <Viewbox Classes="iconFrame" IsVisible="{Binding IsHead}">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico accent" Data="{StaticResource IconCircleDot}" />
+              </Canvas>
+            </Viewbox>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+              <TextBlock Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                         Classes.current="{Binding IsCurrent}" Classes.root="{Binding IsPlainRoot}" Classes.repository="{Binding IsRepositoryGroup}" />
+              <TextBlock Text="{Binding RepositoryLabel}" IsVisible="{Binding HasRepositoryLabel}" VerticalAlignment="Center"
+                         Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource GapActions}" Margin="{StaticResource TextCellInset}" VerticalAlignment="Center">
+              <Viewbox Classes="iconFrame small" IsVisible="{Binding IsFavorite}">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico small star" Data="{StaticResource IconStar}" />
+                </Canvas>
+              </Viewbox>
+              <TextBlock Text="{Binding WorktreeLabel}" IsVisible="{Binding IsInOtherWorktree}"
+                         Foreground="{StaticResource AccentBrush}" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" />
+              <TextBlock Text="{Binding SyncLabel}" IsVisible="{Binding HasSync}"
+                         Foreground="{StaticResource AccentBrush}" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" />
+            </StackPanel>
+          </Grid>
+        </TreeDataTemplate>
+      </TreeView.DataTemplates>
+    </TreeView>
+  </Grid>
+</UserControl>

@@ -53,10 +53,9 @@ public sealed class UiAlignmentTests
             var cards = window.FindControl<Grid>("ContentGrid")!;
             var branches = window.FindControl<Border>("BranchesPanel")!;
             var details = window.FindControl<Border>("DetailsPanel")!;
-            var log = window.FindControl<Grid>("LogPanel")!;
-            Close(branches.TranslatePoint(default, cards)!.Value.Y, ((Control)log.Parent!).TranslatePoint(default, cards)!.Value.Y, "card top");
+            var logCard = window.FindControl<Border>("LogCard")!;
+            Close(branches.TranslatePoint(default, cards)!.Value.Y, logCard.TranslatePoint(default, cards)!.Value.Y, "card top");
             Close(branches.Bounds.Bottom, details.Bounds.Bottom, "card bottom");
-            var logCard = (Control)log.Parent!;
             Assert.True(logCard.Bounds.Width >= (width == 760 ? 328 : 330) - 1 / scale, $"log width: {logCard.Bounds.Width}");
             Assert.True(details.TranslatePoint(new Point(details.Bounds.Width, 0), cards)!.Value.X <= cards.Bounds.Width + 1 / scale,
                 "details card extends beyond client area");

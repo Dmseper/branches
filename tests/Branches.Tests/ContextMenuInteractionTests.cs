@@ -41,8 +41,8 @@ public sealed class ContextMenuInteractionTests
     public async Task FoldersSectionsHeadAndEmptySelectionNeverOpenBranchMenu(bool compact)
     {
         var (window, vm) = await Open(compact);
-        var tree = window.FindControl<TreeView>("BranchTree")!;
-        var menu = window.FindControl<ContextMenu>("BranchMenu")!;
+        var tree = window.BranchTreeContent.FindControl<TreeView>("BranchTree")!;
+        var menu = window.BranchTreeContent.FindControl<ContextMenu>("BranchMenu")!;
         try
         {
             var groups = Flatten(vm.BranchTree).Where(n => n.IsGroup).ToArray();
@@ -75,7 +75,7 @@ public sealed class ContextMenuInteractionTests
             DesignSnapshots.Save(window, "interactions", $"folder-right-click-{compact}.png");
             Assert.Same(folder, vm.SelectedBranch);
             Assert.Equal(expanded, folder.IsExpanded);
-            Assert.False(window.FindControl<ContextMenu>("BranchMenu")!.IsOpen);
+            Assert.False(window.BranchTreeContent.FindControl<ContextMenu>("BranchMenu")!.IsOpen);
         }
         finally { window.Close(); ThemeService.ApplyDensity(false); }
     }
@@ -90,16 +90,16 @@ public sealed class ContextMenuInteractionTests
         {
             var nodes = Flatten(vm.BranchTree).ToArray();
             nodes.Single(n => n.Key == "L/feature").IsExpanded = true;
-            var menu = window.FindControl<ContextMenu>("BranchMenu")!;
+            var menu = window.BranchTreeContent.FindControl<ContextMenu>("BranchMenu")!;
             foreach (var node in new[] { nodes.First(n => n.IsLocal && n.IsCurrent), nodes.First(n => n.IsLocal && n.Branch?.Name == "feature/one") })
             {
                 vm.SelectedBranch = nodes.Single(n => n.Key == "L/feature");
                 RightClick(window, node);
                 Assert.Same(node, vm.SelectedBranch);
                 Assert.True(menu.IsOpen);
-                Assert.True(window.FindControl<MenuItem>("CreateFromItem")!.IsVisible);
-                Assert.Equal(!node.IsCurrent, window.FindControl<MenuItem>("CheckoutItem")!.IsEnabled);
-                Assert.Equal(!node.IsCurrent, window.FindControl<MenuItem>("DeleteItem")!.IsEnabled);
+                Assert.True(window.BranchTreeContent.FindControl<MenuItem>("CreateFromItem")!.IsVisible);
+                Assert.Equal(!node.IsCurrent, window.BranchTreeContent.FindControl<MenuItem>("CheckoutItem")!.IsEnabled);
+                Assert.Equal(!node.IsCurrent, window.BranchTreeContent.FindControl<MenuItem>("DeleteItem")!.IsEnabled);
                 AssertValidMenu(menu);
                 menu.Close();
             }
@@ -113,13 +113,13 @@ public sealed class ContextMenuInteractionTests
     public async Task EveryBranchKindHasReadableActionsAndSeparatorsBetweenGroups(bool compact)
     {
         var (window, vm) = await Open(compact);
-        var menu = window.FindControl<ContextMenu>("BranchMenu")!;
+        var menu = window.BranchTreeContent.FindControl<ContextMenu>("BranchMenu")!;
         try
         {
             foreach (var node in Flatten(vm.BranchTree).Where(n => n.IsBranch).ToArray())
             {
                 vm.SelectedBranch = node;
-                window.FindControl<TreeView>("BranchTree")!.RaiseEvent(new ContextRequestedEventArgs()); DesignSystemTests.Settle(window);
+                window.BranchTreeContent.FindControl<TreeView>("BranchTree")!.RaiseEvent(new ContextRequestedEventArgs()); DesignSystemTests.Settle(window);
                 Assert.True(menu.IsOpen, node.Key);
                 AssertValidMenu(menu);
                 AssertValidMenuItems(window.BuildBranchFlyout(node).Items.OfType<Control>());
@@ -140,7 +140,12 @@ public sealed class ContextMenuInteractionTests
         var (window, vm) = await Open();
         try
         {
-            Control scope = window;
+            Control scope = kind switch
+            {
+                "Files" => window.CommitDetailsContent,
+                "Log" => window.CommitLogContent,
+                _ => window
+            };
             if (kind == "Changes") { vm.ShowCommitPanel(); scope = window.FindControl<CommitPanelView>("CommitPanelView")!; }
             if (kind is "Stash" or "Shelf") { vm.ToggleLeftPanel(LeftPanelMode.Stash); scope = window.FindControl<StashPanelView>("StashPanelView")!; }
             vm.Log.SelectedRow = null; vm.Log.SetSelection([]); vm.Details.SelectedFile = null;
@@ -172,7 +177,12 @@ public sealed class ContextMenuInteractionTests
         var (window, vm) = await Open(git: git);
         try
         {
-            Control scope = window;
+            Control scope = kind switch
+            {
+                "Files" => window.CommitDetailsContent,
+                "Log" => window.CommitLogContent,
+                _ => window
+            };
             if (kind == "Changes")
             {
                 vm.ShowCommitPanel(); await vm.CommitPanel.RefreshAsync();
@@ -217,9 +227,9 @@ public sealed class ContextMenuInteractionTests
         {
             await vm.Details.ShowAsync(FakeGitService.RepoPath, vm.Log.Rows[0].Commit);
             vm.Details.SelectedFile = vm.Details.Files.First(n => n.IsDirectory);
-            window.FindControl<TreeView>("FilesTree")!.RaiseEvent(new ContextRequestedEventArgs());
+            window.CommitDetailsContent.FindControl<TreeView>("FilesTree")!.RaiseEvent(new ContextRequestedEventArgs());
             DesignSystemTests.Settle(window);
-            Assert.False(window.FindControl<ContextMenu>("FilesMenu")!.IsOpen);
+            Assert.False(window.CommitDetailsContent.FindControl<ContextMenu>("FilesMenu")!.IsOpen);
         }
         finally { window.Close(); }
     }

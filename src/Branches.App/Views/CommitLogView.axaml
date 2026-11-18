@@ -1,0 +1,238 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Branches.App.Localization"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Branches.App.ViewModels"
+             xmlns:controls="using:Branches.App.Views.Controls"
+             x:Class="Branches.App.Views.CommitLogView"
+             x:DataType="vm:MainWindowViewModel">
+  <Grid x:Name="LogPanel" RowDefinitions="Auto,Auto,*">
+    <Border Grid.Row="0" Classes="cardHeader">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+        <TextBox x:Name="LogSearchBox" MinWidth="{StaticResource SearchMinWidth}" PlaceholderText="{l:T main.textHashCtrlF}"
+                 Text="{Binding Log.TextFilter, Mode=TwoWay}">
+          <TextBox.InnerLeftContent>
+            <Viewbox Classes="iconFrame small" Margin="{StaticResource GapLeftActions}">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico small" Data="{StaticResource IconSearch}" />
+              </Canvas>
+            </Viewbox>
+          </TextBox.InnerLeftContent>
+          <TextBox.InnerRightContent>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Classes="caption" Margin="{StaticResource GapRightActions}" VerticalAlignment="Center" MaxWidth="200" TextTrimming="CharacterEllipsis"
+                         Text="{Binding Log.SearchMessage}" />
+              <controls:SearchClearButton Target="{Binding #LogSearchBox}" />
+            </StackPanel>
+          </TextBox.InnerRightContent>
+        </TextBox>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal">
+          <ComboBox Margin="{StaticResource GapLeftIcon}" MinWidth="{StaticResource RepositoryFilterMinWidth}" IsVisible="{Binding Log.IsMultiRepository}" ItemsSource="{Binding Log.RepositoryChoices}"
+                    SelectedItem="{Binding Log.RepositoryFilter, Mode=TwoWay}" ToolTip.Tip="{l:T main.repositoryHeader}" AutomationProperties.Name="{l:T main.filterRepository}" />
+          <Button Classes="flat filterChip" Margin="{StaticResource GapLeftIcon}" IsVisible="{Binding Log.HasBranchFilter}"
+                  Command="{Binding Log.ClearBranchFilterCommand}" ToolTip.Tip="{l:T main.showAllBranches}" AutomationProperties.Name="{l:T main.showAllBranches}">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+              <Viewbox Classes="iconFrame small">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico small accent" Data="{StaticResource IconBranch}" />
+                </Canvas>
+              </Viewbox>
+              <TextBlock Text="{Binding Log.BranchFilterLabel}" VerticalAlignment="Center" MaxWidth="180" TextTrimming="CharacterEllipsis" />
+              <Viewbox Classes="iconFrame small">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico small" Data="{StaticResource IconX}" />
+                </Canvas>
+              </Viewbox>
+            </StackPanel>
+          </Button>
+        </StackPanel>
+
+        <!-- Author, dates, and paths are in a flyout: the row stays short even in a narrow window -->
+        <Button Grid.Column="2" x:Name="FiltersButton" Classes="flat" Classes.filterChip="{Binding Log.HasExtraFilters}" Margin="{StaticResource GapLeftIcon}"
+                ToolTip.Tip="{l:T log.filtersTip}" AutomationProperties.Name="{l:T log.filters}">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+            <Viewbox Classes="iconFrame small">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico small" Data="{StaticResource IconSliders}" />
+              </Canvas>
+            </Viewbox>
+            <TextBlock Text="{Binding Log.ExtraFiltersText}" VerticalAlignment="Center" />
+            <Viewbox Classes="iconFrame small">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico small" Data="{StaticResource IconChevronDown}" />
+              </Canvas>
+            </Viewbox>
+          </StackPanel>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+              <StackPanel x:Name="DatePanel" x:DataType="vm:LogViewModel" Width="{StaticResource FilterPopupWidth}" Spacing="{StaticResource GapIcon}">
+                <TextBlock Text="{l:T main.author}" Classes="overline" />
+                <TextBox x:Name="AuthorFilterBox" PlaceholderText="{l:T log.authorPlaceholder}" Text="{Binding AuthorFilter, Mode=TwoWay}">
+                  <TextBox.InnerRightContent>
+                    <controls:SearchClearButton Target="{Binding #AuthorFilterBox}" />
+                  </TextBox.InnerRightContent>
+                </TextBox>
+                <TextBlock Text="{l:T common.date}" Classes="overline" Margin="{StaticResource GapTopIcon}" />
+                <Grid ColumnDefinitions="*,8,*">
+                  <CalendarDatePicker SelectedDate="{Binding SinceFilter, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                                      ToolTip.Tip="{l:T main.fromDate}" />
+                  <CalendarDatePicker Grid.Column="2" SelectedDate="{Binding UntilFilter, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                                      ToolTip.Tip="{l:T main.dateInclusive}" />
+                </Grid>
+                <TextBlock Text="{l:T log.paths}" Classes="overline" Margin="{StaticResource GapTopIcon}" />
+                <TextBox x:Name="PathFilterBox" PlaceholderText="{l:T main.pathsSrcDocs}" Text="{Binding PathFilter, Mode=TwoWay}">
+                  <TextBox.InnerRightContent>
+                    <controls:SearchClearButton Target="{Binding #PathFilterBox}" />
+                  </TextBox.InnerRightContent>
+                </TextBox>
+                <Button Classes="flat menu" Margin="{StaticResource GapTopIcon}" Content="{l:T main.clearDates}" Command="{Binding ClearDatesCommand}" IsVisible="{Binding HasDateFilter}" />
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+
+        <Button Grid.Column="3" Classes="flat icon" Margin="{StaticResource GapLeftSmall}" Command="{Binding Log.ClearFiltersCommand}"
+                IsVisible="{Binding Log.HasAnyFilter}" ToolTip.Tip="{l:T main.resetFilters}" AutomationProperties.Name="{l:T main.resetFilters}">
+          <Viewbox Classes="iconFrame">
+            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+              <Path Classes="ico" Data="{StaticResource IconX}" />
+            </Canvas>
+          </Viewbox>
+        </Button>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="1" Height="{DynamicResource RowHeight}" Padding="{StaticResource GapTopMicro}">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+        <Border Width="{Binding Log.Metrics.RepositoryColumnWidth}" Margin="{StaticResource GapRightMicro}" IsVisible="{Binding Log.IsMultiRepository}" />
+        <Border Grid.Column="1" Width="{Binding Log.Metrics.Width}" />
+        <TextBlock Grid.Column="2" Text="{l:T main.message}" Classes="header" Margin="{StaticResource GapLeftMicro}" />
+        <TextBlock Grid.Column="3" Text="{l:T main.author}" Classes="header" Width="{Binding Log.Metrics.AuthorWidth}" IsVisible="{Binding Log.Metrics.ShowAuthor}" />
+        <TextBlock Grid.Column="4" Text="{l:T common.date}" Classes="header" Width="{Binding Log.Metrics.DateWidth}" IsVisible="{Binding Log.Metrics.ShowDate}" />
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="2">
+      <ListBox x:Name="LogList" Background="Transparent" Padding="0" SelectionMode="Multiple"
+               ItemsSource="{Binding Log.Rows}"
+               SelectedItem="{Binding Log.SelectedRow, Mode=TwoWay}"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.Styles>
+          <Style Selector="ListBoxItem">
+            <Setter Property="MinHeight" Value="{DynamicResource RowHeight}" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="{StaticResource InsetHorizontalSmall}" />
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+          </Style>
+        </ListBox.Styles>
+        <ListBox.ContextMenu>
+          <ContextMenu x:Name="LogMenu" Opening="LogMenu_Opening">
+            <MenuItem x:Name="LogCopyHashItem" Header="{l:T main.copyRevisionNumber}" InputGesture="Ctrl+C" Click="LogCopyHash_Click" />
+            <MenuItem x:Name="LogPatchItem" Header="{l:T main.createPatch}" />
+            <MenuItem x:Name="LogCherryPickItem" Header="Cherry-pick" />
+            <Separator />
+            <MenuItem x:Name="LogCheckoutItem" Header="{l:T main.checkoutRevision}" />
+            <MenuItem x:Name="LogShowTreeItem" Header="{l:T main.showRepositoryRevision}" />
+            <MenuItem x:Name="LogCompareLocalItem" Header="{l:T main.compareLocal}" />
+            <Separator />
+            <MenuItem x:Name="LogResetItem" Header="{l:T main.resetCurrentBranchHere}" />
+            <MenuItem x:Name="LogRevertItem" Header="Revert" />
+            <MenuItem x:Name="LogUndoItem" Header="{l:T history.undoCommit}" />
+            <Separator />
+            <!-- Rewrite the current branch's history; availability is refined after checking the commit (branch membership and later merges). -->
+            <MenuItem x:Name="LogEditMessageItem" Header="{l:T history.editMessage}" InputGesture="F2" />
+            <MenuItem x:Name="LogFixupItem" Header="{l:T history.fixup}" />
+            <MenuItem x:Name="LogSquashIntoItem" Header="{l:T history.squashInto}" />
+            <MenuItem x:Name="LogDropItem" Header="{l:T history.dropCommits}" />
+            <MenuItem x:Name="LogSquashItem" Header="{l:T history.squashCommits}" />
+            <MenuItem x:Name="LogInteractiveRebaseItem" Header="{l:T history.interactiveRebase}" />
+            <MenuItem x:Name="LogPushUpToItem" Header="{l:T history.pushUpTo}" />
+            <Separator />
+            <MenuItem x:Name="LogNewBranchItem" Header="{l:T main.newBranchHere}" />
+            <MenuItem x:Name="LogNewTagItem" Header="{l:T main.newTag}" />
+            <Separator />
+            <MenuItem x:Name="LogGoChildItem" Header="{l:T main.goChild}" InputGesture="Left" Click="LogGoChild_Click" />
+            <MenuItem x:Name="LogGoParentItem" Header="{l:T main.goParent}" InputGesture="Right" Click="LogGoParent_Click" />
+            <Separator />
+            <MenuItem x:Name="LogBrowseItem" Header="{l:T history.viewInBrowser}" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:CommitRowViewModel">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" Height="{DynamicResource RowHeight}" ToolTip.Tip="{Binding ToolTipText}"
+                  Classes.fresh="{Binding IsNew}" Background="Transparent">
+              <!-- IDEA-style repository column: clicking expands it to show names and collapses it again. -->
+              <Border x:Name="RepositoryCell" Classes="repositoryCell" Width="{Binding Metrics.RepositoryColumnWidth}" Margin="{StaticResource GapRightMicro}"
+                      Background="{Binding RepositoryBrush}" IsVisible="{Binding ShowRepository}" Cursor="Hand"
+                      ToolTip.Tip="{Binding RepositoryName}" PointerPressed="RepositoryCell_PointerPressed">
+                <TextBlock Text="{Binding RepositoryLabel}" IsVisible="{Binding Metrics.RepositoryColumnExpanded}" Margin="{StaticResource TextCellInset}"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" Foreground="{Binding RepositoryBrush, Converter={StaticResource ContrastForeground}}" />
+              </Border>
+              <controls:GraphCell Grid.Column="1" Width="{Binding Metrics.Width}" Row="{Binding Graph}" />
+              <Grid Grid.Column="2" ColumnDefinitions="Auto,*" ClipToBounds="True">
+                <ItemsControl ItemsSource="{Binding Labels}" IsVisible="{Binding HasLabels}" VerticalAlignment="Center">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapSmall}" Margin="{StaticResource GapRightIcon}" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RefLabel">
+                      <Border Classes="chip" Classes.current="{Binding IsCurrentBranch}" Classes.local="{Binding IsLocalBranch}"
+                              Classes.remote="{Binding IsRemoteBranch}" Classes.tag="{Binding IsTag}" Classes.head="{Binding IsHead}">
+                        <TextBlock Text="{Binding Text}" />
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Grid.Column="1" Text="{Binding Subject}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="{StaticResource GapRightActions}" />
+              </Grid>
+              <Grid Grid.Column="3" ColumnDefinitions="Auto,*" Width="{Binding Metrics.AuthorWidth}" IsVisible="{Binding Metrics.ShowAuthor}">
+                <Border Classes="avatar" Background="{Binding AuthorBrush}" Margin="{StaticResource GapRightIcon}">
+                  <TextBlock Text="{Binding AuthorInitials}" />
+                </Border>
+                <TextBlock Grid.Column="1" Text="{Binding Author}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Foreground="{StaticResource SecondaryTextBrush}" Padding="{StaticResource GapRightActions}" />
+              </Grid>
+              <TextBlock Grid.Column="4" Text="{Binding DateText}" VerticalAlignment="Center" Foreground="{StaticResource SecondaryTextBrush}"
+                         Width="{Binding Metrics.DateWidth}" IsVisible="{Binding Metrics.ShowDate}" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding Log.IsLoading}" />
+      <!-- Initial load: placeholder rows (shimmer while animations are enabled) -->
+      <ItemsControl x:Name="LogSkeleton" ItemsSource="{Binding Log.SkeletonRows}" IsVisible="{Binding Log.ShowSkeleton}"
+                    Margin="{StaticResource InsetHorizontalSmall}" IsHitTestVisible="False" ClipToBounds="True">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:SkeletonRow">
+            <Grid ColumnDefinitions="56,*,Auto,Auto" Height="{DynamicResource RowHeight}">
+              <Ellipse Width="{StaticResource GraphNodeSize}" Height="{StaticResource GraphNodeSize}" HorizontalAlignment="Left" Margin="{Binding DotMargin}" Classes="skeleton" />
+              <Border Grid.Column="1" Classes="skeleton" Height="{StaticResource SkeletonLineHeight}" CornerRadius="{StaticResource RadiusSm}" Margin="{Binding MessageMargin}"
+                      HorizontalAlignment="Stretch" MinWidth="{StaticResource SkeletonMinWidth}" />
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource GapIcon}" VerticalAlignment="Center"
+                          Width="{Binding Metrics.AuthorWidth}" IsVisible="{Binding Metrics.ShowAuthor}">
+                <Ellipse Width="{StaticResource AvatarSize}" Height="{StaticResource AvatarSize}" Classes="skeleton" />
+                <Border Classes="skeleton" Height="{StaticResource SkeletonLineHeight}" CornerRadius="{StaticResource RadiusSm}" Width="{StaticResource SkeletonAuthorWidth}" />
+              </StackPanel>
+              <Border Grid.Column="3" Classes="skeleton" Height="{StaticResource SkeletonLineHeight}" CornerRadius="{StaticResource RadiusSm}" HorizontalAlignment="Left"
+                      Width="{Binding Metrics.DateWidth}" Margin="{StaticResource GapRightPage}" IsVisible="{Binding Metrics.ShowDate}" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="{StaticResource GapActions}" IsVisible="{Binding Log.IsEmpty}">
+        <Viewbox Classes="iconFrame" Width="{StaticResource EmptyIconSize}" Height="{StaticResource EmptyIconSize}">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico" Data="{StaticResource IconGitGraph}" StrokeThickness="{StaticResource EmptyIconStroke}" />
+          </Canvas>
+        </Viewbox>
+        <TextBlock Classes="secondary" Text="{Binding Log.EmptyMessage}" HorizontalAlignment="Center" />
+      </StackPanel>
+      <Border Classes="banner error" IsVisible="{Binding Log.HasError}" VerticalAlignment="Top" Margin="{StaticResource InsetActions}">
+        <TextBlock Text="{Binding Log.Error}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

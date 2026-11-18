@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Branches.App.Models;
 using Branches.App.Services;
@@ -201,9 +202,13 @@ public sealed class FilePreviewWindowTests
             await Until(() => vm.Log.Rows.Count > 0);
             await vm.Details.ShowAsync(FakeGitService.RepoPath, git.LogCommits[0]);
             var file = Files(vm.Details.Files).First();
-            Invoke(owner, "OpenDiff", file);
+            vm.Details.SelectedFile = file;
+            var showDiff = owner.CommitDetailsContent.FindControl<MenuItem>("ShowDiffItem")!;
+            void OpenSelectedDiff() => showDiff.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+
+            OpenSelectedDiff();
             var window = Assert.Single(owner.OwnedWindows.OfType<DiffWindow>());
-            Invoke(owner, "OpenDiff", file);
+            OpenSelectedDiff();
             Assert.Same(window, Assert.Single(owner.OwnedWindows.OfType<DiffWindow>()));
             var previews = (FilePreviewWindows)typeof(MainWindow).GetField("_filePreviews", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(owner)!;
             var comparison = new CompareViewModel("compare", "", [], "left", [], "right",
@@ -217,7 +222,7 @@ public sealed class FilePreviewWindowTests
             compareWindow.Close();
             Assert.True(window.IsVisible);
             vm.FileViewing.OpenFilesInNewWindow = true;
-            Invoke(owner, "OpenDiff", file);
+            OpenSelectedDiff();
             Assert.Equal(2, owner.OwnedWindows.OfType<DiffWindow>().Count());
         }
         finally { owner.Close(); }

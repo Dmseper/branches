@@ -70,10 +70,10 @@ public sealed class OperationsScreenshotTests
         var node = FindBranch(viewModel.BranchTree, "feature/one");
         viewModel.SelectedBranch = node;
         Settle(window);
-        var menu = window.FindControl<ContextMenu>("BranchMenu")!;
-        var tree = window.FindControl<TreeView>("BranchTree")!;
+        var menu = window.BranchTreeContent.FindControl<ContextMenu>("BranchMenu")!;
+        var tree = window.BranchTreeContent.FindControl<TreeView>("BranchTree")!;
         // Headless does not raise Opening, so set item states with the same method the window calls.
-        typeof(MainWindow).GetMethod("UpdateBranchMenuState", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(window, null);
+        window.BranchTreeContent.UpdateBranchMenuState();
         menu.Open(tree);
         await Task.Delay(100);
         Settle(window);
@@ -97,10 +97,9 @@ public sealed class OperationsScreenshotTests
         var (window, viewModel, _) = await OpenAsync(new FakeGitService());
         viewModel.Log.SelectedRow = viewModel.Log.Rows[1];
         Settle(window);
-        var menu = window.FindControl<ContextMenu>("LogMenu")!;
-        var list = window.FindControl<ListBox>("LogList")!;
-        typeof(MainWindow).GetMethod("LogMenu_Opening", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-            .Invoke(window, [null, new System.ComponentModel.CancelEventArgs()]);
+        var menu = window.CommitLogContent.FindControl<ContextMenu>("LogMenu")!;
+        var list = window.CommitLogContent.FindControl<ListBox>("LogList")!;
+        window.CommitLogContent.LogMenu_Opening(null, new System.ComponentModel.CancelEventArgs());
         menu.Open(list);
         await Task.Delay(100);
         Settle(window);

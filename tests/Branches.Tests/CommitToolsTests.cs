@@ -109,7 +109,7 @@ public sealed class CommitToolsUiTests
             selector.FindControl<MenuItem>("NewWindowItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             await Until(() => storage.Saves > saves);
             Assert.True(vm.FileViewing.OpenFilesInNewWindow);
-            var historySelector = window.FindControl<PreviewWindowSelector>("HistoryWindowSelector")!;
+            var historySelector = window.CommitDetailsContent.FindControl<PreviewWindowSelector>("HistoryWindowSelector")!;
             Assert.Same(vm.FileViewing, historySelector.DataContext);
             Assert.True(historySelector.FindControl<MenuItem>("NewWindowItem")!.IsChecked);
             historySelector.FindControl<MenuItem>("SameWindowItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));

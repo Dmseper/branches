@@ -11,18 +11,17 @@ namespace Branches.App.ViewModels;
 public partial class MainWindowViewModel : ObservableObject
 {
     private readonly IGitService _git;
+    private readonly ProjectRepositoryLoader _repositoryLoader;
     private readonly ISettingsService _settingsService;
     private readonly Action<Exception>? _logger;
-    private readonly IRepositoryWatcherFactory? _watchers;
-    private readonly SynchronizationContext? _context = SynchronizationContext.Current;
-    private bool _windowActive = true;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly RepositoryWatchSubscriptions _repositoryWatchers;
+    private readonly GitOperationQueue _operations = new();
     private readonly Dictionary<string, bool> _expansion = new();
     private readonly HashSet<BranchNodeViewModel> _liveGroups = new(ReferenceEqualityComparer.Instance);
     private AppSettings _settings = new();
-    private RepositoryItemViewModel? _queuedRefresh;
+    private readonly Dictionary<(RepositoryItemViewModel Repository, long Selection), PendingRefresh> _queuedRefreshes = new();
+    private long _repositorySelection;
     private Task _selectionTask = Task.CompletedTask;
-    private int _pending;
     private bool _gitAvailable = true;
     private bool _trackExpansion = true;
     private bool _rebuildingTree;
@@ -32,9 +31,17 @@ public partial class MainWindowViewModel : ObservableObject
         IRepositoryWatcherFactory? watchers = null, int logPageSize = 1000)
     {
         _git = git;
+        _repositoryLoader = new ProjectRepositoryLoader(git);
         _settingsService = settingsService;
         _logger = logger;
-        _watchers = watchers;
+        _repositoryWatchers = new RepositoryWatchSubscriptions(watchers, SynchronizationContext.Current,
+            () => _ = RefreshSilentAsync(), logger);
+        _operations.StateChanged += () =>
+        {
+            IsBusy = _operations.IsBusy;
+            CanCancelOperation = _operations.CanCancel;
+            NotifyCommands();
+        };
         Editor = new Ide.EditorService(() => _settings.Editor, () => _ = SaveSettingsAsync());
         Log = new LogViewModel(git, logPageSize, logger: logger);
         Details = new CommitDetailsViewModel(git, logger: logger);
@@ -268,10 +275,11 @@ public partial class MainWindowViewModel : ObservableObject
 
     partial void OnSelectedRepositoryChanged(RepositoryItemViewModel? value)
     {
+        var selection = ++_repositorySelection;
         CancelPendingSearch();
         ClearWorkingFile();
         _projectFiles?.SetRoot(value?.Path);
-        DisposeWatchers();
+        _repositoryWatchers.Clear();
         _members = [];
         ++_pushAvailabilityGeneration;
         HasUnpushedCommits = false;
@@ -288,7 +296,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         CurrentBranchLabel = L.T("common.loading");
         _settings.SelectedRepository = value.Path;
-        _selectionTask = SaveAndRefreshAsync(value);
+        _selectionTask = SaveAndRefreshAsync(value, selection);
     }
 
     partial void OnSelectedBranchChanged(BranchNodeViewModel? value)
@@ -422,7 +430,7 @@ public partial class MainWindowViewModel : ObservableObject
         if (root is null || !PathUtil.SameLocation(root, path))
         {
             // A project takes precedence over a directory inside another repository: open its own nested repositories if present.
-            if ((await Task.Run(() => ProjectDetector.FindRepositories(path))).Count > 0)
+            if ((await ProjectRepositoryLoader.FindRepositoriesAsync(path)).Count > 0)
             {
                 root = path;
                 isProject = true;
@@ -518,7 +526,7 @@ public partial class MainWindowViewModel : ObservableObject
                 branch = tracking;
             }
             var local = branch.Kind == BranchKind.Remote ? localName : null;
-            if (!await CheckoutAllowingLocalChangesAsync(member.Path, branch, local, member.Name, ct)) return Skipped(L.T("common.checkoutCancelledLower"));
+            if (!await CheckoutAllowingLocalChangesAsync(member.Path, branch, local, member.Name, ct)) return ProjectOperationExecutor.Skip(L.T("common.checkoutCancelledLower"));
             return null;
         }, results =>
         {
@@ -619,14 +627,14 @@ public partial class MainWindowViewModel : ObservableObject
                 // Force deletion loses commits reachable nowhere else, so show those commits first.
                 var commits = await _git.GetUnmergedCommitsAsync(member.Path, b.Name, ct);
                 var title = IsMultiRepository ? $"{b.Name} ({member.Name})" : b.Name;
-                if (!await UnmergedDeletePrompt(new UnmergedDeleteRequest(title, commits))) return Skipped(L.T("main.deletionCancelledLower"));
+                if (!await UnmergedDeletePrompt(new UnmergedDeleteRequest(title, commits))) return ProjectOperationExecutor.Skip(L.T("main.deletionCancelledLower"));
                 await _git.ForceDeleteBranchAsync(member.Path, b.Name, ct);
             }
             return null;
         }, results =>
         {
             if (results.All(r => r.Skipped)) return L.T("main.deletionCancelled");
-            if (results.Any(r => r.Success && !r.Skipped)) FavoriteSet(repo).Remove(FavoriteKey(branch));
+            if (results.Any(r => r.Success && !r.Skipped)) FavoriteSet(repo).Remove(BranchTreeBuilder.FavoriteKey(branch));
             return L.T("main.branchDeleted", branch.Name);
         });
         await SaveSettingsAsync();
@@ -648,7 +656,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (SelectedRepository is not { } repo || node.Branch is not { } branch) return;
         var set = FavoriteSet(repo);
-        var key = FavoriteKey(branch);
+        var key = BranchTreeBuilder.FavoriteKey(branch);
         if (!set.Add(key)) set.Remove(key);
         RebuildTree();
         await SaveSettingsAsync();
@@ -676,55 +684,97 @@ public partial class MainWindowViewModel : ObservableObject
     private bool CanCheckout() => CanSelectBranch() && SelectedBranch is { Branch.Kind: not BranchKind.Tag, IsCurrentEverywhere: false };
     private bool CanSelectBranch() => SelectedBranch?.Branch is not null && !IsBusy;
 
-    private async Task SaveAndRefreshAsync(RepositoryItemViewModel repo)
+    private bool IsCurrentSelection(RepositoryItemViewModel repo, long selection) =>
+        selection == _repositorySelection && ReferenceEquals(repo, SelectedRepository);
+
+    private async Task SaveAndRefreshAsync(RepositoryItemViewModel repo, long selection)
     {
         try
         {
             await SaveSettingsAsync();
-            await QueueRefreshAsync(repo, silent: false);
+            if (IsCurrentSelection(repo, selection)) await QueueRefreshAsync(repo, silent: false);
         }
         catch (Exception ex)
         {
-            HandleException(ex);
+            if (IsCurrentSelection(repo, selection)) HandleException(ex);
+            else _logger?.Invoke(ex);
         }
     }
 
-    private async Task QueueRefreshAsync(RepositoryItemViewModel? repo, bool silent)
+    private sealed class PendingRefresh(bool silent)
     {
-        if (repo is null || !_gitAvailable || ReferenceEquals(_queuedRefresh, repo)) return;
-        _queuedRefresh = repo;
-        await RunBusyAsync(L.T("common.updating"), async () =>
+        public bool Silent { get; set; } = silent;
+        public TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private Task QueueRefreshAsync(RepositoryItemViewModel? repo, bool silent)
+    {
+        if (repo is null || !_gitAvailable) return Task.CompletedTask;
+        var selection = _repositorySelection;
+        var key = (repo, selection);
+        PendingRefresh pending;
+        lock (_queuedRefreshes)
         {
-            _queuedRefresh = null;
-            // Explicit refresh rediscovers project repositories: they may have been added or removed on disk.
-            await RefreshCoreAsync(repo, resolveMembers: !silent);
-            if (!silent && ReferenceEquals(repo, SelectedRepository) && LoadedMembers.Any() && !HasError)
+            if (_queuedRefreshes.TryGetValue(key, out var waiting))
             {
+                waiting.Silent &= silent;
+                return waiting.Completion.Task;
+            }
+            pending = new PendingRefresh(silent);
+            _queuedRefreshes.Add(key, pending);
+        }
+
+        _ = RunQueuedRefreshAsync(repo, selection, pending);
+        return pending.Completion.Task;
+    }
+
+    private async Task RunQueuedRefreshAsync(RepositoryItemViewModel repo, long selection, PendingRefresh pending)
+    {
+        try
+        {
+            await RunBusyAsync("", async () =>
+            {
+                bool silent;
+                lock (_queuedRefreshes)
+                {
+                    _queuedRefreshes.Remove((repo, selection));
+                    silent = pending.Silent;
+                }
+                if (!IsCurrentSelection(repo, selection)) return;
+                if (!silent)
+                {
+                    ClearError();
+                    StatusText = L.T("common.updating");
+                }
+
+                // Explicit refresh rediscovers project repositories: they may have been added or removed on disk.
+                await RefreshCoreAsync(repo, resolveMembers: !silent);
+                if (silent || !IsCurrentSelection(repo, selection) || !LoadedMembers.Any() || HasError) return;
                 var branches = LoadedMembers.SelectMany(m => m.State!.Branches).Where(b => b.Kind != BranchKind.Tag)
                     .Select(b => (b.Kind, b.Name)).Distinct().Count();
                 StatusText = IsMultiRepository
                     ? L.T("main.branchCountInRepositories", branches, _members.Count, L.Plural("plural.inRepositories", _members.Count))
                     : L.T("main.branchCount", branches);
+            }, silent: true);
+            pending.Completion.SetResult();
+        }
+        catch (Exception ex)
+        {
+            lock (_queuedRefreshes)
+            {
+                var key = (repo, selection);
+                if (ReferenceEquals(_queuedRefreshes.GetValueOrDefault(key), pending)) _queuedRefreshes.Remove(key);
             }
-        }, silent);
+            pending.Completion.SetException(ex);
+        }
     }
 
     private Task RunBusyAsync(string status, Func<Task> action, bool silent = false) =>
         RunBusyAsync(status, _ => action(), silent, cancellable: false);
 
-    /// <summary>
-    /// Operations execute strictly in order: a new operation waits for the previous one rather than being dropped.
-    /// Long network operations (<paramref name="cancellable"/>) can be cancelled with the status bar button.
-    /// </summary>
-    private async Task RunBusyAsync(string status, Func<CancellationToken, Task> action, bool silent, bool cancellable)
-    {
-        _pending++;
-        IsBusy = true;
-        NotifyCommands();
-        try
+    private Task RunBusyAsync(string status, Func<CancellationToken, Task> action, bool silent, bool cancellable) =>
+        _operations.EnqueueAsync(async token =>
         {
-            await _gate.WaitAsync();
-            CancellationTokenSource? cancellation = null;
             try
             {
                 if (!silent)
@@ -732,15 +782,9 @@ public partial class MainWindowViewModel : ObservableObject
                     ClearError();
                     StatusText = status;
                 }
-                if (cancellable)
-                {
-                    cancellation = new CancellationTokenSource();
-                    _operationCts = cancellation;
-                    CanCancelOperation = true;
-                }
-                await action(cancellation?.Token ?? CancellationToken.None);
+                await action(token);
             }
-            catch (OperationCanceledException) when (cancellation?.IsCancellationRequested == true)
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
                 StatusText = L.T("main.operationCancelled");
             }
@@ -748,24 +792,7 @@ public partial class MainWindowViewModel : ObservableObject
             {
                 HandleException(ex);
             }
-            finally
-            {
-                if (cancellation is not null)
-                {
-                    _operationCts = null;
-                    CanCancelOperation = false;
-                    cancellation.Dispose();
-                }
-                _gate.Release();
-            }
-        }
-        finally
-        {
-            _pending--;
-            IsBusy = _pending > 0;
-            NotifyCommands();
-        }
-    }
+        }, cancellable);
 
     private void HandleException(Exception ex)
     {
@@ -829,53 +856,11 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>While the window is inactive, stop watching repository changes; returning to it triggers a refresh anyway.</summary>
     public void SetWindowActive(bool active)
     {
-        _windowActive = active;
         if (!active) _projectFiles?.Suspend();
-        foreach (var member in _members)
-            if (member.Watcher is not null) member.Watcher.Paused = !active;
+        _repositoryWatchers.SetActive(active);
     }
 
-    private void EnsureWatcher(ProjectMember member)
-    {
-        var gitDir = member.State?.GitDir;
-        if (_watchers is null || gitDir is null || string.Equals(gitDir, member.WatchedGitDir, PathUtil.Comparison)) return;
-        DisposeWatcher(member);
-        try
-        {
-            var watcher = _watchers.Create(gitDir);
-            watcher.Paused = !_windowActive;
-            watcher.Changed += OnRepositoryChanged;
-            member.Watcher = watcher;
-            member.WatchedGitDir = gitDir;
-        }
-        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
-        {
-            // The application remains usable without a watcher: F5 and returning to the window still refresh it.
-            _logger?.Invoke(ex);
-        }
-    }
-
-    private void DisposeWatcher(ProjectMember member)
-    {
-        if (member.Watcher is { } watcher)
-        {
-            watcher.Changed -= OnRepositoryChanged;
-            watcher.Dispose();
-        }
-        member.Watcher = null;
-        member.WatchedGitDir = null;
-    }
-
-    private void DisposeWatchers()
-    {
-        foreach (var member in _members) DisposeWatcher(member);
-    }
-
-    private void OnRepositoryChanged()
-    {
-        if (_context is not null) _context.Post(_ => _ = RefreshSilentAsync(), null);
-        else _ = RefreshSilentAsync();
-    }
+    internal void CloseRepositoryWatchers() => _repositoryWatchers.Dispose();
 
     private void ShowWorktreeError(BranchInfo branch) =>
         ShowError(L.T("common.branchCheckedOutAnother"),
@@ -921,14 +906,12 @@ public partial class MainWindowViewModel : ObservableObject
         return set;
     }
 
-    private static string FavoriteKey(BranchInfo branch) => $"{branch.Kind}:{branch.Name}";
-
-    public bool IsFavorite(BranchInfo branch) => SelectedRepository is { } repo && FavoriteSet(repo).Contains(FavoriteKey(branch));
+    public bool IsFavorite(BranchInfo branch) => SelectedRepository is { } repo && FavoriteSet(repo).Contains(BranchTreeBuilder.FavoriteKey(branch));
 
     private void ReplaceFavorite(RepositoryItemViewModel repo, BranchInfo oldBranch, string newName)
     {
         var set = FavoriteSet(repo);
-        if (set.Remove(FavoriteKey(oldBranch))) set.Add($"{oldBranch.Kind}:{newName}");
+        if (set.Remove(BranchTreeBuilder.FavoriteKey(oldBranch))) set.Add($"{oldBranch.Kind}:{newName}");
     }
 
     public void ShowError(string title, string? details)

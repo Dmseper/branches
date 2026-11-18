@@ -153,6 +153,7 @@ public partial class MainWindowViewModel
         {
             foreach (var branch in branches.Where(b => b.Upstream is null || b.IsGone))
             {
+                if (generation != _pushAvailabilityGeneration) return;
                 if (MemberOf(branch.Repository) is not { } member) continue;
                 try
                 {

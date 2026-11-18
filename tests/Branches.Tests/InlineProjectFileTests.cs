@@ -38,7 +38,7 @@ public sealed class InlineProjectFileTests : IDisposable
         try
         {
             await Until(() => vm.Log.Rows.Count > 0);
-            var log = window.FindControl<Grid>("LogPanel")!;
+            var log = window.CommitLogContent.FindControl<Grid>("LogPanel")!;
             var details = window.FindControl<Border>("DetailsPanel")!;
             Assert.True(log.IsEffectivelyVisible);
             vm.ToggleLeftPanel(LeftPanelMode.Files);
