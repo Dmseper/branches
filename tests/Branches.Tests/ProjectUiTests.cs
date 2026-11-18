@@ -159,7 +159,11 @@ public sealed class ProjectUiTests : IDisposable
     [AvaloniaFact]
     public async Task RepositoryColumn_ExpandsOnClick_AndIsRemembered()
     {
-        var settings = new AppSettings { Repositories = [_project], SelectedRepository = _project };
+        var settings = new AppSettings
+        {
+            Repositories = [_project], SelectedRepository = _project,
+            Layout = new LayoutSettings { DetailsPanelVisible = false }
+        };
         var viewModel = new MainWindowViewModel(new GitService(), new MemorySettingsService(settings));
         var window = new MainWindow(viewModel) { Width = 1300, Height = 760 };
         window.Show();
@@ -184,6 +188,7 @@ public sealed class ProjectUiTests : IDisposable
         Assert.True(settings.Layout.LogRepositoryColumnExpanded);
         Assert.True(cell.Bounds.Width > 60);
         Assert.Same(selected, viewModel.Log.SelectedRow);
+        Assert.False(viewModel.DetailsPanelVisible);
         Assert.Contains(viewModel.Log.Rows, r => r.RepositoryLabel == "vue");
     }
 

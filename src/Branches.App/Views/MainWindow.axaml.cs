@@ -106,6 +106,9 @@ public partial class MainWindow : Window
         };
         // Tunnel: ListBox handles arrow keys itself, so Left/Right would not reach a normal handler.
         LogList.AddHandler(KeyDownEvent, OnLogKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        // A deliberate row click also restores a previously closed file panel, including when the row is already selected.
+        // Keep this separate from selection notifications: background refresh replaces rows too.
+        LogList.AddHandler(PointerReleasedEvent, OnLogPointerReleased, RoutingStrategies.Bubble, handledEventsToo: true);
         LogSearchBox.KeyDown += OnLogSearchKeyDown;
         // Multiple commit selection (Ctrl/Shift): the right panel shows their combined changes.
         LogList.SelectionChanged += (_, _) =>
@@ -115,6 +118,16 @@ public partial class MainWindow : Window
             if (e.PropertyName == nameof(LogViewModel.SelectedRow) && _viewModel.Log.SelectedRow is { } row)
                 Dispatcher.UIThread.Post(() => LogList.ScrollIntoView(row));
         };
+    }
+
+    private void OnLogPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (e.InitialPressMouseButton != MouseButton.Left || e.Source is not Visual source) return;
+        var controls = source.GetSelfAndVisualAncestors().OfType<Control>();
+        // The repository column has its own click action and does not select a commit.
+        if (controls.Any(c => c.Name == "RepositoryCell")) return;
+        if (controls.OfType<ListBoxItem>().FirstOrDefault()?.DataContext is CommitRowViewModel)
+            _viewModel.DetailsPanelVisible = true;
     }
 
     private void LoadMoreWhenNearEnd(ScrollViewer scroll)
