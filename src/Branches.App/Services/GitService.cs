@@ -202,7 +202,7 @@ public sealed partial class GitService : IGitService
     {
         if (request.Untracked) return await GetUntrackedFileDiffAsync(path, request.File.Path, cancellationToken);
         RequireHash(request.CommitHash);
-        var args = new List<string> { "-c", "core.quotepath=false" };
+        var args = new List<string> { "--literal-pathspecs", "-c", "core.quotepath=false" };
         if (request.WorkingTree)
         {
             // Compare the working tree, including the index, against a revision to compare a file with a selected branch.

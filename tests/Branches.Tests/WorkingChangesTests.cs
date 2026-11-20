@@ -149,6 +149,20 @@ public sealed class WorkingChangesTests : IDisposable
     }
 
     [Fact]
+    public async Task Rollback_KeepsRestoredFileWhenTheSamePathWasAlsoUntracked()
+    {
+        TestGit.Run(_repo, "rm", "--cached", "a.txt");
+        Write("a.txt", "recreated\n");
+        var changes = await _git.GetWorkingChangesAsync(_repo);
+        Assert.Equal(2, changes.Count(c => c.Path == "a.txt"));
+
+        await _git.RollbackAsync(_repo, changes);
+
+        Assert.Equal("a1\n", File.ReadAllText(Path.Combine(_repo, "a.txt")));
+        Assert.Empty(await _git.GetWorkingChangesAsync(_repo));
+    }
+
+    [Fact]
     public async Task Ignore_AppendsToGitignore_WithoutDuplicates()
     {
         Write("debug.log", "x");

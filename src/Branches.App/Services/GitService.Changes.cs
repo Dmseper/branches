@@ -62,7 +62,7 @@ public sealed partial class GitService
     /// <summary>The raw working-tree diff against HEAD, including staged changes, used to extract hunks for partial commits.</summary>
     public async Task<string> GetWorkingFileDiffAsync(string path, string file, CancellationToken cancellationToken = default)
     {
-        var result = await RequireAsync(path, ["-c", "core.quotepath=false", "diff", "HEAD", "--no-color", "--no-ext-diff", "-U3", "--", file],
+        var result = await RequireAsync(path, ["--literal-pathspecs", "-c", "core.quotepath=false", "diff", "HEAD", "--no-color", "--no-ext-diff", "-U3", "--", file],
             L.T("git.failedGetFileChanges"), cancellationToken, outputLimit: MaxDiffCharacters);
         return result.StandardOutput;
     }
@@ -115,11 +115,11 @@ public sealed partial class GitService
 
             // 3. Fully selected new files must be known to git before commit --include will accept them.
             var untracked = selection.WholeFiles.Where(f => f.IsUntracked).Select(f => f.Path).ToList();
-            if (untracked.Count > 0) await RequireAsync(path, ["add", "--", .. untracked], L.T("git.failedStageChanges"), cancellationToken);
+            if (untracked.Count > 0) await RequireAsync(path, ["--literal-pathspecs", "add", "--", .. untracked], L.T("git.failedStageChanges"), cancellationToken);
 
             const string messageFile = "commit-message";
             await File.WriteAllTextAsync(Path.Combine(folder, messageFile), message.Replace("\r\n", "\n"), new UTF8Encoding(false), cancellationToken);
-            var args = new List<string> { "commit", "--cleanup=whitespace", "-F", nativeFolder + "/" + messageFile };
+            var args = new List<string> { "--literal-pathspecs", "commit", "--cleanup=whitespace", "-F", nativeFolder + "/" + messageFile };
             if (amend) args.Add("--amend");
             var whole = selection.WholeFiles.Where(f => !f.IsUntracked).SelectMany(f => f.OldPath is { } old ? new[] { f.Path, old } : [f.Path]).ToList();
             if (whole.Count > 0)
@@ -141,34 +141,32 @@ public sealed partial class GitService
     private async Task RestoreStagedAsync(string path, IReadOnlyList<string> files, CancellationToken token)
     {
         // A repository without commits has no HEAD; simply remove files from the index.
-        var hasHead = (await RunAsync(path, ["rev-parse", "--verify", "--quiet", "HEAD"], _timeout, token)).Success;
-        if (hasHead) await RequireAsync(path, ["restore", "--staged", "--", .. files], L.T("git.failedStageChanges"), token);
-        else await RequireAsync(path, ["rm", "--cached", "--quiet", "-r", "--", .. files], L.T("git.failedStageChanges"), token);
+        if (await HasHeadAsync(path, token))
+            await RequireAsync(path, ["--literal-pathspecs", "restore", "--staged", "--", .. files], L.T("git.failedStageChanges"), token);
+        else await RequireAsync(path, ["--literal-pathspecs", "rm", "--cached", "--quiet", "--force", "-r", "--", .. files], L.T("git.failedStageChanges"), token);
     }
+
+    private async Task<bool> HasHeadAsync(string path, CancellationToken token) =>
+        (await RunAsync(path, ["rev-parse", "--verify", "--quiet", "HEAD"], _timeout, token)).Success;
 
     /// <summary>
     /// Rollback: restore tracked files to HEAD in both the index and working tree, and delete new files from disk.
     /// </summary>
     public async Task RollbackAsync(string path, IReadOnlyList<WorkingChange> changes, CancellationToken cancellationToken = default)
     {
-        var tracked = changes.Where(c => !c.IsUntracked).SelectMany(c => c.OldPath is { } old ? new[] { c.Path, old } : [c.Path]).ToList();
+        var tracked = changes.Where(c => !c.IsUntracked).SelectMany(c => c.OldPath is { } old ? new[] { c.Path, old } : [c.Path])
+            .Distinct(StringComparer.Ordinal).ToList();
+        var untracked = changes.Where(c => c.IsUntracked).Select(c => c.Path).ToList();
         if (tracked.Count > 0)
         {
-            // restore --source=HEAD does not handle newly staged files; unstage them separately.
-            // "A" in either column means staged for addition or marked intent-to-add (git add -N).
-            var added = changes.Where(c => c.Index == 'A' || c.WorkTree == 'A').Select(c => c.Path).ToList();
-            if (added.Count > 0) await RequireAsync(path, ["rm", "--cached", "--quiet", "--force", "--", .. added], L.T("git.failedRollback"), cancellationToken);
-            var rest = tracked.Except(added).ToList();
-            if (rest.Count > 0) await RequireAsync(path, ["restore", "--source=HEAD", "--staged", "--worktree", "--", .. rest], L.T("git.failedRollback"), cancellationToken);
-            foreach (var file in added) DeleteWorkingFile(path, file);
+            if (await HasHeadAsync(path, cancellationToken))
+                await RequireAsync(path, ["--literal-pathspecs", "restore", "--source=HEAD", "--staged", "--worktree", "--", .. tracked],
+                    L.T("git.failedRollback"), cancellationToken);
+            else
+                await RequireAsync(path, ["--literal-pathspecs", "rm", "--quiet", "--force", "--", .. tracked],
+                    L.T("git.failedRollback"), cancellationToken);
         }
-        foreach (var change in changes.Where(c => c.IsUntracked)) DeleteWorkingFile(path, change.Path);
-    }
-
-    private static void DeleteWorkingFile(string repository, string relative)
-    {
-        var full = Path.Combine(repository, relative.Replace('/', Path.DirectorySeparatorChar));
-        if (File.Exists(full)) File.Delete(full);
+        await DeleteUntrackedFilesAsync(path, untracked, cancellationToken);
     }
 
     /// <summary>Git removes only the selected paths that are still untracked; tracked and ignored files stay intact.</summary>
