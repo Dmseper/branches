@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using Avalonia.Media;
-using Branches.App.Git;
 using Branches.App.Localization;
 using Branches.App.Models;
 using Branches.App.Services;
@@ -121,8 +120,7 @@ public sealed partial class ChangeNodeViewModel : ObservableObject
 public sealed partial class CommitPanelViewModel(IGitCommitReader git, Func<IReadOnlyList<ProjectMember>> members) : ObservableObject
 {
     private readonly Dictionary<string, bool?> _checked = new(StringComparer.Ordinal);
-    private sealed record PartialSelection(IReadOnlyCollection<int> Hunks, string? Fingerprint);
-    private readonly Dictionary<string, PartialSelection> _partial = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, CommitPartialSelection> _partial = new(StringComparer.Ordinal);
     private int _generation;
 
     public ObservableCollection<ChangeNodeViewModel> Nodes { get; } = [];
@@ -200,60 +198,10 @@ public sealed partial class CommitPanelViewModel(IGitCommitReader git, Func<IRea
         foreach (var file in AllFiles) _checked[file.Key] = file.IsChecked;
         var expanded = Nodes.SelectMany(Flatten).Where(n => !n.IsFile).ToDictionary(n => n.Key, n => n.IsExpanded, StringComparer.Ordinal);
 
-        // As in IDEA: sections at the top, repositories within each section in a project, and files inside repositories.
-        var nodes = new List<ChangeNodeViewModel>();
-        foreach (var group in new[] { WorkingChangeGroup.Conflicts, WorkingChangeGroup.Changes, WorkingChangeGroup.Unversioned })
-        {
-            var perRepository = results
-                .Select(r => (r.Member, Files: r.Changes.Where(c => c.Group == group).ToList()))
-                .Where(r => r.Files.Count > 0)
-                .ToList();
-            if (perRepository.Count == 0) continue;
-            var title = group switch
-            {
-                WorkingChangeGroup.Conflicts => L.T("changes.groupConflicts"),
-                WorkingChangeGroup.Unversioned => L.T("changes.groupUnversioned"),
-                _ => L.T("changes.groupChanges")
-            };
-            var section = new ChangeNodeViewModel(title, null, null, "", null, false, "section|" + group)
-            {
-                CountText = L.Files(perRepository.Sum(r => r.Files.Count)),
-                IsBold = group == WorkingChangeGroup.Changes
-            };
-            foreach (var (member, files) in perRepository)
-            {
-                var parent = section;
-                if (project)
-                {
-                    parent = new ChangeNodeViewModel(member.Name, null, null, member.Path, section, false, member.Path + "|" + group)
-                    {
-                        CountText = L.Files(files.Count),
-                        RepositoryBrush = member.Brush,
-                        Branch = member.CurrentBranch
-                    };
-                    section.Children.Add(parent);
-                }
-                foreach (var change in files)
-                {
-                    var key = member.Path + "|" + change.Path;
-                    // New files are excluded from commits by default, as are conflicted files (which must be resolved first).
-                    var initial = _checked.TryGetValue(key, out var saved) ? saved : group == WorkingChangeGroup.Changes;
-                    if (initial is null && !_partial.ContainsKey(key)) initial = true;
-                    // File directory relative to the project root: include the repository name in a project, as in IDEA.
-                    var directory = project ? (change.Directory.Length == 0 ? member.Name : member.Name + "/" + change.Directory) : change.Directory;
-                    var secondary = change.OldPath is { } old ? $"← {old}" : directory;
-                    parent.Children.Add(new ChangeNodeViewModel(change.FileName, secondary, change, member.Path, parent, initial));
-                }
-                if (!ReferenceEquals(parent, section))
-                {
-                    parent.RecomputeFromChildren();
-                    if (expanded.TryGetValue(parent.Key, out var openRepository)) parent.IsExpanded = openRepository;
-                }
-            }
-            section.RecomputeFromChildren();
-            if (expanded.TryGetValue(section.Key, out var open)) section.IsExpanded = open;
-            nodes.Add(section);
-        }
+        var nodes = CommitChangeTree.Build(results, project, _checked, _partial.Keys.ToHashSet(StringComparer.Ordinal),
+            GroupTitle, L.Files);
+        foreach (var group in nodes.SelectMany(Flatten).Where(node => !node.IsFile))
+            if (expanded.TryGetValue(group.Key, out var open)) group.IsExpanded = open;
 
         // Forget selections for files that no longer exist.
         var present = nodes.SelectMany(n => n.Files()).Select(f => f.Key).ToHashSet(StringComparer.Ordinal);
@@ -273,6 +221,13 @@ public sealed partial class CommitPanelViewModel(IGitCommitReader git, Func<IRea
         finally { TreeChanged?.Invoke(this, EventArgs.Empty); }
         UpdateCounts();
     }
+
+    private static string GroupTitle(WorkingChangeGroup group) => group switch
+    {
+        WorkingChangeGroup.Conflicts => L.T("changes.groupConflicts"),
+        WorkingChangeGroup.Unversioned => L.T("changes.groupUnversioned"),
+        _ => L.T("changes.groupChanges")
+    };
 
     private static IEnumerable<ChangeNodeViewModel> Flatten(ChangeNodeViewModel node) => new[] { node }.Concat(node.Children.SelectMany(Flatten));
 
@@ -306,7 +261,7 @@ public sealed partial class CommitPanelViewModel(IGitCommitReader git, Func<IRea
         }
         else
         {
-            _partial[file.Key] = new PartialSelection(selected.ToList(), fingerprint);
+            _partial[file.Key] = new CommitPartialSelection(selected.ToList(), fingerprint);
             file.IsChecked = null;
         }
     }
@@ -320,31 +275,8 @@ public sealed partial class CommitPanelViewModel(IGitCommitReader git, Func<IRea
     /// What to commit in each repository. Build the selected-block patch only from the diff version
     /// shown to the user; if the file changes, blocks must be selected again.
     /// </summary>
-    public async Task<IReadOnlyList<(string RepositoryPath, CommitSelection Selection)>> BuildSelectionAsync(CancellationToken cancellationToken = default)
-    {
-        var result = new List<(string, CommitSelection)>();
-        foreach (var repository in AllFiles.Where(f => f.IsChecked != false).GroupBy(f => f.RepositoryPath))
-        {
-            var whole = new List<WorkingChange>();
-            var partial = new List<(WorkingChange, string)>();
-            foreach (var file in repository)
-            {
-                if (file.IsChecked == true)
-                {
-                    whole.Add(file.Change!);
-                    continue;
-                }
-                if (!_partial.TryGetValue(file.Key, out var selection) || selection.Fingerprint is null)
-                    throw new InvalidOperationException(L.T("changes.partialOutdated", file.Change!.Path));
-                var raw = await git.GetWorkingFileDiffAsync(repository.Key, file.Change!.Path, cancellationToken);
-                if (PatchBuilder.Fingerprint(raw) != selection.Fingerprint)
-                    throw new InvalidOperationException(L.T("changes.partialOutdated", file.Change.Path));
-                if (PatchBuilder.Build(raw, selection.Hunks) is { } patch) partial.Add((file.Change, patch));
-            }
-            result.Add((repository.Key, new CommitSelection(whole, partial)));
-        }
-        return result;
-    }
+    public Task<IReadOnlyList<(string RepositoryPath, CommitSelection Selection)>> BuildSelectionAsync(CancellationToken cancellationToken = default) =>
+        CommitSelectionBuilder.BuildAsync(git, AllFiles, _partial, cancellationToken);
 
     /// <summary>Amend fills in the latest commit message if no custom message has been entered yet.</summary>
     partial void OnAmendChanged(bool value)
