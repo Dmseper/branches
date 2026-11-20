@@ -19,7 +19,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly Dictionary<string, bool> _expansion = new();
     private readonly HashSet<BranchNodeViewModel> _liveGroups = new(ReferenceEqualityComparer.Instance);
     private AppSettings _settings = new();
-    private readonly Dictionary<(RepositoryItemViewModel Repository, long Selection), PendingRefresh> _queuedRefreshes = new();
+    private readonly ProjectRefreshQueue _projectRefreshes;
     private long _repositorySelection;
     private Task _selectionTask = Task.CompletedTask;
     private bool _gitAvailable = true;
@@ -36,6 +36,7 @@ public partial class MainWindowViewModel : ObservableObject
         _logger = logger;
         _repositoryWatchers = new RepositoryWatchSubscriptions(watchers, SynchronizationContext.Current,
             () => _ = RefreshSilentAsync(), logger);
+        _projectRefreshes = new ProjectRefreshQueue(action => RunBusyAsync("", action, silent: true), RefreshSelectedProjectAsync);
         _operations.StateChanged += () =>
         {
             IsBusy = _operations.IsBusy;
@@ -701,72 +702,26 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    private sealed class PendingRefresh(bool silent)
-    {
-        public bool Silent { get; set; } = silent;
-        public TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    }
+    private Task QueueRefreshAsync(RepositoryItemViewModel? repo, bool silent) =>
+        repo is null || !_gitAvailable ? Task.CompletedTask : _projectRefreshes.EnqueueAsync(repo, _repositorySelection, silent);
 
-    private Task QueueRefreshAsync(RepositoryItemViewModel? repo, bool silent)
+    private async Task RefreshSelectedProjectAsync(RepositoryItemViewModel repo, long selection, bool silent)
     {
-        if (repo is null || !_gitAvailable) return Task.CompletedTask;
-        var selection = _repositorySelection;
-        var key = (repo, selection);
-        PendingRefresh pending;
-        lock (_queuedRefreshes)
+        if (!IsCurrentSelection(repo, selection)) return;
+        if (!silent)
         {
-            if (_queuedRefreshes.TryGetValue(key, out var waiting))
-            {
-                waiting.Silent &= silent;
-                return waiting.Completion.Task;
-            }
-            pending = new PendingRefresh(silent);
-            _queuedRefreshes.Add(key, pending);
+            ClearError();
+            StatusText = L.T("common.updating");
         }
 
-        _ = RunQueuedRefreshAsync(repo, selection, pending);
-        return pending.Completion.Task;
-    }
-
-    private async Task RunQueuedRefreshAsync(RepositoryItemViewModel repo, long selection, PendingRefresh pending)
-    {
-        try
-        {
-            await RunBusyAsync("", async () =>
-            {
-                bool silent;
-                lock (_queuedRefreshes)
-                {
-                    _queuedRefreshes.Remove((repo, selection));
-                    silent = pending.Silent;
-                }
-                if (!IsCurrentSelection(repo, selection)) return;
-                if (!silent)
-                {
-                    ClearError();
-                    StatusText = L.T("common.updating");
-                }
-
-                // Explicit refresh rediscovers project repositories: they may have been added or removed on disk.
-                await RefreshCoreAsync(repo, resolveMembers: !silent);
-                if (silent || !IsCurrentSelection(repo, selection) || !LoadedMembers.Any() || HasError) return;
-                var branches = LoadedMembers.SelectMany(m => m.State!.Branches).Where(b => b.Kind != BranchKind.Tag)
-                    .Select(b => (b.Kind, b.Name)).Distinct().Count();
-                StatusText = IsMultiRepository
-                    ? L.T("main.branchCountInRepositories", branches, _members.Count, L.Plural("plural.inRepositories", _members.Count))
-                    : L.T("main.branchCount", branches);
-            }, silent: true);
-            pending.Completion.SetResult();
-        }
-        catch (Exception ex)
-        {
-            lock (_queuedRefreshes)
-            {
-                var key = (repo, selection);
-                if (ReferenceEquals(_queuedRefreshes.GetValueOrDefault(key), pending)) _queuedRefreshes.Remove(key);
-            }
-            pending.Completion.SetException(ex);
-        }
+        // Explicit refresh rediscovers project repositories: they may have been added or removed on disk.
+        await RefreshCoreAsync(repo, resolveMembers: !silent);
+        if (silent || !IsCurrentSelection(repo, selection) || !LoadedMembers.Any() || HasError) return;
+        var branches = LoadedMembers.SelectMany(m => m.State!.Branches).Where(b => b.Kind != BranchKind.Tag)
+            .Select(b => (b.Kind, b.Name)).Distinct().Count();
+        StatusText = IsMultiRepository
+            ? L.T("main.branchCountInRepositories", branches, _members.Count, L.Plural("plural.inRepositories", _members.Count))
+            : L.T("main.branchCount", branches);
     }
 
     private Task RunBusyAsync(string status, Func<Task> action, bool silent = false) =>

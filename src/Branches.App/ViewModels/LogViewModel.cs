@@ -1,5 +1,4 @@
 using System.Collections.Specialized;
-using System.Text.RegularExpressions;
 using Branches.App.Git.Graph;
 using Branches.App.Models;
 using Branches.App.Services;
@@ -478,7 +477,7 @@ public sealed partial class LogViewModel : ObservableObject
         var selectedKeys = SelectedRows.Select(r => r.Key).ToList();
         bool replaced;
 
-        if (preserve && fresh.Count > 0 && Rows.Count >= fresh.Count && SameTopology(fresh))
+        if (preserve && fresh.Count > 0 && Rows.Count >= fresh.Count && SameTopology(Rows, fresh))
         {
             // Same commits in the same order: replace only rows whose labels or graph have changed.
             for (var i = 0; i < fresh.Count; i++)
@@ -510,10 +509,10 @@ public sealed partial class LogViewModel : ObservableObject
         return replaced;
     }
 
-    private bool SameTopology(List<CommitRowViewModel> fresh)
+    private static bool SameTopology(IReadOnlyList<CommitRowViewModel> current, IReadOnlyList<CommitRowViewModel> fresh)
     {
         for (var i = 0; i < fresh.Count; i++)
-            if (Rows[i].Key != fresh[i].Key || !Rows[i].Commit.Parents.SequenceEqual(fresh[i].Commit.Parents)) return false;
+            if (current[i].Key != fresh[i].Key || !current[i].Commit.Parents.SequenceEqual(fresh[i].Commit.Parents)) return false;
         return true;
     }
 
@@ -582,14 +581,8 @@ public sealed partial class LogViewModel : ObservableObject
         IsLoading = false;
     }
 
-    public LogQuery BuildQuery()
-    {
-        var text = IsHashLike(TextFilter) ? null : TextFilter.Trim();
-        var paths = PathFilter.Split([';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return new LogQuery(BranchRefs, string.IsNullOrEmpty(text) ? null : text,
-            string.IsNullOrWhiteSpace(AuthorFilter) ? null : AuthorFilter.Trim(),
-            SinceFilter?.Date, UntilFilter?.Date.AddDays(1).AddSeconds(-1), paths.Length == 0 ? null : paths);
-    }
+    public LogQuery BuildQuery() =>
+        LogQueryBuilder.Build(BranchRefs, TextFilter, AuthorFilter, PathFilter, SinceFilter, UntilFilter);
 
     /// <summary>Repositories included in loading, accounting for Repository and Branch filters.</summary>
     private List<LogSource> ActiveSources() =>
@@ -597,13 +590,9 @@ public sealed partial class LogViewModel : ObservableObject
             .Where(s => _branchSources is null || BranchRefs.Count == 0 || _branchSources.Contains(s.Path, PathUtil.Comparer))
             .ToList();
 
-    private string Signature(LogQuery query) => string.Join('\u001f',
-        string.Join(',', query.Refs), query.Text, query.Author, query.Since?.ToString("O"), query.Until?.ToString("O"),
-        string.Join(';', query.Paths ?? []), RepositoryFilter?.Path, _branchSources is null ? "" : string.Join(';', _branchSources));
+    private string Signature(LogQuery query) => LogQueryBuilder.Signature(query, RepositoryFilter?.Path, _branchSources);
 
-    private static readonly Regex HashPattern = new("^[0-9a-fA-F]{7,40}$", RegexOptions.Compiled);
-
-    public static bool IsHashLike(string text) => HashPattern.IsMatch(text.Trim());
+    public static bool IsHashLike(string text) => LogQueryBuilder.IsHashLike(text);
 
     private void OnRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
