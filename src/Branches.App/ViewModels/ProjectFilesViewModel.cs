@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Branches.App.Localization;
 using Branches.App.Services;
+using Branches.App.Styles;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Branches.App.ViewModels;
@@ -10,6 +11,9 @@ public sealed partial class ProjectFileNodeViewModel(ProjectFileEntry entry, Pro
     string? title = null, bool showPath = false) : ObservableObject
 {
     public ProjectFileEntry Entry { get; } = entry;
+    internal ProjectFileIcon? FileIcon { get; } = ProjectFileIcon.ForEntry(entry);
+    internal bool ShowGenericFolderIcon => Entry.IsDirectory && FileIcon is null;
+    internal bool ShowGenericFileIcon => !Entry.IsDirectory && FileIcon is null;
     public string Name => title ?? Entry.Name;
     public ProjectFileNodeViewModel? Parent { get; } = parent;
     public int Depth => Parent is null ? 0 : Parent.Depth + 1;

@@ -3,12 +3,15 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Branches.App.Models;
 using Branches.App.Services;
+using Branches.App.Styles;
 using Branches.App.ViewModels;
 using Branches.App.Views;
+using IconPath = Avalonia.Controls.Shapes.Path;
 
 namespace Branches.Tests;
 
@@ -81,6 +84,130 @@ public sealed class ProjectFilesDesignTests
         }
         finally { window.Close(); }
     }
+
+    [AvaloniaFact]
+    public void LanguageAndComponentFormatsHaveTheirOwnFileGlyphs()
+    {
+        string[] names =
+        [
+            "App.vue", "Screen.TSX", "Form.jsx", "index.ts", "index.js", "Card.svelte", "Page.astro",
+            "Login.razor", "main.go", "Main.java", "main.rs", "main.c", "Main.CPP", "App.mm", "main.py",
+            "Main.kt", "App.swift", "app.rb", "index.php", "main.dart", "Program.fs", "Main.scala",
+            "build.gradle", "main.pl", "main.lua", "analysis.r", "main.jl", "app.ex", "app.erl",
+            "init.el", "app.clj", "main.ml", "main.hs", "main.zig", "main.nim", "main.cr",
+            "main.d", "main.pas", "Main.vb", "main.f90", "main.cob", "main.asm", "setup.ps1",
+            "query.sql", "query.graphql", "service.proto", "options.toml"
+        ];
+        var nodes = names.Select(name => new ProjectFileNodeViewModel(new("src/" + name, false))).ToArray();
+        var geometries = new HashSet<Geometry>();
+        foreach (var node in nodes)
+        {
+            Assert.NotNull(node.FileIcon);
+            var geometry = node.FileIcon.Geometry;
+            Assert.True(geometry.Bounds is { Width: > 0, Height: > 0 }, node.Name);
+            Assert.True(geometries.Add(geometry), node.Name);
+        }
+        Assert.Same(nodes[12].FileIcon, ProjectFileIcon.ForEntry(new("include/vector.hpp", false)));
+
+        using var vm = new ProjectFilesViewModel(new ProjectFilesService());
+        vm.Rows.AddRange(nodes[..20]);
+        var view = new ProjectFilesView { DataContext = vm };
+        var window = new Window { Width = 300, Height = 680, Content = view };
+        try
+        {
+            window.Show();
+            DesignSystemTests.Settle(window);
+            var list = view.FindControl<ListBox>("ProjectFilesList")!;
+            foreach (var node in vm.Rows)
+            {
+                var icon = VisibleEntryIcon(list, node);
+                Assert.Same(node.FileIcon!.Geometry, icon.Data);
+                Assert.Same(node.FileIcon.Brush, icon.Stroke);
+            }
+            DesignSnapshots.Save(window, "files", "language-icons.png");
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void CommonFolderNamesGetDistinctGlyphsAndUnknownFoldersKeepTheDefault()
+    {
+        using var vm = new ProjectFilesViewModel(new ProjectFilesService());
+        string[] names = ["app", "services", "API", "assets", "pages", "types", "utils", "src",
+            "components", "tests", "config", "docs", "styles", "scripts", "packages", "NGINX", "node_modules",
+            "docker", "infra", "db", "migrations", "dist", "locales", ".github"];
+        vm.Rows.AddRange(names.Select(name => new ProjectFileNodeViewModel(new($"project/{name}", true))).ToArray());
+        var unknown = new ProjectFileNodeViewModel(new("project/archive.custom", true));
+        vm.Rows.Add(unknown);
+        var view = new ProjectFilesView { DataContext = vm };
+        var window = new Window { Width = 300, Height = 800, Content = view };
+        try
+        {
+            window.Show();
+            DesignSystemTests.Settle(window);
+            var list = view.FindControl<ListBox>("ProjectFilesList")!;
+            var glyphs = new HashSet<Geometry>();
+            foreach (var node in vm.Rows.Take(names.Length))
+            {
+                var icon = VisibleEntryIcon(list, node);
+                Assert.Same(node.FileIcon!.Brush, icon.Stroke);
+                Assert.True(glyphs.Add(Assert.IsAssignableFrom<Geometry>(icon.Data)));
+            }
+            Assert.Same(DesignResources.Get<Geometry>("IconFolder"), VisibleEntryIcon(list, unknown).Data);
+            Assert.Same(vm.Rows[2].FileIcon, ProjectFileIcon.ForEntry(new("another/controllers", true)));
+            Assert.Same(vm.Rows.Single(node => node.Name == "packages").FileIcon, ProjectFileIcon.ForEntry(new("monorepo/pkgs", true)));
+            Assert.Null(ProjectFileIcon.ForEntry(new("monorepo/nginx", false)));
+            Assert.Null(ProjectFileIcon.ForEntry(new("another/API", false)));
+            DesignSnapshots.Save(window, "files", "folder-icons.png");
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void FileIconsUseTypeColorsAndKeepFolderAndGenericGlyphs()
+    {
+        using var vm = new ProjectFilesViewModel(new ProjectFilesService());
+        (string Name, Color Color)[] typed =
+        [
+            ("Program.cs", ThemePalette.FileIcons.CSharp), ("index.TS", ThemePalette.FileIcons.TypeScript),
+            ("app.js", ThemePalette.FileIcons.JavaScript), ("script.py", ThemePalette.FileIcons.Python),
+            ("index.html", ThemePalette.FileIcons.Html), ("site.css", ThemePalette.FileIcons.Css),
+            ("package.json", ThemePalette.FileIcons.Json), ("ci.yml", ThemePalette.FileIcons.Yaml),
+            ("Build.props", ThemePalette.FileIcons.Xml), ("README.md", ThemePalette.FileIcons.Markdown),
+            ("photo.png", ThemePalette.FileIcons.Image), ("archive.tar.gz", ThemePalette.FileIcons.Archive),
+            ("notes.txt", ThemePalette.FileIcons.Text), ("build.sh", ThemePalette.FileIcons.Shell),
+            ("dockerfile", ThemePalette.FileIcons.Docker), ("Makefile", ThemePalette.FileIcons.Make),
+            (".GITIGNORE", ThemePalette.FileIcons.Git)
+        ];
+        vm.Rows.AddRange(typed.Select(file => new ProjectFileNodeViewModel(new(file.Name, false))).ToArray());
+        vm.Rows.AddRange([new(new("data.unknown", false)), new(new("LICENSE", false)), new(new("folder.cs", true))]);
+        var view = new ProjectFilesView { DataContext = vm };
+        var window = new Window { Width = 300, Height = 740, Content = view };
+        try
+        {
+            vm.SelectedRow = vm.Rows[0];
+            window.Show();
+            DesignSystemTests.Settle(window);
+            DesignSnapshots.Save(window, "files", "file-type-icons.png");
+
+            var list = view.FindControl<ListBox>("ProjectFilesList")!;
+            var glyphs = new HashSet<Geometry>();
+            foreach (var (name, color) in typed)
+            {
+                var icon = VisibleEntryIcon(list, vm.Rows.Single(node => node.Name == name));
+                Assert.Equal(color, Assert.IsAssignableFrom<ISolidColorBrush>(icon.Stroke).Color);
+                Assert.True(glyphs.Add(Assert.IsAssignableFrom<Geometry>(icon.Data)));
+            }
+            Assert.Same(DesignResources.Get<Geometry>("IconFile"), VisibleEntryIcon(list, vm.Rows[^3]).Data);
+            Assert.Same(DesignResources.Get<Geometry>("IconFile"), VisibleEntryIcon(list, vm.Rows[^2]).Data);
+            Assert.Same(DesignResources.Get<Geometry>("IconFolder"), VisibleEntryIcon(list, vm.Rows[^1]).Data);
+        }
+        finally { window.Close(); }
+    }
+
+    private static IconPath VisibleEntryIcon(ListBox list, ProjectFileNodeViewModel node) =>
+        Row(list, node).GetVisualDescendants().OfType<Viewbox>().Last()
+            .GetVisualDescendants().OfType<IconPath>().Single(icon => icon.IsEffectivelyVisible);
 
     private static void CheckRows(Window window, ProjectFilesViewModel vm, double height)
     {

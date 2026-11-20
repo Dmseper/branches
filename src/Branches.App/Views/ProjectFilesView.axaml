@@ -65,8 +65,10 @@
                 </Border>
                 <Viewbox x:Name="EntryIcon" Grid.Column="1" Classes="iconFrame" Margin="{StaticResource GapRightIcon}">
                   <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                    <Path Classes="ico" Data="{StaticResource IconFolder}" IsVisible="{Binding Entry.IsDirectory}" />
-                    <Path Classes="ico" Data="{StaticResource IconFile}" IsVisible="{Binding !Entry.IsDirectory}" />
+                    <Path Classes="ico" Data="{StaticResource IconFolder}" IsVisible="{Binding ShowGenericFolderIcon}" />
+                    <Path Classes="ico" Data="{StaticResource IconFile}" IsVisible="{Binding ShowGenericFileIcon}" />
+                    <Path Classes="ico" Data="{Binding FileIcon.Geometry}" Stroke="{Binding FileIcon.Brush}"
+                          IsVisible="{Binding !!FileIcon}" />
                   </Canvas>
                 </Viewbox>
                 <TextBlock x:Name="EntryName" Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
