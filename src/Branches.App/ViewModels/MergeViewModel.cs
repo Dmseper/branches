@@ -133,7 +133,7 @@ public sealed partial class MergeConflictState(MergeConflictViewModel owner) : O
 /// Accept All Yours / All Theirs, and saving the result while marking the file resolved.
 /// Binary files and deletion conflicts can be resolved only by choosing a side.
 /// </summary>
-public sealed partial class MergeViewModel(IGitService git, string repositoryPath, string file, Func<Task>? resolved = null) : ObservableObject
+public sealed partial class MergeViewModel(IGitMergeService git, string repositoryPath, string file, Func<Task>? resolved = null) : ObservableObject
 {
     private MergeDocument? _document;
     private MergeConflictData? _data;

@@ -9,12 +9,16 @@ public interface IRepositoryStateReader
     Task<RepositoryState> GetStateAsync(string path, CancellationToken cancellationToken = default);
 }
 
-public interface IGitHistoryReader
+public interface IGitCommitDetailsReader
+{
+    /// <summary>Commit metadata and changed files relative to parent <paramref name="parentIndex"/>, or the empty tree for a root commit.</summary>
+    Task<CommitDetails> GetCommitDetailsAsync(string path, string hash, int parentIndex = 0, CancellationToken cancellationToken = default);
+}
+
+public interface IGitHistoryReader : IGitCommitDetailsReader
 {
     /// <summary>A log page of <paramref name="take"/> commits after skipping <paramref name="skip"/>, in <c>--date-order</c> order.</summary>
     Task<LogPage> GetLogAsync(string path, LogQuery query, int skip, int take, CancellationToken cancellationToken = default);
-    /// <summary>Commit metadata and changed files relative to parent <paramref name="parentIndex"/>, or the empty tree for a root commit.</summary>
-    Task<CommitDetails> GetCommitDetailsAsync(string path, string hash, int parentIndex = 0, CancellationToken cancellationToken = default);
     /// <summary>Branches, remote branches, and tags containing a commit, using short names and excluding internal origin/HEAD references.</summary>
     Task<IReadOnlyList<string>> GetContainingRefsAsync(string path, string hash, CancellationToken cancellationToken = default);
     /// <summary>

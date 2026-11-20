@@ -118,7 +118,7 @@ public sealed partial class ChangeNodeViewModel : ObservableObject
 /// New (untracked) files are unchecked by default; changes are checked. File selections and partial block selections
 /// persist while the file remains in the list.
 /// </summary>
-public sealed partial class CommitPanelViewModel(IGitService git, Func<IReadOnlyList<ProjectMember>> members) : ObservableObject
+public sealed partial class CommitPanelViewModel(IGitCommitReader git, Func<IReadOnlyList<ProjectMember>> members) : ObservableObject
 {
     private readonly Dictionary<string, bool?> _checked = new(StringComparer.Ordinal);
     private sealed record PartialSelection(IReadOnlyCollection<int> Hunks, string? Fingerprint);

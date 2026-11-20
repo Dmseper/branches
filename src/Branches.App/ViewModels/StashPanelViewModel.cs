@@ -52,7 +52,7 @@ public sealed record StashFileViewModel(ChangedFile File, DiffDocument? Diff)
 /// Stash and Shelf window (like IDEA's Stash/Shelf tabs): stashes from all project repositories and the application's shelf;
 /// the selected entry shows a file list with change previews.
 /// </summary>
-public sealed partial class StashPanelViewModel(IGitService git, Func<IReadOnlyList<ProjectMember>> members) : ObservableObject
+public sealed partial class StashPanelViewModel(IGitStashReader git, Func<IReadOnlyList<ProjectMember>> members) : ObservableObject
 {
     private int _generation;
     private int _filesGeneration;

@@ -39,6 +39,50 @@ public static class NameStatusParser
     }
 }
 
+internal static class WorkingStatusParser
+{
+    /// <summary>
+    /// Parses <c>status --porcelain=v2 -z</c>: "1 XY …" is a change; "2 XY … path\0oldpath" is a rename;
+    /// "u XY …" is a conflict; "? path" is an untracked file. Ignored entries ("!") are hidden.
+    /// </summary>
+    public static IReadOnlyList<WorkingChange> Parse(string output)
+    {
+        var changes = new List<WorkingChange>();
+        var entries = output.Split('\0');
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var entry = entries[i];
+            if (entry.Length < 2) continue;
+            switch (entry[0])
+            {
+                case '1':
+                {
+                    var fields = entry.Split(' ', 9);
+                    if (fields.Length == 9) changes.Add(new WorkingChange(fields[8], fields[1][0], fields[1][1]));
+                    break;
+                }
+                case '2':
+                {
+                    var fields = entry.Split(' ', 10);
+                    var old = i + 1 < entries.Length ? entries[++i] : null;
+                    if (fields.Length == 10) changes.Add(new WorkingChange(fields[9], fields[1][0], fields[1][1], old));
+                    break;
+                }
+                case 'u':
+                {
+                    var fields = entry.Split(' ', 11);
+                    if (fields.Length == 11) changes.Add(new WorkingChange(fields[10], fields[1][0], fields[1][1]));
+                    break;
+                }
+                case '?':
+                    changes.Add(new WorkingChange(entry[2..], '?', '?'));
+                    break;
+            }
+        }
+        return changes.OrderBy(c => c.Path, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+}
+
 public static class CommitDetailsParser
 {
     private const char FieldSeparator = '\u001f';

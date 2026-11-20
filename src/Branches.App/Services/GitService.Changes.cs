@@ -18,46 +18,7 @@ public sealed partial class GitService
         return ParseStatus(result.StandardOutput);
     }
 
-    /// <summary>
-    /// Parses <c>status --porcelain=v2 -z</c>: "1 XY …" is a change; "2 XY … path\0oldpath" is a rename;
-    /// "u XY …" is a conflict; "? path" is an untracked file. Ignored entries ("!") are hidden.
-    /// </summary>
-    public static IReadOnlyList<WorkingChange> ParseStatus(string output)
-    {
-        var changes = new List<WorkingChange>();
-        var entries = output.Split('\0');
-        for (var i = 0; i < entries.Length; i++)
-        {
-            var entry = entries[i];
-            if (entry.Length < 2) continue;
-            switch (entry[0])
-            {
-                case '1':
-                {
-                    var fields = entry.Split(' ', 9);
-                    if (fields.Length == 9) changes.Add(new WorkingChange(fields[8], fields[1][0], fields[1][1]));
-                    break;
-                }
-                case '2':
-                {
-                    var fields = entry.Split(' ', 10);
-                    var old = i + 1 < entries.Length ? entries[++i] : null;
-                    if (fields.Length == 10) changes.Add(new WorkingChange(fields[9], fields[1][0], fields[1][1], old));
-                    break;
-                }
-                case 'u':
-                {
-                    var fields = entry.Split(' ', 11);
-                    if (fields.Length == 11) changes.Add(new WorkingChange(fields[10], fields[1][0], fields[1][1]));
-                    break;
-                }
-                case '?':
-                    changes.Add(new WorkingChange(entry[2..], '?', '?'));
-                    break;
-            }
-        }
-        return changes.OrderBy(c => c.Path, StringComparer.OrdinalIgnoreCase).ToList();
-    }
+    public static IReadOnlyList<WorkingChange> ParseStatus(string output) => WorkingStatusParser.Parse(output);
 
     /// <summary>The raw working-tree diff against HEAD, including staged changes, used to extract hunks for partial commits.</summary>
     public async Task<string> GetWorkingFileDiffAsync(string path, string file, CancellationToken cancellationToken = default)
@@ -87,11 +48,10 @@ public sealed partial class GitService
     {
         if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException(L.T("history.emptyMessage"));
         var all = await GetWorkingChangesAsync(path, cancellationToken);
-        var chosen = selection.WholeFiles.Select(f => f.Path).Concat(selection.PartialFiles.Select(p => p.File.Path)).ToHashSet(StringComparer.Ordinal);
         if (selection.IsEmpty && !amend) throw new ArgumentException(L.T("changes.nothingSelected"));
 
         // 1. Unstage unselected files while preserving their working-tree changes.
-        var unstage = all.Where(c => c.IsStaged && !chosen.Contains(c.Path)).SelectMany(c => c.OldPath is { } old ? new[] { c.Path, old } : [c.Path]).ToList();
+        var unstage = CommitCommands.UnselectedStagedPaths(all, selection);
         if (unstage.Count > 0) await RestoreStagedAsync(path, unstage, cancellationToken);
 
         // 2. Partially selected files: reset the index version to HEAD, then apply only selected hunks.
@@ -114,20 +74,12 @@ public sealed partial class GitService
             }
 
             // 3. Fully selected new files must be known to git before commit --include will accept them.
-            var untracked = selection.WholeFiles.Where(f => f.IsUntracked).Select(f => f.Path).ToList();
+            var untracked = CommitCommands.UntrackedPaths(selection);
             if (untracked.Count > 0) await RequireAsync(path, ["--literal-pathspecs", "add", "--", .. untracked], L.T("git.failedStageChanges"), cancellationToken);
 
             const string messageFile = "commit-message";
             await File.WriteAllTextAsync(Path.Combine(folder, messageFile), message.Replace("\r\n", "\n"), new UTF8Encoding(false), cancellationToken);
-            var args = new List<string> { "--literal-pathspecs", "commit", "--cleanup=whitespace", "-F", nativeFolder + "/" + messageFile };
-            if (amend) args.Add("--amend");
-            var whole = selection.WholeFiles.Where(f => !f.IsUntracked).SelectMany(f => f.OldPath is { } old ? new[] { f.Path, old } : [f.Path]).ToList();
-            if (whole.Count > 0)
-            {
-                args.Add("--include");
-                args.Add("--");
-                args.AddRange(whole);
-            }
+            var args = CommitCommands.BuildCommitArguments(selection, nativeFolder + "/" + messageFile, amend);
             await RequireAsync(path, args, L.T("git.failedCommitChanges"), cancellationToken, LongTimeout);
         }
         finally
@@ -154,7 +106,7 @@ public sealed partial class GitService
     /// </summary>
     public async Task RollbackAsync(string path, IReadOnlyList<WorkingChange> changes, CancellationToken cancellationToken = default)
     {
-        var tracked = changes.Where(c => !c.IsUntracked).SelectMany(c => c.OldPath is { } old ? new[] { c.Path, old } : [c.Path])
+        var tracked = CommitCommands.PathsIncludingRenameSources(changes.Where(c => !c.IsUntracked))
             .Distinct(StringComparer.Ordinal).ToList();
         var untracked = changes.Where(c => c.IsUntracked).Select(c => c.Path).ToList();
         if (tracked.Count > 0)
