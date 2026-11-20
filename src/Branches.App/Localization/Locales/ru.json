@@ -471,6 +471,8 @@
     "paths": "Пути",
     "repositoryNoCommitsYet": "В репозитории пока нет коммитов",
     "to": "по {0:dd.MM.yyyy}",
+    "commitPublished": "Есть в удалённой ветке",
+    "commitUnpushed": "Только в локальной истории",
     "today": "Сегодня {0}",
     "yesterday": "Вчера {0}"
   },

@@ -471,6 +471,8 @@
     "paths": "Pfade",
     "repositoryNoCommitsYet": "Das Repository hat noch keine Commits",
     "to": "bis {0:dd.MM.yyyy}",
+    "commitPublished": "In einem Remote-Tracking-Branch vorhanden",
+    "commitUnpushed": "Nur im lokalen Verlauf",
     "today": "Heute {0}",
     "yesterday": "Gestern {0}"
   },

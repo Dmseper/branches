@@ -134,7 +134,9 @@ public sealed partial class GitService : IGitService
 
         var result = await RequireAsync(path, args, L.T("git.failedReadCommitLog"), cancellationToken, _logTimeout);
         var commits = LogParser.Parse(result.StandardOutput);
-        return commits.Count > take ? new LogPage(commits.Take(take).ToList(), true) : new LogPage(commits, false);
+        var hasMore = commits.Count > take;
+        var page = hasMore ? commits.Take(take).ToList() : commits;
+        return new LogPage(await MarkLogPublicationAsync(path, page, cancellationToken), hasMore);
     }
 
     public async Task<CommitDetails> GetCommitDetailsAsync(string path, string hash, int parentIndex = 0, CancellationToken cancellationToken = default)

@@ -19,12 +19,12 @@ internal sealed class MergedLog(IGitHistoryReader git, IReadOnlyList<LogSource> 
         public List<CommitInfo> Buffer { get; } = [];
         public bool HasMore { get; set; } = true;
         public GraphLayoutBuilder Layout { get; } = new();
-        public (int Column, int Color)[] Bottom { get; set; } = [];
+        public (int Column, int Color, bool IsUnpushed)[] Bottom { get; set; } = [];
         public int Width { get; set; } = 1;
     }
 
     /// <param name="StartsRun">First row in a run of commits from its repository: the repository column displays its name here.</param>
-    public sealed record Raw(CommitInfo Commit, Cursor Cursor, GraphRow Graph, (int Column, int Color)[][] Foreign, bool StartsRun);
+    public sealed record Raw(CommitInfo Commit, Cursor Cursor, GraphRow Graph, (int Column, int Color, bool IsUnpushed)[][] Foreign, bool StartsRun);
 
     public sealed record Row(CommitInfo Commit, LogSource Source, GraphRow Graph, bool StartsRun);
 
@@ -52,9 +52,9 @@ internal sealed class MergedLog(IGitHistoryReader git, IReadOnlyList<LogSource> 
 
             var commit = next.Buffer[0];
             next.Buffer.RemoveAt(0);
-            var graph = next.Layout.Add([new GraphCommit(commit.Hash, commit.Parents)])[0];
+            var graph = next.Layout.Add([new GraphCommit(commit.Hash, commit.Parents, commit.Publication == CommitPublication.LocalOnly)])[0];
             var foreign = _cursors.Select(c => c == next ? [] : c.Bottom).ToArray();
-            next.Bottom = Continuing(graph);
+            next.Bottom = next.Layout.ContinuingLanes();
             next.Width = Math.Max(next.Width, graph.ColumnCount);
             var raw = new Raw(commit, next, graph, foreign, StartsRun: _raw.Count == 0 || _raw[^1].Cursor != next);
             _raw.Add(raw);
@@ -70,14 +70,6 @@ internal sealed class MergedLog(IGitHistoryReader git, IReadOnlyList<LogSource> 
         cursor.Skip += page.Commits.Count;
         cursor.HasMore = page.HasMore;
     }
-
-    /// <summary>Lanes continuing below the row: used to draw through-lines in rows belonging to other repositories.</summary>
-    private static (int Column, int Color)[] Continuing(GraphRow row) =>
-        row.Segments
-            .Where(s => s.Kind is SegmentKind.PassThrough or SegmentKind.FromNode or SegmentKind.Shift)
-            .Select(s => (s.ToColumn, s.Color))
-            .DistinctBy(l => l.ToColumn)
-            .ToArray();
 
     public IEnumerable<Row> Compose(IEnumerable<Raw> rows)
     {
@@ -105,8 +97,8 @@ internal sealed class MergedLog(IGitHistoryReader git, IReadOnlyList<LogSource> 
             segments.Add(s with { FromColumn = s.FromColumn + own, ToColumn = s.ToColumn + own, Color = s.Color + colorShift });
         for (var other = 0; other < raw.Foreign.Length; other++)
         {
-            foreach (var (column, color) in raw.Foreign[other])
-                segments.Add(new GraphSegment(SegmentKind.PassThrough, column + offsets[other], column + offsets[other], color + other * 3));
+            foreach (var (column, color, isUnpushed) in raw.Foreign[other])
+                segments.Add(new GraphSegment(SegmentKind.PassThrough, column + offsets[other], column + offsets[other], color + other * 3, isUnpushed));
         }
         return new GraphRow(raw.Graph.Hash, raw.Graph.NodeColumn + own, raw.Graph.NodeColor + colorShift, segments, total);
     }

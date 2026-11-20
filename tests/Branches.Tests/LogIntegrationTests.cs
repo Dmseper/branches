@@ -1,5 +1,6 @@
 using Branches.App.Models;
 using Branches.App.Services;
+using Branches.App.ViewModels;
 
 namespace Branches.Tests;
 
@@ -44,6 +45,41 @@ public sealed class LogIntegrationTests : IDisposable
                 Assert.True(order[parent] > order[commit.Hash], $"{commit.Subject} должен идти раньше родителя");
         Assert.Equal("M: merge feature", page.Commits[0].Subject);
         Assert.Equal(2, page.Commits[0].Parents.Count);
+    }
+
+    [Fact]
+    public async Task PublicationFollowsRemoteAncestryAndRefreshesAlreadyLoadedPagesAfterPush()
+    {
+        var repo = CreateHistory();
+        var remote = Path.Combine(_root, "origin.git");
+        TestGit.Run(repo, "init", "--bare", remote);
+        TestGit.Run(repo, "remote", "add", "origin", remote);
+        TestGit.Run(repo, "push", "origin", "main^1:refs/heads/main");
+
+        var log = new LogViewModel(_git, pageSize: 1);
+        log.SetRepository(repo);
+        await log.ReloadAsync();
+        for (var i = 0; i < 3; i++) await log.LoadMoreAsync();
+
+        Assert.Equal(4, log.Rows.Count);
+        Assert.False(log.HasMore);
+        Assert.Equal(CommitPublication.LocalOnly, log.Rows.Single(row => row.Subject.StartsWith("M:")).Commit.Publication);
+        var feature = log.Rows.Single(row => row.Subject.StartsWith("f1:"));
+        Assert.Contains(feature.Graph.Segments, segment => segment.IsUnpushed);
+        var ancestor = log.Rows.Single(row => row.Subject.StartsWith("c1:"));
+        Assert.Equal(CommitPublication.Published, ancestor.Commit.Publication);
+        Assert.DoesNotContain(ancestor.Commit.Refs, reference => reference.Kind == RefKind.RemoteBranch);
+        var filtered = await _git.GetLogAsync(repo, new LogQuery([], Text: "(RFS-1)"), 0, 1);
+        Assert.Equal(CommitPublication.LocalOnly, Assert.Single(filtered.Commits).Publication);
+
+        log.SelectedRow = feature;
+        TestGit.Run(repo, "push", "origin", "main");
+        await log.ReloadAsync(preserve: true);
+
+        Assert.Equal(4, log.Rows.Count);
+        Assert.All(log.Rows, row => Assert.Equal(CommitPublication.Published, row.Commit.Publication));
+        Assert.DoesNotContain(log.Rows.SelectMany(row => row.Graph.Segments), segment => segment.IsUnpushed);
+        Assert.Equal(feature.Key, log.SelectedRow?.Key);
     }
 
     [Fact]

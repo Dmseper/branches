@@ -169,7 +169,7 @@ public sealed class MergedLogTests
     {
         var git = Git(new()
         {
-            [A] = [Commit("a1", 1, "a2"), Commit("a2", 10)],
+            [A] = [Commit("a1", 1, "a2") with { Publication = CommitPublication.LocalOnly }, Commit("a2", 10)],
             [B] = [Commit("b1", 5, "b2"), Commit("b2", 20)]
         });
         var log = await LoadAsync(git);
@@ -178,7 +178,8 @@ public sealed class MergedLogTests
         Assert.Equal(0, log.Rows[0].Graph.NodeColumn);
         Assert.Equal(1, log.Rows[1].Graph.NodeColumn);
         // In row b1, repository A's line (from a1 to a2) passes through column 0.
-        Assert.Contains(log.Rows[1].Graph.Segments, s => s is { Kind: SegmentKind.PassThrough, FromColumn: 0, ToColumn: 0 });
+        Assert.Contains(log.Rows[1].Graph.Segments, s => s is { Kind: SegmentKind.PassThrough, FromColumn: 0, ToColumn: 0, IsUnpushed: true });
+        Assert.Contains(log.Rows[1].Graph.Segments, s => s is { Kind: SegmentKind.FromNode, FromColumn: 1, IsUnpushed: false });
         Assert.Equal(2, log.Metrics.Columns);
     }
 

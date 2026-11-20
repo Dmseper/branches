@@ -2,6 +2,8 @@ namespace Branches.App.Models;
 
 public enum RefKind { Head, LocalBranch, RemoteBranch, Tag }
 
+public enum CommitPublication { Unknown, Published, LocalOnly }
+
 /// <summary>A reference pointing to a commit (a graph label): HEAD, a branch, a remote branch, or a tag.</summary>
 public sealed record CommitRef(RefKind Kind, string Name, bool IsCurrent = false);
 
@@ -15,6 +17,7 @@ public sealed record CommitInfo(
     string Subject)
 {
     public string ShortHash => Hash.Length > 8 ? Hash[..8] : Hash;
+    public CommitPublication Publication { get; init; }
 }
 
 /// <summary>

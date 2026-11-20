@@ -23,6 +23,22 @@ public sealed class GraphLayoutTests
     }
 
     [Fact]
+    public void LocalEdgeKeepsItsHighlightAcrossPagesAndEndsAtThePublishedNode()
+    {
+        var layout = new GraphLayoutBuilder();
+        var first = Assert.Single(layout.Add([new GraphCommit("local", ["shared"], IsUnpushed: true)]));
+        Assert.True(Assert.Single(first.Segments).IsUnpushed);
+
+        var rest = layout.Add([C("other", "upstream"), C("shared", "root"), C("upstream", "root"), C("root")]);
+        Assert.Contains(rest[0].Segments, s => s is { Kind: SegmentKind.PassThrough, IsUnpushed: true });
+        Assert.Contains(rest[0].Segments, s => s is { Kind: SegmentKind.FromNode, IsUnpushed: false });
+        Assert.Contains(rest[1].Segments, s => s is { Kind: SegmentKind.ToNode, IsUnpushed: true });
+        Assert.Contains(rest[1].Segments, s => s is { Kind: SegmentKind.FromNode, IsUnpushed: false });
+        Assert.DoesNotContain(rest.Skip(2).SelectMany(row => row.Segments), s => s.IsUnpushed);
+        AssertContinuity([first, .. rest]);
+    }
+
+    [Fact]
     public void MergedBranch_UsesSecondColumnAndGetsItsOwnColor()
     {
         var rows = Layout(C("M", "c2", "f1"), C("f1", "c1"), C("c2", "c1"), C("c1"));

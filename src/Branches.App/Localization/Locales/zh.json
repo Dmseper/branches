@@ -471,6 +471,8 @@
     "paths": "路径",
     "repositoryNoCommitsYet": "仓库中还没有提交",
     "to": "至 {0:yyyy-MM-dd}",
+    "commitPublished": "已包含在远程跟踪分支中",
+    "commitUnpushed": "仅存在于本地历史记录中",
     "today": "今天 {0}",
     "yesterday": "昨天 {0}"
   },

@@ -471,6 +471,8 @@
     "paths": "Paths",
     "repositoryNoCommitsYet": "The repository has no commits yet",
     "to": "to {0:dd.MM.yyyy}",
+    "commitPublished": "Present in a remote-tracking branch",
+    "commitUnpushed": "Only in local history",
     "today": "Today {0}",
     "yesterday": "Yesterday {0}"
   },

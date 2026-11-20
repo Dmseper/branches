@@ -471,6 +471,8 @@
     "paths": "Rutas",
     "repositoryNoCommitsYet": "El repositorio aún no tiene commits",
     "to": "hasta {0:dd/MM/yyyy}",
+    "commitPublished": "Presente en una rama de seguimiento remoto",
+    "commitUnpushed": "Solo en el historial local",
     "today": "Hoy {0}",
     "yesterday": "Ayer {0}"
   },

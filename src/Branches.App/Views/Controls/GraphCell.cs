@@ -21,11 +21,15 @@ public sealed class GraphCell : Control
     private const double NodeRadius = 4;
 
     // Branch colors come from the theme palette.
-    private static readonly IBrush[] Brushes = ThemePalette.GraphLanes.Select(c => (IBrush)new ImmutableSolidColorBrush(c)).ToArray();
+    private static readonly IImmutableBrush[] Brushes = ThemePalette.GraphLanes
+        .Select(color => (IImmutableBrush)new ImmutableSolidColorBrush(color)).ToArray();
 
-    private static readonly IPen[] Pens = Brushes
-        .Select(b => (IPen)new Pen(b, 1.7, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round))
-        .ToArray();
+    private static readonly ImmutableDashStyle UnpushedDash = new([1.7, 2.4], 2.9);
+    private static readonly IPen[] Pens = Brushes.Select(brush => CreatePen(brush)).ToArray();
+    private static readonly IPen[] UnpushedPens = Brushes.Select(brush => CreatePen(brush, UnpushedDash)).ToArray();
+
+    private static IPen CreatePen(IImmutableBrush brush, ImmutableDashStyle? dash = null) =>
+        new ImmutablePen(brush, 1.7, dash, PenLineCap.Round, PenLineJoin.Round);
 
     static GraphCell()
     {
@@ -37,6 +41,12 @@ public sealed class GraphCell : Control
     {
         get => GetValue(RowProperty);
         set => SetValue(RowProperty, value);
+    }
+
+    internal static IPen PenFor(GraphSegment segment)
+    {
+        var pens = segment.IsUnpushed ? UnpushedPens : Pens;
+        return pens[segment.Color % pens.Length];
     }
 
     /// <summary>Line or circle color by layout index (modulo the palette size).</summary>
@@ -52,10 +62,9 @@ public sealed class GraphCell : Control
         var height = Bounds.Height;
         var middle = height / 2;
         var nodeX = ColumnX(row.NodeColumn);
-
         foreach (var segment in row.Segments)
         {
-            var pen = Pens[segment.Color % Pens.Length];
+            var pen = PenFor(segment);
             switch (segment.Kind)
             {
                 case SegmentKind.PassThrough:

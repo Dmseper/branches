@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Branches.App.Git.Graph;
 using Branches.App.Models;
 using Branches.App.ViewModels;
 using Branches.App.Views;
@@ -46,6 +47,40 @@ public sealed class LogUiTests
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
         }
+    }
+
+    [AvaloniaFact]
+    public async Task UnpushedGraphEdgesAreDashedWithTheSameColorAndThickness()
+    {
+        var commits = Merge();
+        commits[0] = commits[0] with { Publication = CommitPublication.LocalOnly };
+        commits[1] = commits[1] with { Publication = CommitPublication.Published };
+        var (window, _) = await OpenAsync(commits);
+        try
+        {
+            var labels = window.CommitLogContent.GetVisualDescendants().OfType<TextBlock>().ToList();
+            var local = labels.Single(label => label.Text == "merge");
+            var published = labels.Single(label => label.Text == "feature");
+            Assert.Same(local.Foreground, published.Foreground);
+            var cells = window.CommitLogContent.GetVisualDescendants().OfType<GraphCell>().ToList();
+            var merge = cells.Single(cell => cell.Row?.Hash == "m");
+            Assert.Equal(2, merge.Row!.Segments.Select(segment => segment.Color).Distinct().Count());
+            foreach (var segment in merge.Row.Segments)
+            {
+                Assert.True(segment.IsUnpushed);
+                var original = GraphCell.PenFor(segment with { IsUnpushed = false });
+                var dashed = GraphCell.PenFor(segment);
+                Assert.Same(original.Brush, dashed.Brush);
+                Assert.Equal(original.Thickness, dashed.Thickness);
+                Assert.Null(original.DashStyle);
+                Assert.NotEmpty(Assert.IsAssignableFrom<IEnumerable<double>>(dashed.DashStyle?.Dashes));
+            }
+            var boundary = cells.Single(cell => cell.Row?.Hash == "f").Row!;
+            Assert.Contains(boundary.Segments, segment => segment is { Kind: SegmentKind.ToNode, IsUnpushed: true });
+            Assert.Contains(boundary.Segments, segment => segment is { Kind: SegmentKind.FromNode, IsUnpushed: false });
+            DesignSnapshots.Save(window, "log", "commit-publication.png");
+        }
+        finally { window.Close(); }
     }
 
     /// <summary>During the initial log load, placeholder rows fill the empty space; they disappear when rows arrive.</summary>

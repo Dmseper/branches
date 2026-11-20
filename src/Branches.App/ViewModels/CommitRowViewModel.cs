@@ -160,7 +160,13 @@ public sealed class CommitRowViewModel
     public bool HasLabels => Labels.Count > 0;
     public string ToolTipText =>
         (ShowRepository ? $"{Source!.Name}{Environment.NewLine}" : "") +
-        $"{Commit.ShortHash} · {Commit.Author} <{Commit.Email}>{Environment.NewLine}{Commit.AuthorDate.ToLocalTime():dd.MM.yyyy HH:mm:ss}";
+        $"{Commit.ShortHash} · {Commit.Author} <{Commit.Email}>{Environment.NewLine}{Commit.AuthorDate.ToLocalTime():dd.MM.yyyy HH:mm:ss}" +
+        (Commit.Publication switch
+        {
+            CommitPublication.Published => Environment.NewLine + L.T("log.commitPublished"),
+            CommitPublication.LocalOnly => Environment.NewLine + L.T("log.commitUnpushed"),
+            _ => ""
+        });
 
     /// <summary>The commit's repository; in a project with multiple repositories, details, diffs, and actions target this repository.</summary>
     public LogSource? Source { get; }
@@ -183,6 +189,7 @@ public sealed class CommitRowViewModel
     /// <summary>Whether rendering data matches, so refresh replaces only changed rows.</summary>
     public bool SameAs(CommitInfo other, GraphRow graph) =>
         Commit.Hash == other.Hash && Commit.Subject == other.Subject &&
+        Commit.Publication == other.Publication &&
         Commit.Parents.SequenceEqual(other.Parents) && Commit.Refs.SequenceEqual(other.Refs) &&
         Graph.NodeColumn == graph.NodeColumn && Graph.Segments.SequenceEqual(graph.Segments);
 }

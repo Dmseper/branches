@@ -310,7 +310,9 @@ public sealed partial class LogViewModel : ObservableObject
             }
             else
             {
-                var page = await _git.GetLogAsync(path, query, 0, _pageSize, cts.Token);
+                // A push can change publication status on rows beyond the first page.
+                var count = preserve ? Math.Max(_pageSize, Rows.Count) : _pageSize;
+                var page = await _git.GetLogAsync(path, query, 0, count, cts.Token);
                 if (generation != _generation) return;
                 Error = null;
                 ApplyFirstPage(page, preserve);
@@ -366,7 +368,7 @@ public sealed partial class LogViewModel : ObservableObject
             var page = await _git.GetLogAsync(path, _loadedQuery, Rows.Count, _pageSize, token);
             if (generation != _generation) return;
             var stamp = _clock();
-            var graph = _layout.Add(page.Commits.Select(c => new GraphCommit(c.Hash, c.Parents)));
+            var graph = _layout.Add(page.Commits.Select(c => new GraphCommit(c.Hash, c.Parents, c.Publication == CommitPublication.LocalOnly)));
             var source = Sources[0];
             var appended = page.Commits.Select((c, i) => new CommitRowViewModel(c, graph[i], Metrics, stamp, source)).ToList();
             var first = Rows.Count;
@@ -462,12 +464,12 @@ public sealed partial class LogViewModel : ObservableObject
     private void ApplyFirstPage(LogPage page, bool preserve)
     {
         var layout = new GraphLayoutBuilder();
-        var graph = layout.Add(page.Commits.Select(c => new GraphCommit(c.Hash, c.Parents)));
+        var graph = layout.Add(page.Commits.Select(c => new GraphCommit(c.Hash, c.Parents, c.Publication == CommitPublication.LocalOnly)));
         var now = _clock();
         var source = Sources[0];
         var fresh = page.Commits.Select((c, i) => new CommitRowViewModel(c, graph[i], Metrics, now, source)).ToList();
         var replaced = ApplyRows(fresh, page.HasMore, preserve, graph.Count == 0 ? 1 : graph.Max(r => r.ColumnCount));
-        if (replaced) _layout = layout;
+        if (replaced || fresh.Count == Rows.Count) _layout = layout;
     }
 
     /// <summary>Returns true if rows were replaced entirely rather than updated in place.</summary>

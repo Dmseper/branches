@@ -1,7 +1,7 @@
 namespace Branches.App.Git.Graph;
 
 /// <summary>A commit containing only the data required for graph layout.</summary>
-public readonly record struct GraphCommit(string Hash, IReadOnlyList<string> Parents);
+public readonly record struct GraphCommit(string Hash, IReadOnlyList<string> Parents, bool IsUnpushed = false);
 
 public enum SegmentKind
 {
@@ -24,7 +24,8 @@ public enum SegmentKind
 /// <param name="FromColumn">For PassThrough and ToNode, the column at the top edge of the row.</param>
 /// <param name="ToColumn">For PassThrough, the same column; for FromNode, the column at the bottom edge of the row.</param>
 /// <param name="Color">Color index; rendering code takes it modulo the palette size.</param>
-public readonly record struct GraphSegment(SegmentKind Kind, int FromColumn, int ToColumn, int Color);
+/// <param name="IsUnpushed">Whether this part of the edge is carried by a local-only child commit.</param>
+public readonly record struct GraphSegment(SegmentKind Kind, int FromColumn, int ToColumn, int Color, bool IsUnpushed = false);
 
 /// <param name="NodeColumn">The column containing the commit circle.</param>
 /// <param name="ColumnCount">The number of columns occupied in this row (maximum index + 1).</param>
@@ -41,13 +42,21 @@ public sealed record GraphRow(string Hash, int NodeColumn, int NodeColor, IReadO
 /// </summary>
 public sealed class GraphLayoutBuilder
 {
-    private readonly record struct Lane(string Expected, int Color);
+    private readonly record struct Lane(string Expected, int Color, bool IsUnpushed);
 
     private readonly List<Lane?> _lanes = [];
     private int _nextColor;
 
     /// <summary>The number of currently open lanes, including those waiting for commits that may be outside the selected history.</summary>
     public int OpenLanes => _lanes.Count(l => l is not null);
+
+    internal (int Column, int Color, bool IsUnpushed)[] ContinuingLanes()
+    {
+        var result = new List<(int, int, bool)>();
+        for (var column = 0; column < _lanes.Count; column++)
+            if (_lanes[column] is { } lane) result.Add((column, lane.Color, lane.IsUnpushed));
+        return result.ToArray();
+    }
 
     public IReadOnlyList<GraphRow> Add(IEnumerable<GraphCommit> commits)
     {
@@ -84,12 +93,12 @@ public sealed class GraphLayoutBuilder
             if (_lanes[i] is not { } lane) continue;
             if (waiting.Contains(i))
             {
-                segments.Add(new GraphSegment(SegmentKind.ToNode, i, node, lane.Color));
+                segments.Add(new GraphSegment(SegmentKind.ToNode, i, node, lane.Color, lane.IsUnpushed));
             }
             else
             {
                 passIndex[i] = segments.Count;
-                segments.Add(new GraphSegment(SegmentKind.PassThrough, i, i, lane.Color));
+                segments.Add(new GraphSegment(SegmentKind.PassThrough, i, i, lane.Color, lane.IsUnpushed));
             }
             columns = Math.Max(columns, i + 1);
         }
@@ -113,18 +122,18 @@ public sealed class GraphLayoutBuilder
 
                 if (p == 0 && existing < 0)
                 {
-                    SetLane(node, new Lane(parent, color));
-                    segments.Add(new GraphSegment(SegmentKind.FromNode, node, node, color));
+                    SetLane(node, new Lane(parent, color, commit.IsUnpushed));
+                    segments.Add(new GraphSegment(SegmentKind.FromNode, node, node, color, commit.IsUnpushed));
                     continue;
                 }
 
                 if (p == 0 && existing > node && passIndex.TryGetValue(existing, out var passing))
                 {
                     // The first parent is already waiting in a lane to the right: fold it left into the node's lane, keeping the main line on the left.
-                    segments[passing] = new GraphSegment(SegmentKind.Shift, existing, node, color);
+                    segments[passing] = new GraphSegment(SegmentKind.Shift, existing, node, color, segments[passing].IsUnpushed);
                     _lanes[existing] = null;
-                    SetLane(node, new Lane(parent, color));
-                    segments.Add(new GraphSegment(SegmentKind.FromNode, node, node, color));
+                    SetLane(node, new Lane(parent, color, commit.IsUnpushed));
+                    segments.Add(new GraphSegment(SegmentKind.FromNode, node, node, color, commit.IsUnpushed));
                     continue;
                 }
 
@@ -132,22 +141,22 @@ public sealed class GraphLayoutBuilder
                 {
                     // The first parent is already waiting in a lane to the left: end the node's lane and connect the line to that lane.
                     ReleaseLane(node);
-                    segments.Add(new GraphSegment(SegmentKind.FromNode, node, existing, _lanes[existing]!.Value.Color));
+                    segments.Add(new GraphSegment(SegmentKind.FromNode, node, existing, _lanes[existing]!.Value.Color, commit.IsUnpushed));
                     columns = Math.Max(columns, existing + 1);
                     continue;
                 }
 
                 if (existing >= 0)
                 {
-                    segments.Add(new GraphSegment(SegmentKind.FromNode, node, existing, _lanes[existing]!.Value.Color));
+                    segments.Add(new GraphSegment(SegmentKind.FromNode, node, existing, _lanes[existing]!.Value.Color, commit.IsUnpushed));
                     columns = Math.Max(columns, existing + 1);
                     continue;
                 }
 
                 var slot = FirstFreeLane();
                 var newColor = _nextColor++;
-                SetLane(slot, new Lane(parent, newColor));
-                segments.Add(new GraphSegment(SegmentKind.FromNode, node, slot, newColor));
+                SetLane(slot, new Lane(parent, newColor, commit.IsUnpushed));
+                segments.Add(new GraphSegment(SegmentKind.FromNode, node, slot, newColor, commit.IsUnpushed));
                 columns = Math.Max(columns, slot + 1);
             }
         }
