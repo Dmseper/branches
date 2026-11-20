@@ -12,7 +12,7 @@ public partial class MainWindow : ICommitPanelHost
     private bool _changesRefreshing;
 
     /// <summary>
-    /// While the Commit or Stash window is open and the application is active, reread local changes every few seconds:
+    /// While a local-state panel is open and the application is active, reread changes every few seconds:
     /// the .git watcher does not see file edits in an editor.
     /// </summary>
     private void StartChangesTimer()
@@ -21,9 +21,15 @@ public partial class MainWindow : ICommitPanelHost
         _changesTimer.Tick += async (_, _) =>
         {
             // The previous check is still running (large repository or WSL); do not start another git status on top of it.
-            if (_changesRefreshing || !IsActive || _viewModel.IsBusy || !_viewModel.BranchesPanelVisible || !(_viewModel.IsCommitMode || _viewModel.IsStashMode)) return;
+            if (_changesRefreshing || !IsActive || _viewModel.IsBusy || !_viewModel.BranchesPanelVisible
+                || !(_viewModel.IsCommitMode || _viewModel.IsStashMode || _viewModel.IsFilesMode)) return;
             _changesRefreshing = true;
-            try { await GuardAsync(_viewModel.RefreshLeftPanelAsync); }
+            try
+            {
+                await GuardAsync(_viewModel.IsFilesMode
+                    ? _viewModel.ProjectFiles.RefreshGitStatusAsync
+                    : _viewModel.RefreshLeftPanelAsync);
+            }
             finally { _changesRefreshing = false; }
         };
         _changesTimer.Start();

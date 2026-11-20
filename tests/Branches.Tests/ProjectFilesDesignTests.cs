@@ -209,6 +209,49 @@ public sealed class ProjectFilesDesignTests
         Row(list, node).GetVisualDescendants().OfType<Viewbox>().Last()
             .GetVisualDescendants().OfType<IconPath>().Single(icon => icon.IsEffectivelyVisible);
 
+    [AvaloniaFact]
+    public void GitStatusColorsNamesAndPreservesTypeIconsAndSelection()
+    {
+        using var vm = Fixture();
+        var folder = vm.Rows[1];
+        folder.GitStatus = ProjectFileStatus.Modified;
+        (ProjectFileStatus Status, string Brush)[] statuses =
+        [
+            (ProjectFileStatus.Modified, "FileModifiedBrush"), (ProjectFileStatus.Added, "FileAddedBrush"),
+            (ProjectFileStatus.Renamed, "FileModifiedBrush"), (ProjectFileStatus.Deleted, "FileDeletedBrush"),
+            (ProjectFileStatus.Untracked, "FileDeletedBrush"), (ProjectFileStatus.Conflicted, "FileDeletedBrush")
+        ];
+        var files = statuses.Select((entry, index) =>
+            new ProjectFileNodeViewModel(new($"File{index + 1}.cs", false), vm.Rows[0]) { GitStatus = entry.Status }).ToArray();
+        vm.Rows.AddRange(files);
+        vm.SelectedRow = files[0];
+        var view = new ProjectFilesView { DataContext = vm };
+        var window = new Window { Width = 320, Height = 485, Content = view };
+        try
+        {
+            window.Show();
+            DesignSystemTests.Settle(window);
+            var list = view.FindControl<ListBox>("ProjectFilesList")!;
+            Assert.True(Row(list, files[0]).IsSelected);
+            for (var i = 0; i < statuses.Length; i++)
+            {
+                var file = files[i];
+                Assert.Same(DesignResources.Get<IBrush>(statuses[i].Brush), Label(Row(list, file), file.Name).Foreground);
+                Assert.Same(file.FileIcon!.Brush, VisibleEntryIcon(list, file).Stroke);
+            }
+            Assert.Same(DesignResources.Get<IBrush>("FileModifiedBrush"), Label(Row(list, folder), folder.Name).Foreground);
+            Assert.Same(folder.FileIcon!.Brush, VisibleEntryIcon(list, folder).Stroke);
+            DesignSnapshots.Save(window, "files", "git-status-colors.png");
+
+            files[0].GitStatus = ProjectFileStatus.None;
+            DesignSystemTests.Settle(window);
+            Assert.Same(DesignResources.Get<IBrush>("TextBrush"), Label(Row(list, files[0]), files[0].Name).Foreground);
+            Assert.True(Row(list, files[0]).IsSelected);
+            Assert.Same(files[0].FileIcon!.Brush, VisibleEntryIcon(list, files[0]).Stroke);
+        }
+        finally { window.Close(); }
+    }
+
     private static void CheckRows(Window window, ProjectFilesViewModel vm, double height)
     {
         var list = window.GetVisualDescendants().OfType<ListBox>().Single();

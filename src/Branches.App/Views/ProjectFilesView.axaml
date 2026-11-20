@@ -71,7 +71,8 @@
                           IsVisible="{Binding !!FileIcon}" />
                   </Canvas>
                 </Viewbox>
-                <TextBlock x:Name="EntryName" Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="EntryName" Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Foreground="{Binding GitStatusBrush, TargetNullValue={StaticResource TextBrush}}" />
               </Grid>
               <TextBlock Grid.Row="1" Margin="{StaticResource TreeMetadataInset}" Text="{Binding Entry.RelativePath}" IsVisible="{Binding ShowPath}" Classes="caption" TextTrimming="CharacterEllipsis" />
               <TextBlock Grid.Row="2" Margin="{StaticResource TreeMetadataInset}" Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />

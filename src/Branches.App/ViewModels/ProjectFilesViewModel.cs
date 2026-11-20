@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using Avalonia.Media;
 using Branches.App.Localization;
 using Branches.App.Services;
 using Branches.App.Styles;
@@ -22,6 +23,26 @@ public sealed partial class ProjectFileNodeViewModel(ProjectFileEntry entry, Pro
     public List<ProjectFileNodeViewModel> Children { get; } = [];
     public bool IsLoaded { get; internal set; }
     internal int LoadEpoch { get; set; }
+    internal int LoadVersion { get; set; }
+
+    private ProjectFileStatus _gitStatus;
+    internal ProjectFileStatus GitStatus
+    {
+        get => _gitStatus;
+        set
+        {
+            if (!SetProperty(ref _gitStatus, value)) return;
+            OnPropertyChanged(nameof(GitStatusBrush));
+        }
+    }
+    internal IBrush? GitStatusBrush => GitStatus switch
+    {
+        ProjectFileStatus.Modified or ProjectFileStatus.Renamed => DesignResources.Get<IBrush>("FileModifiedBrush"),
+        ProjectFileStatus.Added => DesignResources.Get<IBrush>("FileAddedBrush"),
+        ProjectFileStatus.Untracked or ProjectFileStatus.Deleted or ProjectFileStatus.Conflicted =>
+            DesignResources.Get<IBrush>("FileDeletedBrush"),
+        _ => null
+    };
 
     [ObservableProperty]
     private bool isExpanded;
@@ -45,7 +66,11 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
     private int _epoch;
     private int _searchVersion;
     private Task? _refresh;
+    private bool _reloadRequested;
+    private ProjectFileChanges? _changes;
     private bool _disposed;
+
+    internal Func<string, CancellationToken, Task<ProjectFileChanges>>? ReadGitChangesAsync { get; init; }
 
     public ProjectFilesViewModel(IProjectFilesService service, bool showIgnored = false, Action<bool>? saveShowIgnored = null)
     {
@@ -112,6 +137,7 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
         RootPath = root;
         OnPropertyChanged(nameof(RootPath));
         _service.Invalidate();
+        _changes = null;
         _root = root is null ? null : new(new("", true), title: Path.GetFileName(PathUtil.TrimSeparators(root))) { IsExpanded = true };
         _treeSelection = null;
         SelectedRow = null;
@@ -121,21 +147,58 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
         OnPropertyChanged(nameof(ShowEmpty));
     }
 
-    public Task RefreshAsync()
+    public Task RefreshAsync() => RefreshAsync(reloadTree: true);
+
+    internal Task RefreshGitStatusAsync() => RefreshAsync(reloadTree: false);
+
+    private Task RefreshAsync(bool reloadTree)
     {
-        if (_disposed || RootPath is null) return Task.CompletedTask;
+        if (_disposed || RootPath is not { } path || _root is not { } root) return Task.CompletedTask;
+        _reloadRequested |= reloadTree;
         if (_refresh is { IsCompleted: false }) return _refresh;
-        return _refresh = RefreshCoreAsync();
+        return _refresh = RefreshCoreAsync(path, root, _epoch, _work.Token);
     }
 
-    private async Task RefreshCoreAsync()
+    private async Task RefreshCoreAsync(string path, ProjectFileNodeViewModel root, int epoch, CancellationToken token)
     {
-        CancelWork();
-        _service.Invalidate();
-        var epoch = _epoch;
-        var root = _root;
-        if (root is null) return;
+        try
+        {
+            do
+            {
+                var reloadTree = _reloadRequested;
+                _reloadRequested = false;
+                var statusRead = ReadGitChangesAsync?.Invoke(path, token);
+                // The initial listing can appear while Git is still reading status. If Git saw new paths,
+                // reconcile the listing again after that snapshot so a concurrent edit cannot be missed.
+                var loadInitialTree = reloadTree && !root.IsLoaded && statusRead is { IsCompleted: false };
+                if (loadInitialTree) await ReloadTreeAsync(root, epoch);
+
+                var pathsChanged = false;
+                if (statusRead is not null)
+                {
+                    var changes = await statusRead;
+                    if (epoch != _epoch) return;
+                    pathsChanged = changes.PathsDifferFrom(_changes);
+                    var colorsChanged = _changes is null || !changes.SameColorsAs(_changes);
+                    _changes = changes;
+                    if (colorsChanged)
+                        foreach (var row in Rows) ApplyGitStatus(row);
+                }
+                if ((reloadTree && !loadInitialTree) || (pathsChanged && !_reloadRequested))
+                    await ReloadTreeAsync(root, epoch);
+            }
+            while (epoch == _epoch && _reloadRequested);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    private async Task ReloadTreeAsync(ProjectFileNodeViewModel root, int epoch)
+    {
+        if (epoch != _epoch) return;
         IsRefreshing = true;
+        CancelSearch();
+        var searchVersion = _searchVersion;
+        _service.Invalidate();
         Error = null;
         var loaded = new HashSet<ProjectFileNodeViewModel>();
         var pending = new Queue<ProjectFileNodeViewModel>();
@@ -153,10 +216,11 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
             while (pending.TryDequeue(out var node))
             {
                 if (epoch != _epoch) return;
-                await LoadAsync(node, epoch);
+                await LoadAsync(node, epoch, refresh: true);
                 foreach (var child in node.Children) if (loaded.Contains(child)) pending.Enqueue(child);
             }
-            if (epoch == _epoch && IsSearch) SearchTask = SearchCoreAsync();
+            if (epoch == _epoch && searchVersion == _searchVersion && IsSearch)
+                SearchTask = SearchCoreAsync(refresh: true);
         }
         finally { if (epoch == _epoch) IsRefreshing = false; }
     }
@@ -170,16 +234,17 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
         RebuildRows();
     }
 
-    private async Task LoadAsync(ProjectFileNodeViewModel node, int epoch)
+    private async Task LoadAsync(ProjectFileNodeViewModel node, int epoch, bool refresh = false)
     {
-        if (RootPath is not { } root || (node.IsLoading && node.LoadEpoch == epoch)) return;
+        if (RootPath is not { } root || (!refresh && node.IsLoading && node.LoadEpoch == epoch)) return;
+        var version = ++node.LoadVersion;
         node.LoadEpoch = epoch;
         node.IsLoading = true;
         node.Error = null;
         try
         {
             var entries = await _service.GetChildrenAsync(root, node.Entry.RelativePath, ShowIgnored, _work.Token);
-            if (epoch != _epoch) return;
+            if (epoch != _epoch || version != node.LoadVersion) return;
             var previous = node.Children.ToDictionary(n => n.Entry.RelativePath, StringComparer.Ordinal);
             node.Children.Clear();
             foreach (var entry in entries)
@@ -188,11 +253,14 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
             node.IsLoaded = true;
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { if (epoch == _epoch) node.Error = Describe(ex); }
+        catch (Exception ex) { if (epoch == _epoch && version == node.LoadVersion) node.Error = Describe(ex); }
         finally
         {
-            if (node.LoadEpoch == epoch) node.IsLoading = false;
-            if (epoch == _epoch) RebuildRows();
+            if (version == node.LoadVersion)
+            {
+                node.IsLoading = false;
+                if (epoch == _epoch) RebuildRows();
+            }
         }
     }
 
@@ -219,6 +287,7 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
             pending.Push(_root);
             while (pending.TryPop(out var node))
             {
+                ApplyGitStatus(node);
                 visible.Add(node);
                 if (node.IsExpanded)
                     for (var i = node.Children.Count - 1; i >= 0; i--) pending.Push(node.Children[i]);
@@ -229,7 +298,10 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
         SelectedRow = selection is not null && visible.Contains(selection) ? selection : visible.FirstOrDefault();
     }
 
-    private async Task SearchCoreAsync()
+    private void ApplyGitStatus(ProjectFileNodeViewModel node) =>
+        node.GitStatus = _changes?.StatusOf(node.Entry) ?? ProjectFileStatus.None;
+
+    private async Task SearchCoreAsync(bool refresh = false)
     {
         if (RootPath is not { } root) return;
         var cts = CancellationTokenSource.CreateLinkedTokenSource(_work.Token);
@@ -239,11 +311,13 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
         var epoch = _epoch;
         var query = SearchText.Trim();
         var ignored = ShowIgnored;
-        Rows.ReplaceAll([]);
+        var previous = refresh ? Rows.ToDictionary(row => row.Entry.RelativePath, StringComparer.Ordinal) : null;
+        var refreshed = refresh ? new List<ProjectFileNodeViewModel>() : null;
+        if (!refresh) Rows.ReplaceAll([]);
         IsSearching = true;
         try
         {
-            await Task.Delay(250, token);
+            if (!refresh) await Task.Delay(250, token);
             var channel = Channel.CreateBounded<ProjectFileSearchResult>(256);
             var producer = Task.Run(async () =>
             {
@@ -263,11 +337,29 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
                     var batch = new List<ProjectFileNodeViewModel>();
                     while (batch.Count < 128 && channel.Reader.TryRead(out var result))
                     {
-                        if (result.Entry is { } entry) batch.Add(new(entry, showPath: true));
+                        if (result.Entry is { } entry)
+                        {
+                            var row = previous?.GetValueOrDefault(entry.RelativePath);
+                            if (row is null || row.Entry != entry) row = new(entry, showPath: true);
+                            batch.Add(row);
+                        }
                         else if (result.Error is { } error && (Error?.Length ?? 0) < 2000)
                             Error = Error is null ? error : Error + "\n" + error;
                     }
-                    MergeSearchRows(batch);
+                    if (refreshed is null)
+                    {
+                        foreach (var row in batch) ApplyGitStatus(row);
+                        MergeSearchRows(batch);
+                    }
+                    else refreshed.AddRange(batch);
+                }
+                if (refreshed is not null && epoch == _epoch && version == _searchVersion)
+                {
+                    foreach (var row in refreshed) ApplyGitStatus(row);
+                    refreshed.Sort(CompareSearchRows);
+                    var selection = SelectedRow;
+                    Rows.ReplaceAll(refreshed);
+                    SelectedRow = selection is not null && refreshed.Contains(selection) ? selection : null;
                 }
             }
             finally { cts.Cancel(); await producer; }
@@ -326,6 +418,7 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
         _work.Dispose();
         _work = new();
         _refresh = null;
+        _reloadRequested = false;
         IsRefreshing = false;
     }
 

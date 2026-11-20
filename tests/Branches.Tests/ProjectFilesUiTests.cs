@@ -25,6 +25,30 @@ public sealed class ProjectFilesUiTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task FilesPanelPicksUpNewFilesOnItsRefreshTimer()
+    {
+        var repo = TestGit.CreateRepository(_root, "repo");
+        var settings = new MemorySettingsService(new AppSettings { Repositories = [repo], SelectedRepository = repo });
+        var vm = new MainWindowViewModel(new GitService(), settings, watchers: new FakeWatcherFactory());
+        var window = new MainWindow(vm) { Width = 1000, Height = 700 };
+        window.Show();
+        window.Activate();
+        try
+        {
+            await Until(() => vm.Log.Rows.Count > 0);
+            Assert.True(window.IsActive);
+            vm.ToggleLeftPanel(LeftPanelMode.Files);
+            await Until(() => vm.ProjectFiles.Rows.Any(row => row.Name == "file.txt"));
+            await vm.ProjectFiles.RefreshGitStatusAsync();
+            File.WriteAllText(Path.Combine(repo, "External.cs"), "class External {}");
+
+            await Until(() => vm.ProjectFiles.Rows.Any(row =>
+                row.Name == "External.cs" && row.GitStatus == ProjectFileStatus.Untracked));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task FilesToolWindowIsLazyAndVirtualized_AndKeyboardOpensWorkingPreview()
     {
         var repo = TestGit.CreateRepository(_root, "repo");

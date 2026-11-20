@@ -44,7 +44,10 @@ public partial class MainWindowViewModel
             if (_projectFiles is null)
             {
                 _projectFiles = new(_projectFilesService, _settings.Layout.ShowIgnoredProjectFiles,
-                    value => SaveLayout(layout => layout.ShowIgnoredProjectFiles = value));
+                    value => SaveLayout(layout => layout.ShowIgnoredProjectFiles = value))
+                {
+                    ReadGitChangesAsync = ReadProjectFileChangesAsync
+                };
                 _projectFiles.SetRoot(SelectedRepository?.Path);
             }
             return _projectFiles;
@@ -53,6 +56,29 @@ public partial class MainWindowViewModel
 
     public bool IsFilesMode => LeftPanel == LeftPanelMode.Files;
     public bool IsFilesShown => BranchesPanelVisible && IsFilesMode;
+
+    private async Task<ProjectFileChanges> ReadProjectFileChangesAsync(string root, CancellationToken token)
+    {
+        var results = await Task.WhenAll(_members.Select(member => ReadMemberAsync(member.Path)));
+        token.ThrowIfCancellationRequested();
+        var changes = new ProjectFileChanges(root);
+        foreach (var (repository, entries) in results) changes.AddRepository(repository, entries);
+        return changes;
+
+        async Task<(string Repository, IReadOnlyList<WorkingChange> Entries)> ReadMemberAsync(string repository)
+        {
+            try
+            {
+                return (repository, await _git.GetWorkingChangesAsync(repository, token));
+            }
+            catch (Exception ex) when (ex is GitOperationException or IOException or InvalidOperationException or UnauthorizedAccessException)
+            {
+                token.ThrowIfCancellationRequested();
+                _logger?.Invoke(ex);
+                return (repository, []);
+            }
+        }
+    }
 
     partial void OnLeftPanelChanged(LeftPanelMode value)
     {
