@@ -14,6 +14,7 @@ public interface ICommitPanelHost
     void OpenWorkingDiff(ChangeNodeViewModel file);
     void OpenInIde(ChangeNodeViewModel file);
     Task CommitAsync(bool push);
+    void ExcludeFromCommit(IReadOnlyList<ChangeNodeViewModel> files);
     Task RollbackAsync(IReadOnlyList<ChangeNodeViewModel> files);
     Task DeleteUntrackedAsync(IReadOnlyList<ChangeNodeViewModel> files);
     Task PushAsync();
@@ -113,10 +114,10 @@ public partial class CommitPanelView : UserControl
     private IReadOnlyList<ChangeNodeViewModel> Selected() => ChangesTree.SelectedItems.OfType<ChangeNodeViewModel>().ToList();
 
     /// <summary>Files under selected rows (all files for a section); if nothing is selected, use checked files.</summary>
-    private IReadOnlyList<ChangeNodeViewModel> SelectedFiles()
+    private IReadOnlyList<ChangeNodeViewModel> SelectedFiles(bool fallbackToChecked = true)
     {
         var selected = Selected();
-        if (selected.Count == 0) return Model?.CheckedFiles() ?? [];
+        if (selected.Count == 0 && fallbackToChecked) return Model?.CheckedFiles() ?? [];
         return selected.SelectMany(n => n.Files()).Distinct().ToList();
     }
 
@@ -137,7 +138,14 @@ public partial class CommitPanelView : UserControl
 
     private async void Rollback_Click(object? sender, RoutedEventArgs e)
     {
-        if (_host is not null && SelectedFiles() is { Count: > 0 } files) await _host.RollbackAsync(files);
+        if (_host is not null && SelectedFiles(fallbackToChecked: sender is not MenuItem) is { Count: > 0 } files)
+            await _host.RollbackAsync(files);
+    }
+
+    private void ExcludeFromCommit_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_host is not null && SelectedFiles(fallbackToChecked: false) is { Count: > 0 } files)
+            _host.ExcludeFromCommit(files);
     }
 
     private void ShowDiff_Click(object? sender, RoutedEventArgs e)
@@ -188,10 +196,11 @@ public partial class CommitPanelView : UserControl
 
     private void ChangesMenu_Opening(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        var files = SelectedFiles();
+        var files = SelectedFiles(fallbackToChecked: false);
         if (files.Count == 0) e.Cancel = true;
         DiffItem.IsEnabled = files.Count > 0;
         OpenItem.IsEnabled = files.Count > 0 && files[0] is { IsDeleted: false };
+        ExcludeFromCommitItem.IsEnabled = files.Any(f => f.IsChecked != false);
         RollbackItem.IsEnabled = files.Count > 0;
         DeleteUntrackedItem.IsVisible = files.Count > 0 && files.All(f => f.IsUntracked);
         DeleteUntrackedItem.IsEnabled = DeleteUntrackedItem.IsVisible;

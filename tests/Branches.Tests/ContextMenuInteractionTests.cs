@@ -276,6 +276,51 @@ public sealed class ContextMenuInteractionTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public async Task ChangesMenuExcludesTheRightClickedFileFromTheCommit()
+    {
+        var git = new FakeGitService { WorkingChangesFor = _ => [new("first.txt", '.', 'M'), new("second.txt", 'M', '.')] };
+        var (window, vm) = await Open(git: git);
+        try
+        {
+            vm.ShowCommitPanel();
+            await vm.CommitPanel.RefreshAsync();
+            var panel = window.FindControl<CommitPanelView>("CommitPanelView")!;
+            var tree = panel.FindControl<TreeView>("ChangesTree")!;
+            var first = vm.CommitPanel.AllFiles.Single(f => f.Change!.Path == "first.txt");
+            var second = vm.CommitPanel.AllFiles.Single(f => f.Change!.Path == "second.txt");
+            window.OpenWorkingDiff(second);
+            var preview = Assert.Single(window.OwnedWindows.OfType<DiffWindow>());
+            var diff = Assert.IsType<DiffViewModel>(preview.DataContext);
+            var hunk = Assert.Single(diff.Selection!.Toggles);
+            Assert.True(hunk.IsIncluded);
+            tree.SelectedItem = first;
+            DesignSystemTests.Settle(window);
+            var row = tree.GetVisualDescendants().OfType<TreeViewItem>().Single(i => ReferenceEquals(i.DataContext, second));
+            var label = row.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == second.Title);
+            var position = label.TranslatePoint(new Point(label.Bounds.Width / 2, label.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(position, MouseButton.Right);
+            window.MouseUp(position, MouseButton.Right);
+            DesignSystemTests.Settle(window);
+
+            var menu = panel.FindControl<ContextMenu>("ChangesMenu")!;
+            Assert.True(menu.IsOpen);
+            var exclude = Assert.IsType<MenuItem>(panel.FindControl<MenuItem>("ExcludeFromCommitItem"));
+            Assert.True(exclude.IsEnabled);
+            exclude.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            menu.Close();
+            await vm.CommitPanel.RefreshAsync();
+
+            var selection = Assert.Single(await vm.CommitPanel.BuildSelectionAsync()).Selection;
+            Assert.Equal("first.txt", Assert.Single(selection.WholeFiles).Path);
+            var excluded = vm.CommitPanel.AllFiles.Single(f => f.Change!.Path == "second.txt");
+            Assert.False(excluded.IsChecked);
+            Assert.True(preview.IsVisible);
+            Assert.False(hunk.IsIncluded);
+        }
+        finally { window.Close(); }
+    }
+
     private static void RightClick(MainWindow window, BranchNodeViewModel node)
     {
         DesignSystemTests.Settle(window);

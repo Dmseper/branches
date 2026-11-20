@@ -189,6 +189,53 @@ public sealed class CommitToolsUiTests
     }
 
     [AvaloniaFact]
+    public async Task DiscardMenu_ConfirmsBeforeRevertingOnlyTheSelectedFile()
+    {
+        var root = TestGit.NewRoot("discard-menu");
+        MainWindow? window = null;
+        try
+        {
+            var repo = TestGit.CreateRepository(root, "repo");
+            var selectedPath = Path.Combine(repo, "[x].txt");
+            var otherPath = Path.Combine(repo, "x.txt");
+            File.WriteAllText(selectedPath, "original");
+            File.WriteAllText(otherPath, "original");
+            TestGit.Run(repo, "add", ".");
+            TestGit.Run(repo, "commit", "-m", "add files");
+            File.WriteAllText(selectedPath, "selected edit");
+            File.WriteAllText(otherPath, "other edit");
+            var (openedWindow, vm) = await Open(new GitService(), new AppSettings { Repositories = [repo], SelectedRepository = repo });
+            window = openedWindow;
+            var panel = window.FindControl<CommitPanelView>("CommitPanelView")!;
+            var selected = vm.CommitPanel.AllFiles.Single(f => f.Change!.Path == "[x].txt");
+            panel.FindControl<TreeView>("ChangesTree")!.SelectedItem = selected;
+            window.OpenWorkingDiff(selected);
+            var preview = Assert.Single(window.OwnedWindows.OfType<DiffWindow>());
+            var diff = Assert.IsType<DiffViewModel>(preview.DataContext);
+            await Until(() => !diff.IsLoading);
+            Assert.Single(diff.Document!.Hunks);
+            Assert.NotNull(diff.Selection!.Fingerprint);
+            var discard = panel.FindControl<MenuItem>("RollbackItem")!;
+
+            discard.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            var confirm = Assert.Single(window.OwnedWindows.OfType<ConfirmDialog>());
+            Assert.True(confirm.IsDanger);
+            Click(confirm.FindControl<Button>("CancelButton")!);
+            await Until(() => !window.OwnedWindows.OfType<ConfirmDialog>().Any());
+            Assert.Equal("selected edit", File.ReadAllText(selectedPath));
+
+            discard.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            confirm = Assert.Single(window.OwnedWindows.OfType<ConfirmDialog>());
+            Click(confirm.FindControl<Button>("ConfirmButton")!);
+            await Until(() => !preview.IsVisible);
+            Assert.Equal("original", File.ReadAllText(selectedPath));
+            Assert.Equal("other edit", File.ReadAllText(otherPath));
+            Assert.Equal("x.txt", Assert.Single(vm.CommitPanel.AllFiles).Change!.Path);
+        }
+        finally { window?.Close(); TestGit.DeleteDirectory(root); }
+    }
+
+    [AvaloniaFact]
     public async Task PushFromCommit_WorksWithoutAMessageOrWorkingChanges()
     {
         var ahead = 1;

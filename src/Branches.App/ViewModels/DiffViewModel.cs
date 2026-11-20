@@ -23,11 +23,24 @@ public sealed partial class HunkToggle(int index, bool included, Action changed)
 /// </summary>
 public sealed class HunkSelection(IReadOnlyCollection<int>? initial, Action<HunkSelection> changed, string? initialFingerprint = null)
 {
-    public IReadOnlyCollection<int>? Initial { get; } = initial;
+    private bool _updating;
+
+    public IReadOnlyCollection<int>? Initial { get; private set; } = initial;
     public IReadOnlyList<HunkToggle> Toggles { get; private set; } = [];
     public int Count => Toggles.Count;
     public string? Fingerprint { get; private set; } = initialFingerprint;
     public IReadOnlyCollection<int> Selected => Toggles.Where(t => t.IsIncluded).Select(t => t.Index).ToList();
+
+    internal void ExcludeAll()
+    {
+        Initial = [];
+        _updating = true;
+        try
+        {
+            foreach (var toggle in Toggles) toggle.IsIncluded = false;
+        }
+        finally { _updating = false; }
+    }
 
     internal void Reset(int count, string? fingerprint)
     {
@@ -35,8 +48,13 @@ public sealed class HunkSelection(IReadOnlyCollection<int>? initial, Action<Hunk
         var outdated = Fingerprint is not null && Fingerprint != fingerprint;
         var previous = Toggles.Count > 0 ? Selected : Initial;
         Fingerprint = fingerprint;
-        Toggles = Enumerable.Range(0, count).Select(i => new HunkToggle(i, !outdated && (previous?.Contains(i) ?? true), () => changed(this))).ToList();
+        Toggles = Enumerable.Range(0, count).Select(i => new HunkToggle(i, !outdated && (previous?.Contains(i) ?? true), OnToggleChanged)).ToList();
         if (outdated) changed(this);
+    }
+
+    private void OnToggleChanged()
+    {
+        if (!_updating) changed(this);
     }
 }
 
@@ -61,6 +79,7 @@ public sealed partial class DiffViewModel : ObservableObject
     }
 
     public bool CanOpenInIde => _openInIde is not null;
+    internal string RepositoryPath => _repositoryPath;
 
     /// <summary>IDE launch failure (no working-copy file or missing editor): show it in the window without crashing the application.</summary>
     [ObservableProperty]

@@ -73,7 +73,10 @@
             <MenuItem x:Name="DiffItem" Header="{l:T changes.showDiff}" InputGesture="F4" Click="ShowDiff_Click" />
             <MenuItem x:Name="OpenItem" Header="{l:T common.openIde}" Click="OpenInIde_Click" />
             <Separator />
-            <MenuItem x:Name="RollbackItem" Header="{l:T changes.rollbackEllipsis}" Click="Rollback_Click" />
+            <MenuItem Header="{l:T changes.removeFromChanges}">
+              <MenuItem x:Name="ExcludeFromCommitItem" Header="{l:T changes.excludeFromCommit}" Click="ExcludeFromCommit_Click" />
+              <MenuItem x:Name="RollbackItem" Header="{l:T changes.discardLocalChanges}" Click="Rollback_Click" />
+            </MenuItem>
             <MenuItem x:Name="DeleteUntrackedItem" Header="{l:T common.deleteEllipsis}" Click="DeleteUntracked_Click" />
             <MenuItem x:Name="AddItem" Header="{l:T changes.addToVcs}" Click="AddToVcs_Click" />
             <MenuItem x:Name="IgnoreItem" Header="{l:T changes.addToGitignore}" Click="Ignore_Click" />

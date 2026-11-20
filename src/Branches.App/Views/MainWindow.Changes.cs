@@ -50,6 +50,22 @@ public partial class MainWindow : ICommitPanelHost
         if (await _viewModel.CommitChangesAsync() && push) await PushBranchesAsync(_viewModel.CurrentBranches());
     });
 
+    public void ExcludeFromCommit(IReadOnlyList<ChangeNodeViewModel> files) => Guard(() =>
+    {
+        var paths = files.Select(file => file.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (var file in _viewModel.CommitPanel.AllFiles.Where(file => paths.Contains(file.Key)))
+            file.IsChecked = false;
+        foreach (var window in WorkingDiffsFor(files))
+        {
+            if (window.DataContext is DiffViewModel diff) diff.Selection?.ExcludeAll();
+        }
+    });
+
+    private IEnumerable<DiffWindow> WorkingDiffsFor(IReadOnlyList<ChangeNodeViewModel> files) =>
+        OwnedWindows.OfType<DiffWindow>().Where(window => window.DataContext is DiffViewModel diff &&
+            (diff.Request.WorkingTree || diff.Request.Untracked) &&
+            files.Any(file => file.RepositoryPath == diff.RepositoryPath && file.Change?.Path == diff.Request.File.Path));
+
     /// <summary>Confirmed rollback: a file list, with new files that will be deleted from disk listed separately.</summary>
     public async Task RollbackAsync(IReadOnlyList<ChangeNodeViewModel> files) => await GuardAsync(async () =>
     {
@@ -59,6 +75,10 @@ public partial class MainWindow : ICommitPanelHost
         var text = L.T("changes.rollbackConfirm", list) + (created > 0 ? "\n\n" + L.T("changes.rollbackDeletesNew", created) : "");
         if (!await new ConfirmDialog(L.T("changes.rollbackTitle"), text, L.T("changes.rollback"), danger: true).ShowDialog<bool>(this)) return;
         await _viewModel.RollbackChangesAsync(files);
+        if (_viewModel.CommitPanel.HasError) return;
+        var remaining = _viewModel.CommitPanel.AllFiles.Select(f => f.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (var window in WorkingDiffsFor(files.Where(f => !remaining.Contains(f.Key)).ToList()).ToList())
+            window.Close();
     });
 
     public async Task DeleteUntrackedAsync(IReadOnlyList<ChangeNodeViewModel> files) => await GuardAsync(async () =>
