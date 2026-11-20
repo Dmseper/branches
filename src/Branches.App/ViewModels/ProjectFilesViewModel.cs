@@ -1,4 +1,3 @@
-using System.Threading.Channels;
 using Avalonia.Media;
 using Branches.App.Localization;
 using Branches.App.Services;
@@ -178,11 +177,7 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
                 {
                     var changes = await statusRead;
                     if (epoch != _epoch) return;
-                    pathsChanged = changes.PathsDifferFrom(_changes);
-                    var colorsChanged = _changes is null || !changes.SameColorsAs(_changes);
-                    _changes = changes;
-                    if (colorsChanged)
-                        foreach (var row in Rows) ApplyGitStatus(row);
+                    pathsChanged = ApplyGitSnapshot(changes);
                 }
                 if ((reloadTree && !loadInitialTree) || (pathsChanged && !_reloadRequested))
                     await ReloadTreeAsync(root, epoch);
@@ -200,17 +195,10 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
         var searchVersion = _searchVersion;
         _service.Invalidate();
         Error = null;
-        var loaded = new HashSet<ProjectFileNodeViewModel>();
+        // Refresh the root and reuse the already loaded or expanded folders below it.
+        var loaded = ProjectFileRows.ReloadableFolders(root);
         var pending = new Queue<ProjectFileNodeViewModel>();
         pending.Enqueue(root);
-        // Only nodes whose children have already been read are eligible for refresh.
-        var scan = new Stack<ProjectFileNodeViewModel>();
-        scan.Push(root);
-        while (scan.TryPop(out var node))
-        {
-            if (node.IsLoaded || node.IsExpanded) loaded.Add(node);
-            foreach (var child in node.Children) if (child.CanExpand) scan.Push(child);
-        }
         try
         {
             while (pending.TryDequeue(out var node))
@@ -280,22 +268,21 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
     private void RebuildRows()
     {
         if (IsSearch) return;
-        var visible = new List<ProjectFileNodeViewModel>();
-        if (_root is not null)
-        {
-            var pending = new Stack<ProjectFileNodeViewModel>();
-            pending.Push(_root);
-            while (pending.TryPop(out var node))
-            {
-                ApplyGitStatus(node);
-                visible.Add(node);
-                if (node.IsExpanded)
-                    for (var i = node.Children.Count - 1; i >= 0; i--) pending.Push(node.Children[i]);
-            }
-        }
+        var visible = ProjectFileRows.Visible(_root);
+        foreach (var node in visible) ApplyGitStatus(node);
         var selection = SelectedRow;
         Rows.ReplaceAll(visible);
         SelectedRow = selection is not null && visible.Contains(selection) ? selection : visible.FirstOrDefault();
+    }
+
+    private bool ApplyGitSnapshot(ProjectFileChanges changes)
+    {
+        var pathsChanged = changes.PathsDifferFrom(_changes);
+        var colorsChanged = _changes is null || !changes.SameColorsAs(_changes);
+        _changes = changes;
+        if (colorsChanged)
+            foreach (var row in Rows) ApplyGitStatus(row);
+        return pathsChanged;
     }
 
     private void ApplyGitStatus(ProjectFileNodeViewModel node) =>
@@ -318,51 +305,35 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
         try
         {
             if (!refresh) await Task.Delay(250, token);
-            var channel = Channel.CreateBounded<ProjectFileSearchResult>(256);
-            var producer = Task.Run(async () =>
+            await foreach (var results in ProjectFileSearch.ReadBatchesAsync(_service, root, query, ignored, token))
             {
-                try
+                if (epoch != _epoch || version != _searchVersion) return;
+                var batch = new List<ProjectFileNodeViewModel>();
+                foreach (var result in results)
                 {
-                    await foreach (var result in _service.SearchAsync(root, query, ignored, token).ConfigureAwait(false))
-                        await channel.Writer.WriteAsync(result, token).ConfigureAwait(false);
-                    channel.Writer.TryComplete();
-                }
-                catch (Exception ex) { channel.Writer.TryComplete(ex); }
-            }, CancellationToken.None);
-            try
-            {
-                while (await channel.Reader.WaitToReadAsync(token))
-                {
-                    if (epoch != _epoch || version != _searchVersion) return;
-                    var batch = new List<ProjectFileNodeViewModel>();
-                    while (batch.Count < 128 && channel.Reader.TryRead(out var result))
+                    if (result.Entry is { } entry)
                     {
-                        if (result.Entry is { } entry)
-                        {
-                            var row = previous?.GetValueOrDefault(entry.RelativePath);
-                            if (row is null || row.Entry != entry) row = new(entry, showPath: true);
-                            batch.Add(row);
-                        }
-                        else if (result.Error is { } error && (Error?.Length ?? 0) < 2000)
-                            Error = Error is null ? error : Error + "\n" + error;
+                        var row = previous?.GetValueOrDefault(entry.RelativePath);
+                        if (row is null || row.Entry != entry) row = new(entry, showPath: true);
+                        batch.Add(row);
                     }
-                    if (refreshed is null)
-                    {
-                        foreach (var row in batch) ApplyGitStatus(row);
-                        MergeSearchRows(batch);
-                    }
-                    else refreshed.AddRange(batch);
+                    else if (result.Error is { } error && (Error?.Length ?? 0) < 2000)
+                        Error = Error is null ? error : Error + "\n" + error;
                 }
-                if (refreshed is not null && epoch == _epoch && version == _searchVersion)
+                if (refreshed is null)
                 {
-                    foreach (var row in refreshed) ApplyGitStatus(row);
-                    refreshed.Sort(CompareSearchRows);
-                    var selection = SelectedRow;
-                    Rows.ReplaceAll(refreshed);
-                    SelectedRow = selection is not null && refreshed.Contains(selection) ? selection : null;
+                    foreach (var row in batch) ApplyGitStatus(row);
+                    MergeSearchRows(batch);
                 }
+                else refreshed.AddRange(batch);
             }
-            finally { cts.Cancel(); await producer; }
+            if (refreshed is not null && epoch == _epoch && version == _searchVersion)
+            {
+                foreach (var row in refreshed) ApplyGitStatus(row);
+                var selection = SelectedRow;
+                Rows.ReplaceAll(ProjectFileRows.SortSearchRows(refreshed));
+                SelectedRow = selection is not null && refreshed.Contains(selection) ? selection : null;
+            }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { if (epoch == _epoch && version == _searchVersion) Error = Describe(ex); }
@@ -374,29 +345,17 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
         }
     }
 
-    private static int CompareSearchRows(ProjectFileNodeViewModel left, ProjectFileNodeViewModel right)
-    {
-        var name = StringComparer.OrdinalIgnoreCase.Compare(left.Name, right.Name);
-        return name != 0 ? name : PathUtil.SortComparer.Compare(left.Entry.RelativePath, right.Entry.RelativePath);
-    }
-
     private void MergeSearchRows(List<ProjectFileNodeViewModel> batch)
     {
         if (batch.Count == 0) return;
-        batch.Sort(CompareSearchRows);
-        if (Rows.Count == 0 || CompareSearchRows(Rows[^1], batch[0]) <= 0)
+        var sorted = ProjectFileRows.SortSearchRows(batch);
+        if (Rows.Count == 0 || ProjectFileRows.CompareSearchRows(Rows[^1], sorted[0]) <= 0)
         {
-            Rows.AddRange(batch);
+            Rows.AddRange(sorted);
             return;
         }
-        var merged = new List<ProjectFileNodeViewModel>(Rows.Count + batch.Count);
-        int existing = 0, added = 0;
-        while (existing < Rows.Count && added < batch.Count)
-            merged.Add(CompareSearchRows(Rows[existing], batch[added]) <= 0 ? Rows[existing++] : batch[added++]);
-        while (existing < Rows.Count) merged.Add(Rows[existing++]);
-        while (added < batch.Count) merged.Add(batch[added++]);
         var selected = SelectedRow;
-        Rows.ReplaceAll(merged);
+        Rows.ReplaceAll(ProjectFileRows.MergeSortedSearchRows(Rows, sorted));
         SelectedRow = selected;
     }
 
