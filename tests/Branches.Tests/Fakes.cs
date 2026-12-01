@@ -445,6 +445,10 @@ internal sealed class FakeGitService : IGitService
         Task.FromResult(WorkingChangesFor(path));
 
     public Task<string> GetWorkingFileDiffAsync(string path, string file, CancellationToken cancellationToken = default) => Task.FromResult("");
+    public Task<DiffDocument> GetWorkingFilePreviewDiffAsync(string path, string filePath, CancellationToken cancellationToken = default) =>
+        Task.FromResult(DiffDocument.Empty);
+    public Task<IReadOnlyList<FileBlameLine>?> GetWorkingFileBlameAsync(string path, string filePath, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<FileBlameLine>?>(null);
 
     public Task<DiffDocument> GetUntrackedFileDiffAsync(string path, string file, CancellationToken cancellationToken = default) => Task.FromResult(DiffDocument.Empty);
 

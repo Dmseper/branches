@@ -304,6 +304,17 @@
     "textEditor": "текстовый редактор"
   },
   "fileView": {
+    "blameShow": "Аннотировать (Git Blame)",
+    "blameHide": "Скрыть Git Blame",
+    "blameUncommitted": "Без коммита",
+    "blameFailed": "Не удалось загрузить Git Blame.",
+    "blameTooLarge": "Результат Git Blame слишком большой.",
+    "blameFileChanged": "Файл изменился. Откройте его заново, чтобы посмотреть Git Blame.",
+    "blameShowDiff": "Показать изменения файла в коммите",
+    "showLineChange": "Показать изменение строки",
+    "lineBefore": "До",
+    "lineAfter": "Сейчас",
+    "noLines": "Нет строк",
     "binaryFileContentsCannot": "Бинарный файл: показать содержимое нельзя.",
     "fileEmpty": "Файл пуст.",
     "fileTooLargeView": "Файл слишком велик для просмотра в приложении.",

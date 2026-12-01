@@ -304,6 +304,17 @@
     "textEditor": "文本编辑器"
   },
   "fileView": {
+    "blameShow": "显示行注解（Git Blame）",
+    "blameHide": "隐藏 Git Blame",
+    "blameUncommitted": "未提交",
+    "blameFailed": "无法加载 Git Blame。",
+    "blameTooLarge": "Git Blame 输出过大，无法显示。",
+    "blameFileChanged": "文件已更改。请重新打开以查看 Git Blame。",
+    "blameShowDiff": "查看此提交中的文件差异",
+    "showLineChange": "查看行变更",
+    "lineBefore": "修改前",
+    "lineAfter": "当前",
+    "noLines": "无内容",
     "binaryFileContentsCannot": "二进制文件：无法显示内容。",
     "fileEmpty": "文件为空。",
     "fileTooLargeView": "文件过大，无法在应用中查看。",

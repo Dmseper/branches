@@ -4,8 +4,15 @@
         xmlns:vm="using:Branches.App.ViewModels"
         xmlns:controls="using:Branches.App.Views.Controls"
         xmlns:local="using:Branches.App.Views"
+        xmlns:sys="using:System"
         x:Class="Branches.App.Views.FileContentView"
         x:DataType="vm:FileViewViewModel">
+  <UserControl.Resources>
+    <sys:Double x:Key="FileLineMarkerThickness">3</sys:Double>
+    <sys:Double x:Key="FileDeletionMarkerWidth">8</sys:Double>
+    <sys:Double x:Key="FileLineMarkerTargetWidth">14</sys:Double>
+    <sys:Double x:Key="FileBlameGutterWidth">168</sys:Double>
+  </UserControl.Resources>
   <UserControl.Styles>
     <Style Selector="TextBlock.num">
       <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
@@ -26,6 +33,54 @@
       <Setter Property="MinHeight" Value="{StaticResource CodeLineHeight}" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="Button.gutter-action">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.gutter-action.change-marker">
+      <Setter Property="Width" Value="{StaticResource FileLineMarkerTargetWidth}" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.gutter-action.deletion-marker">
+      <Setter Property="Height" Value="{StaticResource FileDeletionMarkerWidth}" />
+    </Style>
+    <Style Selector="Button.gutter-action.blame-author">
+      <Setter Property="Padding" Value="{StaticResource InsetHorizontalSmall}" />
+      <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.gutter-action.blame-author:enabled">
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Border.git-line-marker">
+      <Setter Property="Width" Value="{StaticResource FileLineMarkerThickness}" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="Margin" Value="{StaticResource GapRightMicro}" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <Style Selector="Border.git-line-marker.git-added">
+      <Setter Property="Background" Value="{StaticResource FileAddedBrush}" />
+    </Style>
+    <Style Selector="Border.git-line-marker.git-modified">
+      <Setter Property="Background" Value="{StaticResource FileModifiedBrush}" />
+    </Style>
+    <Style Selector="Border.git-deletion-marker">
+      <Setter Property="Width" Value="{StaticResource FileDeletionMarkerWidth}" />
+      <Setter Property="Height" Value="{StaticResource FileLineMarkerThickness}" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="Margin" Value="{StaticResource GapRightMicro}" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+      <Setter Property="Background" Value="{StaticResource FileDeletedBrush}" />
     </Style>
   </UserControl.Styles>
 
@@ -67,18 +122,48 @@
       </WrapPanel>
     </Border>
 
-    <Grid Grid.Row="3" ColumnDefinitions="56,*" IsVisible="{Binding !IsImage}">
-      <ScrollBar Grid.Column="1" Orientation="Horizontal" AllowAutoHide="False" Minimum="0" Maximum="{Binding $parent[local:FileContentView].HScroll.Maximum}" ViewportSize="{Binding $parent[local:FileContentView].HScroll.Viewport}" Value="{Binding $parent[local:FileContentView].HScroll.Offset, Mode=TwoWay}" IsVisible="{Binding $parent[local:FileContentView].HScroll.IsNeeded}" />
+    <Grid Grid.Row="3" ColumnDefinitions="Auto,56,*" IsVisible="{Binding !IsImage}">
+      <Border Width="{StaticResource FileBlameGutterWidth}" IsVisible="{Binding ShowBlame}" />
+      <ScrollBar Grid.Column="2" Orientation="Horizontal" AllowAutoHide="False" Minimum="0" Maximum="{Binding $parent[local:FileContentView].HScroll.Maximum}" ViewportSize="{Binding $parent[local:FileContentView].HScroll.Viewport}" Value="{Binding $parent[local:FileContentView].HScroll.Offset, Mode=TwoWay}" IsVisible="{Binding $parent[local:FileContentView].HScroll.IsNeeded}" />
     </Grid>
 
     <Grid Grid.Row="2">
       <ListBox x:Name="LinesList" Background="Transparent" Padding="0" IsVisible="{Binding ShowContent}"
                ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}">
+        <ListBox.ContextMenu>
+          <ContextMenu Opening="BlameMenu_Opening">
+            <MenuItem Header="{Binding BlameCommandText}" Click="ToggleBlame_Click" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:CodeLineRow">
-            <Grid ColumnDefinitions="56,*">
-              <TextBlock Classes="num" Text="{Binding NumberText}" />
-              <controls:ScrollClip Grid.Column="1" Scroll="{Binding $parent[local:FileContentView].HScroll}"
+            <Grid ColumnDefinitions="Auto,56,*">
+              <Border Width="{StaticResource FileBlameGutterWidth}" BorderThickness="{StaticResource BorderRight}"
+                      BorderBrush="{StaticResource BorderSubtleBrush}"
+                      IsVisible="{Binding $parent[local:FileContentView].((vm:FileViewViewModel)DataContext).ShowBlame}">
+                <Button Classes="flat gutter-action blame-author" Click="BlameAuthor_Click" IsEnabled="{Binding HasBlameCommit}"
+                        ToolTip.Tip="{Binding Blame.Subject}" AutomationProperties.Name="{Binding BlameLabel}">
+                  <TextBlock Text="{Binding BlameLabel}" FontSize="{StaticResource FontCaption}" TextTrimming="CharacterEllipsis"
+                             VerticalAlignment="Center" />
+                </Button>
+              </Border>
+              <TextBlock Grid.Column="1" Classes="num" Text="{Binding NumberText}" />
+              <Button Grid.Column="1" Classes="flat gutter-action change-marker" IsVisible="{Binding HasChangedText}"
+                      Tag="{Binding TextChange}" Click="ChangeMarker_Click" ToolTip.Tip="{l:T fileView.showLineChange}"
+                      AutomationProperties.Name="{l:T fileView.showLineChange}">
+                <Border Classes="git-line-marker" Classes.git-added="{Binding IsAdded}" Classes.git-modified="{Binding IsModified}" />
+              </Button>
+              <Button Grid.Column="1" Classes="flat gutter-action change-marker deletion-marker" IsVisible="{Binding HasDeletionBefore}"
+                      VerticalAlignment="Top" Tag="{Binding DeletionBefore}" Click="ChangeMarker_Click"
+                      ToolTip.Tip="{l:T fileView.showLineChange}" AutomationProperties.Name="{l:T fileView.showLineChange}">
+                <Border Classes="git-deletion-marker git-deleted-before" VerticalAlignment="Top" />
+              </Button>
+              <Button Grid.Column="1" Classes="flat gutter-action change-marker deletion-marker" IsVisible="{Binding HasDeletionAfter}"
+                      VerticalAlignment="Bottom" Tag="{Binding DeletionAfter}" Click="ChangeMarker_Click"
+                      ToolTip.Tip="{l:T fileView.showLineChange}" AutomationProperties.Name="{l:T fileView.showLineChange}">
+                <Border Classes="git-deletion-marker git-deleted-after" VerticalAlignment="Bottom" />
+              </Button>
+              <controls:ScrollClip Grid.Column="2" Scroll="{Binding $parent[local:FileContentView].HScroll}"
                                    Offset="{Binding $parent[local:FileContentView].HScroll.Offset}">
                 <controls:CodeText Classes="code" Runs="{Binding Runs}" />
               </controls:ScrollClip>
@@ -86,13 +171,25 @@
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
+      <Grid ColumnDefinitions="56,*" IsVisible="{Binding HasDeletionInEmptyFile}">
+        <Button Classes="flat gutter-action change-marker deletion-marker" VerticalAlignment="Top"
+                Tag="{Binding EmptyFileDeletion}" Click="ChangeMarker_Click" ToolTip.Tip="{l:T fileView.showLineChange}"
+                AutomationProperties.Name="{l:T fileView.showLineChange}">
+          <Border Classes="git-deletion-marker" VerticalAlignment="Top" />
+        </Button>
+      </Grid>
       <Grid IsVisible="{Binding IsImage, FallbackValue=False}">
         <controls:ImagePreviewView DataContext="{Binding Images}" />
       </Grid>
       <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+      <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsBlameLoading}" />
       <Border VerticalAlignment="Top" Padding="{StaticResource BannerPadding}" IsVisible="{Binding HasActionError}"
               Background="{StaticResource ErrorBackgroundBrush}" BorderBrush="{StaticResource ErrorBorderBrush}" BorderThickness="{StaticResource BorderBottom}">
         <TextBlock Text="{Binding ActionError}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
+      </Border>
+      <Border VerticalAlignment="Top" Padding="{StaticResource BannerPadding}" IsVisible="{Binding HasBlameError}"
+              Background="{StaticResource ErrorBackgroundBrush}" BorderBrush="{StaticResource ErrorBorderBrush}" BorderThickness="{StaticResource BorderBottom}">
+        <TextBlock Text="{Binding BlameError}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
       </Border>
       <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="{StaticResource InsetWelcome}" MaxWidth="{StaticResource FilePreviewMessageMaxWidth}"
                  Foreground="{StaticResource SecondaryTextBrush}" Text="{Binding Message}" />

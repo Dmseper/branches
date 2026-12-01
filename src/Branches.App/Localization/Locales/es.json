@@ -304,6 +304,17 @@
     "textEditor": "editor de texto"
   },
   "fileView": {
+    "blameShow": "Anotar (Git Blame)",
+    "blameHide": "Ocultar Git Blame",
+    "blameUncommitted": "Sin commit",
+    "blameFailed": "No se pudo cargar Git Blame.",
+    "blameTooLarge": "El resultado de Git Blame es demasiado grande.",
+    "blameFileChanged": "El archivo cambió. Vuelve a abrirlo para ver Git Blame.",
+    "blameShowDiff": "Ver cambios del archivo en el commit",
+    "showLineChange": "Ver cambio de la línea",
+    "lineBefore": "Antes",
+    "lineAfter": "Actual",
+    "noLines": "Sin líneas",
     "binaryFileContentsCannot": "Archivo binario: no se puede mostrar el contenido.",
     "fileEmpty": "El archivo está vacío.",
     "fileTooLargeView": "El archivo es demasiado grande para verlo en la aplicación.",

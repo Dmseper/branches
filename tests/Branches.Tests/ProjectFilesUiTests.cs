@@ -116,6 +116,79 @@ public sealed class ProjectFilesUiTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task OpeningWorkingFilesFromTreeMarksGitChangesBesideTheirLineNumbers()
+    {
+        var repo = TestGit.CreateRepository(_root, "repo");
+        var path = Path.Combine(repo, "file.txt");
+        File.WriteAllText(path, "heading\nbefore\nanchor one\nremove me\nanchor two\nend\nremove last\n");
+        File.WriteAllText(Path.Combine(repo, "clean.txt"), "unchanged\n");
+        File.WriteAllText(Path.Combine(repo, "empty.txt"), "will be deleted\n");
+        TestGit.Run(repo, "add", "--", "file.txt", "clean.txt", "empty.txt");
+        TestGit.Run(repo, "commit", "-m", "prepare line changes");
+        File.WriteAllText(path, "heading\nafter\nanchor one\nremove me\nanchor two\nend\nremove last\n");
+        TestGit.Run(repo, "add", "--", "file.txt");
+        File.WriteAllText(path, "heading\nafter\nanchor one\nanchor two\nnew line\nend\n");
+        File.WriteAllText(Path.Combine(repo, "new.txt"), "untracked\nsecond line\n");
+        File.WriteAllText(Path.Combine(repo, "empty.txt"), "");
+
+        var settings = new MemorySettingsService(new AppSettings { Repositories = [repo], SelectedRepository = repo });
+        var vm = new MainWindowViewModel(new GitService(), settings, watchers: new FakeWatcherFactory());
+        var window = new MainWindow(vm) { Width = 1000, Height = 700 };
+        window.Show();
+        try
+        {
+            await Until(() => vm.Log.Rows.Count > 0);
+            vm.ToggleLeftPanel(LeftPanelMode.Files);
+            await Until(() => vm.ProjectFiles.Rows.Any(row => row.Name == "file.txt"));
+            var tree = window.FindControl<ProjectFilesView>("ProjectFilesView")!.FindControl<ListBox>("ProjectFilesList")!;
+            var preview = window.FindControl<FileContentView>("InlineFilePreview")!;
+
+            async Task OpenFromTree(string file)
+            {
+                vm.ProjectFiles.SelectedRow = vm.ProjectFiles.Rows.Single(row => row.Name == file);
+                tree.Focus();
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                await Until(() => vm.WorkingFile is { IsLoading: false, Content: not null } view && view.Title == file);
+                window.UpdateLayout();
+            }
+
+            static IEnumerable<Border> Markers(Control view, string marker) => view.GetVisualDescendants().OfType<Border>()
+                .Where(border => border.IsEffectivelyVisible && border.Background is not null && border.Classes.Contains(marker));
+            int[] MarkedLines(string marker) => Markers(preview, marker)
+                .Select(border => Assert.IsType<CodeLineRow>(border.DataContext).Number).ToArray();
+
+            await OpenFromTree("file.txt");
+            Assert.Equal([2], MarkedLines("git-modified"));
+            Assert.Equal([5], MarkedLines("git-added"));
+            Assert.Equal([4], MarkedLines("git-deleted-before"));
+            Assert.Equal([6], MarkedLines("git-deleted-after"));
+            DesignSnapshots.Save(window, "files", "project-file-line-changes.png");
+
+            preview.FindControl<Button>("OpenInNewWindowButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var detached = Assert.Single(window.OwnedWindows.OfType<FileViewWindow>());
+            await Until(() => detached.DataContext is FileViewViewModel { IsLoading: false, Content: not null });
+            detached.UpdateLayout();
+            Assert.Equal(2, Assert.IsType<CodeLineRow>(Assert.Single(Markers(detached, "git-modified")).DataContext).Number);
+            detached.Close();
+
+            await OpenFromTree("new.txt");
+            Assert.Equal([1, 2], MarkedLines("git-added"));
+            Assert.Empty(MarkedLines("git-modified"));
+
+            await OpenFromTree("clean.txt");
+            Assert.Empty(MarkedLines("git-modified"));
+            Assert.Empty(MarkedLines("git-added"));
+            Assert.Empty(MarkedLines("git-deleted-before"));
+            Assert.Empty(MarkedLines("git-deleted-after"));
+
+            await OpenFromTree("empty.txt");
+            Assert.Empty(vm.WorkingFile!.Rows);
+            Assert.Single(Markers(preview, "git-deletion-marker"));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task FilesToolWindowIsLazyAndVirtualized_AndKeyboardOpensWorkingPreview()
     {
         var repo = TestGit.CreateRepository(_root, "repo");

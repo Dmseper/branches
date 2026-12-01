@@ -304,6 +304,17 @@
     "textEditor": "Texteditor"
   },
   "fileView": {
+    "blameShow": "Annotieren (Git Blame)",
+    "blameHide": "Git Blame ausblenden",
+    "blameUncommitted": "Nicht committet",
+    "blameFailed": "Git Blame konnte nicht geladen werden.",
+    "blameTooLarge": "Die Git-Blame-Ausgabe ist zu groß für die Anzeige.",
+    "blameFileChanged": "Die Datei wurde geändert. Öffnen Sie sie erneut, um Git Blame anzuzeigen.",
+    "blameShowDiff": "Dateiänderungen im Commit anzeigen",
+    "showLineChange": "Zeilenänderung anzeigen",
+    "lineBefore": "Vorher",
+    "lineAfter": "Aktuell",
+    "noLines": "Keine Zeilen",
     "binaryFileContentsCannot": "Binärdatei: Der Inhalt kann nicht angezeigt werden.",
     "fileEmpty": "Die Datei ist leer.",
     "fileTooLargeView": "Die Datei ist zu groß für die Anzeige in der Anwendung.",

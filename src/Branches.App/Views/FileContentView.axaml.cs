@@ -23,6 +23,7 @@ public partial class FileContentView : UserControl
         InitializeComponent();
         DataContextChanged += (_, _) =>
         {
+            _annotationFlyout?.Hide();
             if (_model is not null) _model.Rows.CollectionChanged -= RowsChanged;
             _model = DataContext as FileViewViewModel;
             if (_model is not null) _model.Rows.CollectionChanged += RowsChanged;
@@ -36,7 +37,9 @@ public partial class FileContentView : UserControl
     private void OpenInNewWindow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => OpenInNewWindowRequested?.Invoke();
     private void RowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (e.Action == NotifyCollectionChangedAction.Reset) HScroll.Reset();
+        if (e.Action != NotifyCollectionChangedAction.Reset) return;
+        _annotationFlyout?.Hide();
+        HScroll.Reset();
     }
     public void ResetScroll()
     {

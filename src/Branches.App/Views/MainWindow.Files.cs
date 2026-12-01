@@ -27,6 +27,7 @@ public partial class MainWindow
     private void WireProjectFiles()
     {
         ProjectFilesView.OpenRequested += async node => await GuardAsync(() => _viewModel.OpenProjectFileAsync(node));
+        ProjectFilesView.AnnotateRequested += async node => await GuardAsync(() => _viewModel.AnnotateProjectFileAsync(node));
         ProjectFilesView.OpenInNewWindowRequested += node => Guard(() =>
         {
             if (_viewModel.CreateProjectFilePreview(node) is { } file) _filePreviews.OpenFile(file, forceNewWindow: true);

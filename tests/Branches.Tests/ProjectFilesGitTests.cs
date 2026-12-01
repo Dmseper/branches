@@ -1,4 +1,5 @@
 using Branches.App.Git;
+using Branches.App.Models;
 using Branches.App.Services;
 
 namespace Branches.Tests;
@@ -48,6 +49,72 @@ public sealed class ProjectFilesGitTests : IDisposable
         var service = new ProjectFilesService();
         Assert.DoesNotContain(await service.GetChildrenAsync(worktree, "", true), e => e.Name == ".git");
         Assert.Contains(await service.GetChildrenAsync(worktree, "", false), e => e.Name == "file.txt");
+    }
+
+    [Fact]
+    public async Task PreviewDiffFollowsAStagedRenameAndShowsTheWorkingCopy()
+    {
+        var repo = TestGit.CreateRepository(_root, "repo");
+        File.WriteAllText(Path.Combine(repo, "file.txt"), "first unchanged line\nold\nlast unchanged line\n");
+        TestGit.Run(repo, "commit", "-am", "original text");
+        TestGit.Run(repo, "config", "status.renames", "true");
+        TestGit.Run(repo, "mv", "--", "file.txt", "-renamed [file].txt");
+        File.WriteAllText(Path.Combine(repo, "-renamed [file].txt"), "first unchanged line\nchanged\nlast unchanged line\n");
+
+        var diff = await new GitService().GetWorkingFilePreviewDiffAsync(repo, "-renamed [file].txt");
+        Assert.Equal(
+            [new DiffLine(DiffLineKind.Removed, 2, null, "old"), new DiffLine(DiffLineKind.Added, null, 2, "changed")],
+            Assert.Single(diff.Hunks).Lines);
+    }
+
+    [Fact]
+    public async Task PreviewDiffShowsAllWorkingLinesOfAFileStagedForTheFirstCommit()
+    {
+        var repo = Directory.CreateDirectory(Path.Combine(_root, "repo")).FullName;
+        TestGit.Run(repo, "init", "-b", "main");
+        var file = Path.Combine(repo, "first.txt");
+        File.WriteAllText(file, "staged\n");
+        TestGit.Run(repo, "add", "--", "first.txt");
+        File.WriteAllText(file, "staged\nstill editing\n");
+
+        var diff = await new GitService().GetWorkingFilePreviewDiffAsync(repo, "first.txt");
+        Assert.Equal(
+            [new DiffLine(DiffLineKind.Added, null, 1, "staged"), new DiffLine(DiffLineKind.Added, null, 2, "still editing")],
+            Assert.Single(diff.Hunks).Lines);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BlameFollowsFileRenamesAndLeavesLocalLinesUncommitted(bool commitRename)
+    {
+        var repo = TestGit.CreateRepository(_root, "repo");
+        var original = OperatingSystem.IsWindows() ? "источник [a].txt" : "источник\t[a].txt";
+        File.WriteAllText(Path.Combine(repo, original), "original\r\nlast without newline");
+        TestGit.Run(repo, "add", "--", original);
+        TestGit.Run(repo, "-c", "user.name=First Author", "commit", "--date=2025-03-04T12:30:00+00:00", "-m", "Add attributed file");
+        var hash = TestGit.TryRun(repo, "rev-parse", "HEAD").Stdout.Trim();
+        TestGit.Run(repo, "config", "status.renames", "true");
+        TestGit.Run(repo, "mv", "--", original, "-new [name].txt");
+        if (commitRename) TestGit.Run(repo, "commit", "-m", "Rename the file");
+        File.WriteAllText(Path.Combine(repo, "-new [name].txt"), "original\r\nnew local line\r\nlast without newline");
+
+        var annotations = Assert.IsAssignableFrom<IReadOnlyList<FileBlameLine>>(
+            await new GitService().GetWorkingFileBlameAsync(repo, "-new [name].txt"));
+        Assert.Collection(annotations,
+            first =>
+            {
+                Assert.Equal(new FileBlameLine(1, 1, "original", hash, original, "First Author",
+                    new DateTimeOffset(2025, 3, 4, 12, 30, 0, TimeSpan.Zero), "Add attributed file"), first);
+            },
+            local => { Assert.Equal(2, local.Number); Assert.Equal("new local line", local.Text); Assert.Null(local.Hash); },
+            last =>
+            {
+                Assert.Equal(3, last.Number);
+                Assert.Equal(2, last.OriginalNumber);
+                Assert.Equal(hash, last.Hash);
+                Assert.Equal("last without newline", last.Text);
+            });
     }
 
     [Fact]

@@ -20,6 +20,35 @@ public sealed partial class GitService
 
     public static IReadOnlyList<WorkingChange> ParseStatus(string output) => WorkingStatusParser.Parse(output);
 
+    public async Task<DiffDocument> GetWorkingFilePreviewDiffAsync(string path, string filePath, CancellationToken cancellationToken = default)
+    {
+        var change = await GetWorkingFileChangeAsync(path, filePath, cancellationToken).ConfigureAwait(false);
+        if (change is null) return DiffDocument.Empty;
+        if (change.IsUntracked || change.Kind == ChangeKind.Added)
+            return await GetUntrackedFileDiffAsync(path, filePath, cancellationToken).ConfigureAwait(false);
+
+        string[] paths = change.OldPath is { } oldPath && oldPath != filePath ? [filePath, oldPath] : [filePath];
+        var result = await RequireLimitedAsync(path,
+            ["--literal-pathspecs", "diff", "HEAD", "--no-color", "--no-ext-diff", "--no-textconv", "-U0", "--inter-hunk-context=0",
+                "--find-renames=1%", "--diff-filter=d", "--", .. paths],
+            MaxDiffCharacters, L.T("git.failedGetFileChanges"), cancellationToken).ConfigureAwait(false);
+        return result.OutputTruncated ? new DiffDocument(false, [], IsTooLarge: true) : UnifiedDiffParser.Parse(result.StandardOutput);
+    }
+
+    private async Task<WorkingChange?> GetWorkingFileChangeAsync(string path, string filePath, CancellationToken cancellationToken)
+    {
+        var status = await RequireAsync(path,
+            ["--no-optional-locks", "--literal-pathspecs", "status", "--porcelain=v2", "-z", "--untracked-files=all", "--no-renames", "--", filePath],
+            L.T("git.failedReadWorkingTree"), cancellationToken).ConfigureAwait(false);
+        var changes = ParseStatus(status.StandardOutput);
+        var change = changes.FirstOrDefault(c => c.Path == filePath && c.IsUntracked)
+            ?? changes.FirstOrDefault(c => c.Path == filePath);
+        // Scoped status sees a staged rename as an addition because its source is outside the pathspec.
+        if (change is { Index: 'A', IsConflicted: false })
+            change = (await GetWorkingChangesAsync(path, cancellationToken).ConfigureAwait(false)).FirstOrDefault(c => c.Path == filePath) ?? change;
+        return change;
+    }
+
     /// <summary>The raw working-tree diff against HEAD, including staged changes, used to extract hunks for partial commits.</summary>
     public async Task<string> GetWorkingFileDiffAsync(string path, string file, CancellationToken cancellationToken = default)
     {

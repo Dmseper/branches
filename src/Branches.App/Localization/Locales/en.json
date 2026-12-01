@@ -304,6 +304,17 @@
     "textEditor": "text editor"
   },
   "fileView": {
+    "blameShow": "Annotate (Git Blame)",
+    "blameHide": "Hide Git Blame",
+    "blameUncommitted": "Uncommitted",
+    "blameFailed": "Could not read Git Blame.",
+    "blameTooLarge": "Git Blame output is too large to display.",
+    "blameFileChanged": "The file changed. Reopen it before showing Git Blame.",
+    "blameShowDiff": "Show file diff in commit",
+    "showLineChange": "Show line change",
+    "lineBefore": "Before",
+    "lineAfter": "Current",
+    "noLines": "No lines",
     "binaryFileContentsCannot": "Binary file: contents cannot be shown.",
     "fileEmpty": "The file is empty.",
     "fileTooLargeView": "The file is too large to view in the application.",

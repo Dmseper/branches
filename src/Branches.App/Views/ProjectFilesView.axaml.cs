@@ -15,6 +15,7 @@ public partial class ProjectFilesView : UserControl
         depth => new Thickness(depth * DesignResources.Get<double>("TreeIndent"), 0, 0, 0));
     public event Action<ProjectFileNodeViewModel>? OpenRequested;
     public event Action<ProjectFileNodeViewModel>? OpenInNewWindowRequested;
+    public event Action<ProjectFileNodeViewModel>? AnnotateRequested;
     private ProjectFilesViewModel? Model => DataContext as ProjectFilesViewModel;
 
     public ProjectFilesView()
@@ -37,6 +38,11 @@ public partial class ProjectFilesView : UserControl
     private void OpenInNewWindow_Click(object? sender, RoutedEventArgs e)
     {
         if (Model?.SelectedRow is { Entry.IsDirectory: false } node) OpenInNewWindowRequested?.Invoke(node);
+    }
+
+    private void Annotate_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Model?.SelectedRow is { Entry.IsDirectory: false } node) AnnotateRequested?.Invoke(node);
     }
 
     private async Task OpenSelectedAsync()

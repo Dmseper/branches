@@ -27,6 +27,19 @@ public partial class MainWindowViewModel
         await preview.LoadAsync();
     }
 
+    internal async Task AnnotateProjectFileAsync(ProjectFileNodeViewModel node)
+    {
+        if (_workingFileNode?.Entry == node.Entry && WorkingFile is { CanAnnotate: true } current)
+        {
+            if (!current.ShowBlame && !current.IsBlameLoading) await current.ToggleBlameAsync();
+            return;
+        }
+        var opening = OpenProjectFileAsync(node);
+        var preview = WorkingFile;
+        await opening;
+        if (ReferenceEquals(WorkingFile, preview) && preview is { CanAnnotate: true }) await preview.ToggleBlameAsync();
+    }
+
     public FileViewViewModel? CreateDetachedWorkingFile() =>
         _workingFileNode is { } node ? CreateProjectFilePreview(node) : null;
 
@@ -94,7 +107,12 @@ public partial class MainWindowViewModel
             .OrderByDescending(m => m.Path.Length).FirstOrDefault();
         var editorRoot = member?.Path ?? root;
         var editorPath = Path.GetRelativePath(editorRoot, full).Replace(Path.DirectorySeparatorChar, '/');
-        return new(_projectFilesService, root, node.Entry.RelativePath, (_, line) => OpenFileInIde(editorRoot, editorPath, line));
+        var hasGit = member is not null && !node.Entry.IsLink;
+        return new(_projectFilesService, root, node.Entry.RelativePath, (_, line) => OpenFileInIde(editorRoot, editorPath, line),
+            hasGit ? token => _git.GetWorkingFilePreviewDiffAsync(editorRoot, editorPath, token) : null)
+        {
+            BlameSource = hasGit ? new(_git, editorRoot, editorPath) : null
+        };
     }
 
     public void CloseProjectFiles()

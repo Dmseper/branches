@@ -41,6 +41,7 @@
                Background="Transparent" Padding="0" Focusable="True" DoubleTapped="Files_DoubleTapped" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.ContextMenu>
           <ContextMenu>
+            <MenuItem Header="{l:T fileView.blameShow}" Click="Annotate_Click" IsEnabled="{Binding CanOpenSelectedFile}" />
             <MenuItem Header="{l:T projectFiles.openNewWindow}" Click="OpenInNewWindow_Click" IsEnabled="{Binding CanOpenSelectedFile}" />
           </ContextMenu>
         </ListBox.ContextMenu>

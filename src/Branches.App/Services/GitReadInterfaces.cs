@@ -32,6 +32,10 @@ public interface IGitFilePreviewReader
 {
     /// <summary>A single commit file's unified diff, parsed into hunks.</summary>
     Task<DiffDocument> GetDiffAsync(string path, DiffRequest request, CancellationToken cancellationToken = default);
+    /// <summary>A context-free diff of a working file against HEAD, including staged changes.</summary>
+    Task<DiffDocument> GetWorkingFilePreviewDiffAsync(string path, string filePath, CancellationToken cancellationToken = default);
+    /// <summary>Attribution of each line in a working text file. Null means the file has no committed version.</summary>
+    Task<IReadOnlyList<FileBlameLine>?> GetWorkingFileBlameAsync(string path, string filePath, CancellationToken cancellationToken = default);
     /// <summary>A file at a commit revision (<c>git show hash:path</c>); <paramref name="fromParent"/> selects its pre-commit version, for example for a deleted file.</summary>
     Task<FileContent> GetFileContentAsync(string path, string hash, string filePath, bool fromParent = false, int parentIndex = 0, CancellationToken cancellationToken = default);
     Task<ImageDiffContent> GetImageDiffContentAsync(string path, DiffRequest request, CancellationToken cancellationToken = default);

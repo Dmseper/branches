@@ -207,6 +207,7 @@ public sealed partial class DiffViewModel : ObservableObject
 
     /// <summary>A known diff (for example, a shelved file); null reads it from git using <see cref="Request"/>.</summary>
     public DiffDocument? Preloaded { get; init; }
+    internal int? InitialLine { get; init; }
 
     /// <summary>Block selection for a partial commit; null means normal viewing.</summary>
     public HunkSelection? Selection { get; init; }
@@ -394,18 +395,31 @@ public sealed partial class DiffViewModel : ObservableObject
         OnPropertyChanged(nameof(CanSelectHunks));
         UnifiedRows.ReplaceAll(unified);
         SplitRows.ReplaceAll(split);
-        _changeStarts = DiffRowBuilder.ChangeStarts(SideBySide ? split : unified);
-        _currentChange = -1;
-        CurrentRow = null;
-        OnPropertyChanged(nameof(ChangeCount));
+        ResetChangeNavigation(SideBySide ? split : unified);
     }
 
     partial void OnSideBySideChanged(bool value)
     {
         // The two modes have different row counts, so recalculate change blocks for the current mode.
-        _changeStarts = DiffRowBuilder.ChangeStarts(value ? SplitRows : UnifiedRows);
+        ResetChangeNavigation(value ? SplitRows : UnifiedRows);
+    }
+
+    private void ResetChangeNavigation(IReadOnlyList<DiffRow> rows)
+    {
+        _changeStarts = DiffRowBuilder.ChangeStarts(rows);
         _currentChange = -1;
         CurrentRow = null;
+        if (InitialLine is { } line)
+        {
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                if ((row.Right?.Number ?? row.Line?.NewNumber) != line) continue;
+                while (_currentChange + 1 < _changeStarts.Count && _changeStarts[_currentChange + 1] <= i) _currentChange++;
+                CurrentRow = row;
+                break;
+            }
+        }
         OnPropertyChanged(nameof(ChangeCount));
     }
 
