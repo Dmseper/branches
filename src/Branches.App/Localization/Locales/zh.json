@@ -266,6 +266,8 @@
     "whatDo": "要执行什么操作？"
   },
   "diff": {
+    "goToProjectFile": "转到文件",
+    "projectFileUnavailable": "无法在当前项目的工作副本中打开此文件。",
     "editWorkingFile": "编辑工作副本",
     "saveWorkingFile": "保存",
     "fileCannotBeEdited": "此文件无法作为文本编辑。",

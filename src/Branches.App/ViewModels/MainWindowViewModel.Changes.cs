@@ -198,7 +198,7 @@ public partial class MainWindowViewModel
     /// Diff of a working-copy file against HEAD. Tracked files have block checkboxes for partial commits:
     /// the selection is reflected immediately in the Commit window.
     /// </summary>
-    public DiffViewModel? CreateWorkingDiff(ChangeNodeViewModel file)
+    public DiffViewModel? CreateWorkingDiff(ChangeNodeViewModel file, Func<string, string, int, Task<bool>>? goToProjectFile = null)
     {
         if (file.Change is not { } change || MemberOf(file.RepositoryPath) is not { } member) return null;
         var head = member.State?.HeadCommit ?? DiffRequest.EmptyTree;
@@ -209,6 +209,7 @@ public partial class MainWindowViewModel
         return new DiffViewModel(_git, member.Path, request, L.T("changes.workingCopy", member.Name), (f, line) => OpenFileInIde(member.Path, f.Path, line))
         {
             AllowWorkingFileEdit = true,
+            GoToProjectFile = goToProjectFile is null ? null : line => goToProjectFile(member.Path, change.Path, line),
             Selection = selectable
                 ? new HunkSelection(CommitPanel.PartialOf(file) ?? (file.IsChecked == false ? [] : null),
                     s => CommitPanel.SetPartial(file, s.Selected, s.Count, s.Fingerprint), CommitPanel.PartialFingerprintOf(file))

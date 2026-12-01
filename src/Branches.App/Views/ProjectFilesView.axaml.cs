@@ -26,6 +26,10 @@ public partial class ProjectFilesView : UserControl
     }
 
     public void FocusSearch() { FilesSearchBox.Focus(); FilesSearchBox.SelectAll(); }
+    internal void ScrollToSelectedFile()
+    {
+        if (Model?.SelectedRow is { } row) ProjectFilesList.ScrollIntoView(row);
+    }
     private void Collapse_Click(object? sender, RoutedEventArgs e) => Model?.CollapseAll();
     private async void Refresh_Click(object? sender, RoutedEventArgs e) { if (Model is { } vm) await vm.RefreshAsync(); }
     private async void Arrow_Click(object? sender, RoutedEventArgs e)

@@ -46,4 +46,9 @@ public partial class FileContentView : UserControl
         HScroll.Reset();
         foreach (var scroll in this.GetVisualDescendants().OfType<ScrollViewer>()) scroll.Offset = default;
     }
+
+    internal void ScrollToSelectedLine()
+    {
+        if (_model?.SelectedRow is { } row) LinesList.ScrollIntoView(row);
+    }
 }

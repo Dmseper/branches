@@ -43,7 +43,7 @@ public partial class MainWindow : ICommitPanelHost
 
     public void OpenWorkingDiff(ChangeNodeViewModel file) => Guard(() =>
     {
-        if (_viewModel.CreateWorkingDiff(file) is { } diff) _filePreviews.OpenDiff(diff);
+        if (_viewModel.CreateWorkingDiff(file, GoToProjectFileAsync) is { } diff) _filePreviews.OpenDiff(diff);
     });
 
     public void OpenInIde(ChangeNodeViewModel file) => Guard(() =>

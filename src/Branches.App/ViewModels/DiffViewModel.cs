@@ -71,8 +71,14 @@ public sealed partial class DiffViewModel : ObservableObject
 
     internal bool AllowWorkingFileEdit { get; init; }
     public bool CanEditWorkingFile => AllowWorkingFileEdit && !IsImage && Request.File.Kind != ChangeKind.Deleted
-        && !IsLoading && !IsOpeningEditor && !IsEditing && !IsSaving && Error is null
+        && !IsLoading && !IsOpeningEditor && !IsEditing && !IsSaving && !IsGoingToProjectFile && Error is null
         && Document is { IsBinary: false, IsTooLarge: false };
+    internal Func<int, Task<bool>>? GoToProjectFile { get; init; }
+    public bool HasProjectFile => GoToProjectFile is not null && Request.File.Kind != ChangeKind.Deleted;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditWorkingFile))]
+    private bool isGoingToProjectFile;
     public bool HasUnsavedEdits => _workingFile is { } file && WorkingText != file.Text;
     public bool CanSaveWorkingFile => IsEditing && HasUnsavedEdits && !IsSaving;
     public bool ShowDiff => !IsEditing;
@@ -194,6 +200,25 @@ public sealed partial class DiffViewModel : ObservableObject
         ActionError = null;
         try { _openInIde(Request.File, TargetLine()); }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or ArgumentException) { ActionError = ex.Message; }
+    }
+
+    internal async Task<bool> GoToProjectFileAsync()
+    {
+        if (!HasProjectFile || IsGoingToProjectFile || IsOpeningEditor || IsEditing || GoToProjectFile is not { } navigate) return false;
+        IsGoingToProjectFile = true;
+        ActionError = null;
+        try
+        {
+            if (await navigate(TargetLine())) return true;
+            ActionError = L.T("diff.projectFileUnavailable");
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            ActionError = ex.Message;
+            return false;
+        }
+        finally { IsGoingToProjectFile = false; }
     }
 
     private int TargetLine()

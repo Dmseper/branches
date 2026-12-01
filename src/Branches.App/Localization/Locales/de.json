@@ -266,6 +266,8 @@
     "whatDo": "Was soll geschehen?"
   },
   "diff": {
+    "goToProjectFile": "Zur Datei",
+    "projectFileUnavailable": "Die Datei konnte im Arbeitsverzeichnis des aktuellen Projekts nicht geöffnet werden.",
     "editWorkingFile": "Arbeitskopie bearbeiten",
     "saveWorkingFile": "Speichern",
     "fileCannotBeEdited": "Diese Datei kann nicht als Text bearbeitet werden.",

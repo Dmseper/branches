@@ -266,6 +266,8 @@
     "whatDo": "Что сделать?"
   },
   "diff": {
+    "goToProjectFile": "Перейти в файл",
+    "projectFileUnavailable": "Не удалось открыть файл в рабочей копии текущего проекта.",
     "editWorkingFile": "Править рабочую копию",
     "saveWorkingFile": "Сохранить",
     "fileCannotBeEdited": "Этот файл нельзя редактировать как текст.",

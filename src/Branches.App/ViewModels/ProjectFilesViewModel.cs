@@ -222,6 +222,32 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
         RebuildRows();
     }
 
+    internal async Task<ProjectFileNodeViewModel?> RevealFileAsync(string relativePath)
+    {
+        if (_disposed || _root is not { } node) return null;
+        var epoch = _epoch;
+        SearchText = "";
+        if (_refresh is { IsCompleted: false } refresh) await refresh;
+
+        foreach (var name in relativePath.Split('/'))
+        {
+            if (epoch != _epoch || !node.CanExpand) return null;
+            node.IsExpanded = true;
+            var child = node.Children.FirstOrDefault(child => child.Name == name);
+            if (child is null || node.Error is not null)
+            {
+                await LoadAsync(node, epoch, refresh: true);
+                if (epoch != _epoch) return null;
+                child = node.Children.FirstOrDefault(child => child.Name == name);
+            }
+            if (child is null) return null;
+            node = child;
+        }
+        if (IsSearch || node.Entry.IsDirectory) return null;
+        RebuildRows();
+        return Rows.Contains(node) ? node : null;
+    }
+
     private async Task LoadAsync(ProjectFileNodeViewModel node, int epoch, bool refresh = false)
     {
         if (RootPath is not { } root || (!refresh && node.IsLoading && node.LoadEpoch == epoch)) return;

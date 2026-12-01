@@ -1,7 +1,11 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using System.Text;
 using Branches.App.Models;
 using Branches.App.Services;
@@ -93,6 +97,66 @@ public sealed class WorkingFilePreviewTests : IDisposable
         await Assert.ThrowsAsync<IOException>(() => snapshot.SaveAsync("edited"));
         Assert.Equal("external", File.ReadAllText(path));
         Assert.Equal(path, Assert.Single(Directory.GetFiles(_root)));
+    }
+
+    [AvaloniaFact]
+    public async Task GoToFileFromCommitDiffRevealsTheRightRepositoryAndOpensTheSelectedLine()
+    {
+        var web = TestGit.CreateRepository(_root, "web");
+        var worker = TestGit.CreateRepository(_root, "worker");
+        const string relative = "src/deep/file.txt";
+        foreach (var repo in new[] { web, worker })
+        {
+            Directory.CreateDirectory(Path.Combine(repo, "src", "deep"));
+            var lines = Enumerable.Range(1, 100).Select(line => $"{Path.GetFileName(repo)} line {line}").ToArray();
+            var path = Path.Combine(repo, relative);
+            File.WriteAllLines(path, lines);
+            TestGit.Run(repo, "add", "--", relative);
+            TestGit.Run(repo, "commit", "-m", "nested file");
+            lines[71] = $"{Path.GetFileName(repo)} working change";
+            File.WriteAllLines(path, lines);
+        }
+
+        var model = new MainWindowViewModel(new GitService(), new MemorySettingsService(new AppSettings
+        {
+            Repositories = [_root], SelectedRepository = _root
+        }), watchers: new FakeWatcherFactory());
+        var owner = new MainWindow(model) { Width = 1024, Height = 700 };
+        owner.Show();
+        try
+        {
+            await UntilAsync(() => model.Log.Rows.Count > 0 && model.Members.Count == 2);
+            model.ShowCommitPanel();
+            await UntilAsync(() => model.CommitPanel.AllFiles.Count() == 2);
+            var target = model.CommitPanel.AllFiles.Single(file => PathUtil.Same(file.RepositoryPath, worker));
+            owner.OpenWorkingDiff(target);
+            var window = Assert.Single(owner.OwnedWindows.OfType<DiffWindow>());
+            var diff = Assert.IsType<DiffViewModel>(window.DataContext);
+            await UntilAsync(() => diff.Document is not null);
+            diff.NextChange();
+            window.UpdateLayout();
+            var goToFile = Assert.IsType<Button>(window.FindControl<Button>("GoToProjectFileButton"));
+            Assert.True(goToFile.IsEffectivelyVisible);
+            Assert.True(goToFile.IsEnabled);
+            DesignSnapshots.Save(window, "files", "commit-diff-go-to-file.png");
+            var point = goToFile.TranslatePoint(new Point(goToFile.Bounds.Width / 2, goToFile.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+
+            await UntilAsync(() => model.WorkingFile?.SelectedRow?.Number == 72 && !window.IsVisible);
+            Assert.True(model.IsFilesShown);
+            Assert.Equal("worker/src/deep/file.txt", model.ProjectFiles.SelectedRow?.Entry.RelativePath);
+            Assert.Equal("worker working change", model.WorkingFile!.Content!.Lines[71]);
+            var preview = owner.FindControl<FileContentView>("InlineFilePreview")!;
+            var list = preview.FindControl<ListBox>("LinesList")!;
+            await UntilAsync(() =>
+            {
+                owner.UpdateLayout();
+                return list.GetVisualDescendants().OfType<ListBoxItem>().Any(row => row.IsSelected && row.DataContext == model.WorkingFile.SelectedRow);
+            });
+            DesignSnapshots.Save(owner, "files", "commit-diff-file-revealed.png");
+        }
+        finally { owner.Close(); }
     }
 
     private static async Task UntilAsync(Func<bool> condition)

@@ -266,6 +266,8 @@
     "whatDo": "What to do?"
   },
   "diff": {
+    "goToProjectFile": "Go to File",
+    "projectFileUnavailable": "Could not open this file in the current project's working copy.",
     "editWorkingFile": "Edit working copy",
     "saveWorkingFile": "Save",
     "fileCannotBeEdited": "This file cannot be edited as text.",

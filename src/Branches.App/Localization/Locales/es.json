@@ -266,6 +266,8 @@
     "whatDo": "¿Qué hacer?"
   },
   "diff": {
+    "goToProjectFile": "Ir al archivo",
+    "projectFileUnavailable": "No se pudo abrir este archivo en la copia de trabajo del proyecto actual.",
     "editWorkingFile": "Editar copia de trabajo",
     "saveWorkingFile": "Guardar",
     "fileCannotBeEdited": "Este archivo no se puede editar como texto.",

@@ -33,7 +33,7 @@ public partial class DiffWindow : Window
     }
 
     internal bool CanReuse => _viewModel is not { IsEditing: true } and not { IsOpeningEditor: true }
-        and not { IsSaving: true };
+        and not { IsSaving: true } and not { IsGoingToProjectFile: true };
     public HorizontalScroll HScroll { get; } = new();
     private ListBox ActiveList => _viewModel?.SideBySide != false ? SplitList : UnifiedList;
 
@@ -181,6 +181,13 @@ public partial class DiffWindow : Window
     }
 
     private void OpenInIde_Click(object? sender, RoutedEventArgs e) => _viewModel?.OpenInIde();
+    private async void GoToProjectFile_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not { } model || !await model.GoToProjectFileAsync() || !ReferenceEquals(_viewModel, model)) return;
+        var owner = Owner;
+        Close();
+        owner?.Activate();
+    }
     private void NextChange_Click(object? sender, RoutedEventArgs e) => _viewModel?.NextChange();
     private void PreviousChange_Click(object? sender, RoutedEventArgs e) => _viewModel?.PreviousChange();
 }

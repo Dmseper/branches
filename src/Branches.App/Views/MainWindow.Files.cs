@@ -8,6 +8,14 @@ public partial class MainWindow
 {
     private void FilesTool_Click(object? sender, RoutedEventArgs e) => _viewModel.ToggleLeftPanel(LeftPanelMode.Files);
 
+    private async Task<bool> GoToProjectFileAsync(string repository, string path, int line)
+    {
+        if (!await _viewModel.GoToProjectFileAsync(repository, path, line)) return false;
+        ProjectFilesView.ScrollToSelectedFile();
+        InlineFilePreview.ScrollToSelectedLine();
+        return true;
+    }
+
     private async Task OpenProjectSearchAsync()
     {
         var root = _viewModel.SelectedRepository?.Path;

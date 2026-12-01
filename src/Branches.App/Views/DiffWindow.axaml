@@ -116,6 +116,15 @@
         </TextBlock>
         </WrapPanel>
         <Border Width="{StaticResource HairlineSize}" Margin="{StaticResource ToolbarPadding}" Background="{StaticResource BorderSubtleBrush}" IsVisible="{Binding CanOpenInIde}" />
+        <Button x:Name="GoToProjectFileButton" Classes="flat icon" Click="GoToProjectFile_Click"
+                IsVisible="{Binding HasProjectFile}" IsEnabled="{Binding !IsGoingToProjectFile}"
+                ToolTip.Tip="{l:T diff.goToProjectFile}" AutomationProperties.Name="{l:T diff.goToProjectFile}">
+          <Viewbox Classes="iconFrame">
+            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+              <Path Classes="ico" Data="{StaticResource IconListTree}" />
+            </Canvas>
+          </Viewbox>
+        </Button>
         <Button Classes="flat" Click="OpenInIde_Click" IsVisible="{Binding CanOpenInIde}"
                 ToolTip.Tip="{l:T diff.openWorkingCopyFile}" AutomationProperties.Name="{l:T diff.openWorkingCopyFile}">
           <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
