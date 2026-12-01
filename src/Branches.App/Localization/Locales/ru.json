@@ -266,6 +266,13 @@
     "whatDo": "Что сделать?"
   },
   "diff": {
+    "editWorkingFile": "Править рабочую копию",
+    "saveWorkingFile": "Сохранить",
+    "fileCannotBeEdited": "Этот файл нельзя редактировать как текст.",
+    "workingFileChanged": "Рабочая копия изменилась на диске. Скопируйте свои правки и откройте сравнение заново, чтобы получить последнюю версию.",
+    "discardWorkingEdits": "Отменить правки?",
+    "discardWorkingEditsMessage": "Несохранённые правки рабочей копии будут потеряны.",
+    "discardWorkingEditsButton": "Отменить правки",
     "binaryFileContentsCannot": "Бинарный файл: сравнить содержимое нельзя.",
     "changeBlocksSuffix": " блоков изменений",
     "changesTooLargeView": "Изменения слишком велики для просмотра в приложении. Откройте файл во внешнем редакторе.",

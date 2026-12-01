@@ -67,6 +67,105 @@ public sealed partial class DiffViewModel : ObservableObject
     private int _currentChange = -1;
 
     private readonly Action<ChangedFile, int>? _openInIde;
+    private WorkingFileEdit? _workingFile;
+
+    internal bool AllowWorkingFileEdit { get; init; }
+    public bool CanEditWorkingFile => AllowWorkingFileEdit && !IsImage && Request.File.Kind != ChangeKind.Deleted
+        && !IsLoading && !IsOpeningEditor && !IsEditing && !IsSaving && Error is null
+        && Document is { IsBinary: false, IsTooLarge: false };
+    public bool HasUnsavedEdits => _workingFile is { } file && WorkingText != file.Text;
+    public bool CanSaveWorkingFile => IsEditing && HasUnsavedEdits && !IsSaving;
+    public bool ShowDiff => !IsEditing;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditWorkingFile))]
+    private bool isOpeningEditor;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditWorkingFile))]
+    [NotifyPropertyChangedFor(nameof(CanSaveWorkingFile))]
+    [NotifyPropertyChangedFor(nameof(ShowDiff))]
+    [NotifyPropertyChangedFor(nameof(ShowSplit))]
+    [NotifyPropertyChangedFor(nameof(ShowUnified))]
+    [NotifyPropertyChangedFor(nameof(Message))]
+    private bool isEditing;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSaveWorkingFile))]
+    [NotifyPropertyChangedFor(nameof(CanEditWorkingFile))]
+    private bool isSaving;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSaveWorkingFile))]
+    private string workingText = "";
+
+    [ObservableProperty]
+    private string beforeText = "";
+
+    public string WorkingNewLine { get; private set; } = "\n";
+    internal int EditStartLine { get; private set; }
+
+    internal async Task BeginWorkingEditAsync(CancellationToken token)
+    {
+        if (!CanEditWorkingFile) return;
+        EditStartLine = TargetLine();
+        IsOpeningEditor = true;
+        ActionError = null;
+        try
+        {
+            var working = await WorkingFileEdit.OpenAsync(_repositoryPath, Request.File.Path, token);
+            var before = Request.Untracked || Request.File.Kind == ChangeKind.Added || Request.CommitHash == DiffRequest.EmptyTree
+                ? null : await _git.GetFileContentAsync(_repositoryPath, Request.CommitHash, Request.File.OldPath ?? Request.File.Path,
+                    cancellationToken: token);
+            token.ThrowIfCancellationRequested();
+            _workingFile = working;
+            WorkingText = working.Text;
+            var newline = working.Text.IndexOf('\n');
+            WorkingNewLine = newline > 0 && working.Text[newline - 1] == '\r' ? "\r\n" : "\n";
+            OnPropertyChanged(nameof(WorkingNewLine));
+            BeforeText = before switch
+            {
+                null => L.T("image.absent"),
+                { IsBinary: true } => L.T("fileView.binaryFileContentsCannot"),
+                { IsTooLarge: true } => L.T("fileView.fileTooLargeView"),
+                _ => string.Join('\n', before.Lines)
+            };
+            IsEditing = true;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or GitOperationException or ArgumentException)
+        {
+            ActionError = ex is GitOperationException git ? GitErrorFormatter.Describe(git).Title : ex.Message;
+        }
+        finally { IsOpeningEditor = false; }
+    }
+
+    internal async Task SaveWorkingEditAsync()
+    {
+        if (!CanSaveWorkingFile || _workingFile is not { } file) return;
+        IsSaving = true;
+        ActionError = null;
+        try
+        {
+            await file.SaveAsync(WorkingText);
+            EndWorkingEdit();
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ActionError = ex.Message;
+        }
+        finally { IsSaving = false; }
+    }
+
+    internal void EndWorkingEdit()
+    {
+        IsEditing = false;
+        _workingFile = null;
+        WorkingText = "";
+        BeforeText = "";
+        ActionError = null;
+    }
 
     public DiffViewModel(IGitFilePreviewReader git, string repositoryPath, DiffRequest request, string commitTitle, Action<ChangedFile, int>? openInIde = null)
     {
@@ -145,6 +244,7 @@ public sealed partial class DiffViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowUnified))]
     [NotifyPropertyChangedFor(nameof(ShowSplit))]
     [NotifyPropertyChangedFor(nameof(Message))]
+    [NotifyPropertyChangedFor(nameof(CanEditWorkingFile))]
     private bool isLoading;
 
     [ObservableProperty]
@@ -153,6 +253,7 @@ public sealed partial class DiffViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowUnified))]
     [NotifyPropertyChangedFor(nameof(ShowSplit))]
     [NotifyPropertyChangedFor(nameof(Message))]
+    [NotifyPropertyChangedFor(nameof(CanEditWorkingFile))]
     private string? error;
 
     [ObservableProperty]
@@ -161,6 +262,7 @@ public sealed partial class DiffViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowUnified))]
     [NotifyPropertyChangedFor(nameof(ShowSplit))]
     [NotifyPropertyChangedFor(nameof(Message))]
+    [NotifyPropertyChangedFor(nameof(CanEditWorkingFile))]
     private DiffDocument? document;
 
     [ObservableProperty]
@@ -170,14 +272,14 @@ public sealed partial class DiffViewModel : ObservableObject
     public ImagePreviewViewModel Images { get; } = new();
     public bool HasError => Error is not null;
     public bool ShowContent => !IsImage && Document is { IsBinary: false, IsTooLarge: false, IsEmpty: false } && Error is null;
-    public bool ShowUnified => ShowContent && !SideBySide;
-    public bool ShowSplit => ShowContent && SideBySide;
+    public bool ShowUnified => ShowDiff && ShowContent && !SideBySide;
+    public bool ShowSplit => ShowDiff && ShowContent && SideBySide;
     public int ChangeCount => _changeStarts.Count;
 
     public string Summary => Document is { } d && !d.IsBinary && !d.IsTooLarge ? $"+{d.Added} −{d.Removed}" : "";
 
     /// <summary>Text replacing the diff: binary, too large, empty, or loading.</summary>
-    public string? Message => IsImage ? null : Error is not null ? null
+    public string? Message => IsEditing || IsImage || Error is not null ? null
         : IsLoading && Document is null ? L.T("common.loading")
         : Document is null ? null
         : Document.IsBinary ? L.T("diff.binaryFileContentsCannot")

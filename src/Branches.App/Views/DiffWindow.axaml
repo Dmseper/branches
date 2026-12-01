@@ -52,6 +52,13 @@
       <Setter Property="Padding" Value="0" />
       <Setter Property="CornerRadius" Value="0" />
     </Style>
+    <Style Selector="TextBox.diffEditor">
+      <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+      <Setter Property="FontSize" Value="{StaticResource FontSmall}" />
+      <Setter Property="AcceptsReturn" Value="True" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="Auto,Auto,*,Auto">
@@ -68,7 +75,7 @@
     </Border>
 
     <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" Padding="{StaticResource ToolbarPadding}"
-            BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}">
+            BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}" IsVisible="{Binding ShowDiff}">
       <WrapPanel Orientation="Horizontal">
         <WrapPanel IsVisible="{Binding !IsImage}">
         <ToggleButton Classes="flat" IsChecked="{Binding SideBySide, Mode=TwoWay}" ToolTip.Tip="{l:T diff.showOldNewVersions}" AutomationProperties.Name="{l:T diff.showOldNewVersions}">
@@ -120,7 +127,17 @@
             <TextBlock Text="{l:T common.openIde}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
+        <Button x:Name="EditWorkingFileButton" Classes="flat" Click="EditWorkingFile_Click"
+                IsVisible="{Binding CanEditWorkingFile}" Content="{l:T diff.editWorkingFile}" />
       </WrapPanel>
+    </Border>
+    <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" Padding="{StaticResource ToolbarPadding}"
+            BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}" IsVisible="{Binding IsEditing}">
+      <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapActions}">
+        <Button x:Name="SaveWorkingFileButton" Classes="primary" Click="SaveWorkingFile_Click"
+                IsEnabled="{Binding CanSaveWorkingFile}" Content="{l:T diff.saveWorkingFile}" />
+        <Button Classes="flat" Click="CancelWorkingEdit_Click" IsEnabled="{Binding !IsSaving}" Content="{l:T common.cancel}" />
+      </StackPanel>
     </Border>
 
     <!-- Both halves share horizontal scrolling: long lines move together. -->
@@ -197,14 +214,23 @@
         <controls:ImagePreviewView DataContext="{Binding Images}" />
       </Grid>
       <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
-      <Border VerticalAlignment="Top" Padding="{StaticResource BannerPadding}" IsVisible="{Binding HasActionError}"
-              Background="{StaticResource ErrorBackgroundBrush}" BorderBrush="{StaticResource ErrorBorderBrush}" BorderThickness="{StaticResource BorderBottom}">
-        <TextBlock Text="{Binding ActionError}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
-      </Border>
       <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="{StaticResource InsetWelcome}" MaxWidth="520"
                  Foreground="{StaticResource SecondaryTextBrush}" Text="{Binding Message}" />
       <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="{StaticResource InsetWelcome}" MaxWidth="520"
                  Foreground="{StaticResource ErrorTextBrush}" IsVisible="{Binding HasError}" Text="{Binding Error}" />
+      <Grid IsVisible="{Binding IsEditing}" ColumnDefinitions="*,*" RowDefinitions="Auto,*">
+        <TextBlock Text="{l:T image.before}" Margin="{StaticResource ToolbarPadding}" />
+        <TextBlock Grid.Column="1" Text="{l:T image.workingCopy}" Margin="{StaticResource ToolbarPadding}" />
+        <TextBox Grid.Row="1" Classes="diffEditor" Text="{Binding BeforeText, Mode=OneWay}" IsReadOnly="True"
+                 AutomationProperties.Name="{l:T image.before}" />
+        <TextBox x:Name="WorkingEditor" Grid.Row="1" Grid.Column="1" Classes="diffEditor" Text="{Binding WorkingText, Mode=TwoWay}"
+                 AcceptsTab="True" IsReadOnly="{Binding IsSaving}" NewLine="{Binding WorkingNewLine}" AutomationProperties.Name="{l:T image.workingCopy}" />
+      </Grid>
+      <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsOpeningEditor}" />
+      <Border VerticalAlignment="Top" Padding="{StaticResource BannerPadding}" IsVisible="{Binding HasActionError}"
+              Background="{StaticResource ErrorBackgroundBrush}" BorderBrush="{StaticResource ErrorBorderBrush}" BorderThickness="{StaticResource BorderBottom}">
+        <TextBlock Text="{Binding ActionError}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
+      </Border>
     </Grid>
   </Grid>
 </Window>

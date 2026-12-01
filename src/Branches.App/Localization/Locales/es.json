@@ -266,6 +266,13 @@
     "whatDo": "¿Qué hacer?"
   },
   "diff": {
+    "editWorkingFile": "Editar copia de trabajo",
+    "saveWorkingFile": "Guardar",
+    "fileCannotBeEdited": "Este archivo no se puede editar como texto.",
+    "workingFileChanged": "La copia de trabajo cambió en el disco. Copia tus cambios y vuelve a abrir la comparación para obtener la última versión.",
+    "discardWorkingEdits": "¿Descartar cambios?",
+    "discardWorkingEditsMessage": "Se perderán los cambios sin guardar en la copia de trabajo.",
+    "discardWorkingEditsButton": "Descartar cambios",
     "binaryFileContentsCannot": "Archivo binario: no se puede comparar el contenido.",
     "changeBlocksSuffix": " bloques de cambios",
     "changesTooLargeView": "Los cambios son demasiado grandes para verlos en la aplicación. Abra el archivo en un editor externo.",

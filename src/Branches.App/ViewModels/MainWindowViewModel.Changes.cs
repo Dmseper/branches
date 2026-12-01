@@ -208,6 +208,7 @@ public partial class MainWindowViewModel
         var selectable = !change.IsUntracked && !change.IsConflicted && change.Kind is ChangeKind.Modified;
         return new DiffViewModel(_git, member.Path, request, L.T("changes.workingCopy", member.Name), (f, line) => OpenFileInIde(member.Path, f.Path, line))
         {
+            AllowWorkingFileEdit = true,
             Selection = selectable
                 ? new HunkSelection(CommitPanel.PartialOf(file) ?? (file.IsChecked == false ? [] : null),
                     s => CommitPanel.SetPartial(file, s.Selected, s.Count, s.Fingerprint), CommitPanel.PartialFingerprintOf(file))

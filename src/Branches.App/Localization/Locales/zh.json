@@ -266,6 +266,13 @@
     "whatDo": "要执行什么操作？"
   },
   "diff": {
+    "editWorkingFile": "编辑工作副本",
+    "saveWorkingFile": "保存",
+    "fileCannotBeEdited": "此文件无法作为文本编辑。",
+    "workingFileChanged": "磁盘上的工作副本已更改。请复制你的编辑，然后重新打开差异视图以加载最新版本。",
+    "discardWorkingEdits": "放弃编辑？",
+    "discardWorkingEditsMessage": "对工作副本所做的未保存编辑将丢失。",
+    "discardWorkingEditsButton": "放弃编辑",
     "binaryFileContentsCannot": "二进制文件：无法比较内容。",
     "changeBlocksSuffix": " 处更改",
     "changesTooLargeView": "更改过大，无法在应用中查看。请在外部编辑器中打开该文件。",

@@ -266,6 +266,13 @@
     "whatDo": "Was soll geschehen?"
   },
   "diff": {
+    "editWorkingFile": "Arbeitskopie bearbeiten",
+    "saveWorkingFile": "Speichern",
+    "fileCannotBeEdited": "Diese Datei kann nicht als Text bearbeitet werden.",
+    "workingFileChanged": "Die Arbeitskopie wurde auf dem Datenträger geändert. Kopiere deine Änderungen und öffne den Vergleich erneut, um die aktuelle Version zu laden.",
+    "discardWorkingEdits": "Änderungen verwerfen?",
+    "discardWorkingEditsMessage": "Deine ungespeicherten Änderungen an der Arbeitskopie gehen verloren.",
+    "discardWorkingEditsButton": "Änderungen verwerfen",
     "binaryFileContentsCannot": "Binärdatei: Der Inhalt kann nicht verglichen werden.",
     "changeBlocksSuffix": " Änderungsblöcke",
     "changesTooLargeView": "Die Änderungen sind zu groß für die Anzeige in der Anwendung. Öffnen Sie die Datei in einem externen Editor.",

@@ -16,7 +16,7 @@ public sealed class FilePreviewWindows(Window owner, Func<FileViewingSettings> p
 
     public DiffWindow OpenDiff(DiffViewModel viewModel)
     {
-        if (!preferences().OpenFilesInNewWindow && _diff is { } existing)
+        if (!preferences().OpenFilesInNewWindow && _diff is { CanReuse: true } existing)
         {
             _ = existing.ReplaceFileAsync(viewModel);
             Reveal(existing);

@@ -266,6 +266,13 @@
     "whatDo": "What to do?"
   },
   "diff": {
+    "editWorkingFile": "Edit working copy",
+    "saveWorkingFile": "Save",
+    "fileCannotBeEdited": "This file cannot be edited as text.",
+    "workingFileChanged": "The working copy changed on disk. Copy your edits and reopen the diff to work from the latest version.",
+    "discardWorkingEdits": "Discard edits?",
+    "discardWorkingEditsMessage": "Your unsaved edits to the working copy will be lost.",
+    "discardWorkingEditsButton": "Discard edits",
     "binaryFileContentsCannot": "Binary file: contents cannot be compared.",
     "changeBlocksSuffix": " changes",
     "changesTooLargeView": "The changes are too large to view in the application. Open the file in an external editor.",

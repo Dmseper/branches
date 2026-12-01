@@ -1,6 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
+using System.Text;
 using Branches.App.Models;
 using Branches.App.Services;
 using Branches.App.ViewModels;
@@ -28,6 +30,79 @@ public sealed class WorkingFilePreviewTests : IDisposable
         Assert.True(vm.HasError);
         Assert.False(vm.ShowContent);
         Assert.Empty(vm.Rows);
+    }
+
+    [AvaloniaFact]
+    public async Task WorkingDiffEditsRightSide_AndSavesToDiskWithoutStaging()
+    {
+        Directory.CreateDirectory(_root);
+        TestGit.Run(_root, "init", "-b", "main");
+        TestGit.Run(_root, "config", "user.email", "edit@example.invalid");
+        TestGit.Run(_root, "config", "user.name", "Working edit test");
+        TestGit.Run(_root, "config", "core.autocrlf", "false");
+        var path = Path.Combine(_root, "live.txt");
+        var encoding = new UTF8Encoding(true);
+        File.WriteAllText(path, "old\r\nlast", encoding);
+        TestGit.Run(_root, "add", "--", "live.txt");
+        TestGit.Run(_root, "commit", "-m", "initial");
+        File.WriteAllText(path, "new\r\nlast", encoding);
+
+        var git = new GitService();
+        var viewModel = new MainWindowViewModel(git, new MemorySettingsService(new AppSettings
+        {
+            Repositories = [_root],
+            SelectedRepository = _root
+        }));
+        var owner = new MainWindow(viewModel);
+        owner.Show();
+        try
+        {
+            await UntilAsync(() => viewModel.BranchTree.Count > 0);
+            viewModel.ShowCommitPanel();
+            await viewModel.CommitPanel.RefreshAsync();
+            owner.OpenWorkingDiff(Assert.Single(viewModel.CommitPanel.AllFiles));
+            var window = Assert.Single(owner.OwnedWindows.OfType<DiffWindow>());
+            var diff = Assert.IsType<DiffViewModel>(window.DataContext);
+            var edit = window.FindControl<Button>("EditWorkingFileButton")!;
+            await UntilAsync(() => edit.IsVisible);
+            edit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var editor = window.FindControl<TextBox>("WorkingEditor")!;
+            await UntilAsync(() => diff.IsEditing && editor.Text == "new\r\nlast");
+            Assert.Equal("\r\n", editor.NewLine);
+            Assert.Contains("old", diff.BeforeText);
+            editor.Text = "edited\r\nlast";
+            var save = window.FindControl<Button>("SaveWorkingFileButton")!;
+            Assert.True(save.IsEnabled);
+            save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await UntilAsync(() => !diff.IsEditing && !diff.IsSaving);
+            Assert.Equal(encoding.GetPreamble().Concat(encoding.GetBytes("edited\r\nlast")), File.ReadAllBytes(path));
+            Assert.Equal("", TestGit.TryRun(_root, "diff", "--cached", "--", "live.txt").Stdout);
+            Assert.Contains(diff.Document!.Hunks.SelectMany(h => h.Lines), line => line.Kind == DiffLineKind.Added && line.Text.Contains("edited"));
+        }
+        finally { owner.Close(); }
+    }
+
+    [Fact]
+    public async Task WorkingFileEditRefusesToOverwriteExternalChanges()
+    {
+        Directory.CreateDirectory(_root);
+        var path = Path.Combine(_root, "live.txt");
+        File.WriteAllText(path, "original");
+        var snapshot = await WorkingFileEdit.OpenAsync(_root, "live.txt", CancellationToken.None);
+        File.WriteAllText(path, "external");
+        await Assert.ThrowsAsync<IOException>(() => snapshot.SaveAsync("edited"));
+        Assert.Equal("external", File.ReadAllText(path));
+        Assert.Equal(path, Assert.Single(Directory.GetFiles(_root)));
+    }
+
+    private static async Task UntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 300 && !condition(); i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10);
+        }
+        Assert.True(condition());
     }
 
     [AvaloniaFact]
