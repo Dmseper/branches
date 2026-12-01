@@ -220,15 +220,16 @@ public sealed class LogUiTests
     }
 
     [AvaloniaFact]
-    public async Task CtrlF_InsideTheLog_FocusesTheCommitSearchNotTheBranchSearch()
+    public async Task CtrlF_InsideTheLog_OpensProjectSearch()
     {
         var (window, viewModel) = await OpenAsync(Merge());
         FocusRow(window, viewModel.Log.Rows[0]);
 
         window.KeyPress(Key.F, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control, PhysicalKey.F, "f");
 
-        Assert.True(window.CommitLogContent.FindControl<TextBox>("LogSearchBox")!.IsFocused);
-        Assert.False(window.BranchTreeContent.FindControl<TextBox>("SearchBox")!.IsFocused);
+        var dialog = Assert.Single(window.OwnedWindows.OfType<ProjectSearchDialog>());
+        dialog.Close();
+        window.Close();
     }
 
     [AvaloniaFact]

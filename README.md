@@ -99,7 +99,7 @@ Local repositories require **Git in `PATH`**. WSL paths such as `\\wsl.localhost
 
 | Action | Windows / Linux |
 | --- | --- |
-| Search the active panel | `Ctrl+F` |
+| Search project files and folders | `Ctrl+F` |
 | Refresh repository state | `F5` |
 | Update: fetch and integrate changes | `Ctrl+T` |
 | Open the Commit panel | `Ctrl+K` |

@@ -99,7 +99,7 @@ Für lokale Repositorys muss **Git im `PATH`** verfügbar sein. Für WSL-Pfade w
 
 | Aktion | Windows / Linux |
 | --- | --- |
-| Im aktiven Bereich suchen | `Ctrl+F` |
+| Projektdateien und Ordner suchen | `Ctrl+F` |
 | Status aktualisieren | `F5` |
 | Update: Änderungen abrufen und anwenden | `Ctrl+T` |
 | Commit-Bereich öffnen | `Ctrl+K` |

@@ -1,5 +1,11 @@
 {
   "projectFiles": {
+    "openResult": "Open",
+    "searchProject": "Search project",
+    "all": "All",
+    "entryHint": "Enter a file or folder name",
+    "searching": "Searching…",
+    "noMatches": "No matches",
     "title": "Files",
     "search": "Search file names",
     "collapseAll": "Collapse all",
@@ -451,7 +457,6 @@
     "nextTerminal": "Terminal: go to the next split",
     "notAssigned": "not assigned",
     "pushCurrentBranch": "Push the current branch",
-    "searchFocusedPanel": "Search in the focused panel",
     "shortcutAlreadyUsedCommand": "“{0}”: the shortcut “{1}” is already used by “{2}”, the command is disabled.",
     "splitTerminalDown": "Terminal: split down",
     "splitTerminalRight": "Terminal: split right",

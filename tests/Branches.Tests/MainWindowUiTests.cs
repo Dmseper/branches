@@ -13,13 +13,17 @@ namespace Branches.Tests;
 public sealed class MainWindowUiTests
 {
     [AvaloniaFact]
-    public async Task CtrlF_FocusesSearchBox()
+    public async Task CtrlF_OpensProjectSearchWithQueryFocused()
     {
         var (window, _) = await OpenAsync();
 
         window.KeyPress(Key.F, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control, PhysicalKey.F, "f");
 
-        Assert.True(window.BranchTreeContent.FindControl<TextBox>("SearchBox")!.IsFocused);
+        var dialog = Assert.Single(window.OwnedWindows.OfType<ProjectSearchDialog>());
+        Assert.True(dialog.FindControl<TextBox>("Query")!.IsKeyboardFocusWithin);
+        dialog.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Assert.Empty(window.OwnedWindows);
+        window.Close();
     }
 
     [AvaloniaFact]

@@ -1,0 +1,32 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="using:Branches.App.Localization"
+        xmlns:s="using:Branches.App.Services"
+        x:Class="Branches.App.Views.ProjectSearchDialog"
+        Title="{l:T projectFiles.searchProject}" WindowStartupLocation="CenterOwner"
+        Width="640" Height="440" MinWidth="340" MinHeight="240" ShowInTaskbar="False" CanMinimize="False">
+  <Grid Margin="{DynamicResource DialogPadding}" RowDefinitions="Auto,Auto,*,Auto">
+    <TabStrip x:Name="Scope" SelectedIndex="0">
+      <TabStripItem Content="{l:T projectFiles.title}" />
+      <TabStripItem Content="{l:T projectFiles.all}" />
+    </TabStrip>
+    <TextBox Grid.Row="1" x:Name="Query" Margin="{StaticResource ToolbarPadding}" />
+    <ListBox Grid.Row="2" x:Name="Results" Background="Transparent">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="s:ProjectFileEntry">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{Binding RelativePath}" />
+            <TextBlock Text="/" IsVisible="{Binding IsDirectory}" />
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="{StaticResource GapTopActions}">
+      <TextBlock x:Name="Status" VerticalAlignment="Center" Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+      <WrapPanel Grid.Column="1" Classes="actions" Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button x:Name="CancelButton" Content="{l:T common.cancel}" IsCancel="True" Click="Cancel_Click" />
+        <Button x:Name="OpenButton" Classes="primary" Content="{l:T projectFiles.openResult}" IsEnabled="False" Click="Open_Click" />
+      </WrapPanel>
+    </Grid>
+  </Grid>
+</Window>

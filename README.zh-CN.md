@@ -99,7 +99,7 @@ Force Checkout、Hard Reset、强制删除分支和 force push 均需单独确�
 
 | 操作 | Windows / Linux |
 | --- | --- |
-| 在当前面板中搜索 | `Ctrl+F` |
+| 搜索项目文件和文件夹 | `Ctrl+F` |
 | 刷新状态 | `F5` |
 | Update：获取并应用更改 | `Ctrl+T` |
 | 打开 Commit 面板 | `Ctrl+K` |

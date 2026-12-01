@@ -305,7 +305,7 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
         try
         {
             if (!refresh) await Task.Delay(250, token);
-            await foreach (var results in ProjectFileSearch.ReadBatchesAsync(_service, root, query, ignored, token))
+            await foreach (var results in ProjectFileSearch.ReadBatchesAsync(_service.SearchAsync(root, query, ignored, token), token))
             {
                 if (epoch != _epoch || version != _searchVersion) return;
                 var batch = new List<ProjectFileNodeViewModel>();

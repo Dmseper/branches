@@ -3,8 +3,10 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Branches.App.Localization;
 using Branches.App.Models;
 using Branches.App.Services;
 using Branches.App.ViewModels;
@@ -49,6 +51,71 @@ public sealed class ProjectFilesUiTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task ProjectSearchSwitchesScopeAndOpensMatchingFile()
+    {
+        var repo = TestGit.CreateRepository(_root, "repo");
+        var folder = Directory.CreateDirectory(Path.Combine(repo, "needle-folder"));
+        File.WriteAllText(Path.Combine(folder.FullName, "needle.txt"), "working copy");
+        var settings = new MemorySettingsService(new AppSettings { Repositories = [repo], SelectedRepository = repo });
+        var vm = new MainWindowViewModel(new GitService(), settings);
+        var window = new MainWindow(vm);
+        window.Show();
+        try
+        {
+            await Until(() => vm.Log.Rows.Count > 0);
+            window.KeyPress(Key.F, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control, PhysicalKey.F, "f");
+            var dialog = Assert.Single(window.OwnedWindows.OfType<ProjectSearchDialog>());
+            var query = dialog.FindControl<TextBox>("Query")!;
+            var results = dialog.FindControl<ListBox>("Results")!;
+            query.Text = "NEEDLE";
+            await Until(() => results.SelectedItem is ProjectFileEntry { Name: "needle.txt" });
+            dialog.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            await Until(() => results.Items.Count == 2);
+            Assert.Contains(results.Items.OfType<ProjectFileEntry>(), entry => entry.IsDirectory && entry.Name == "needle-folder");
+            dialog.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
+            await Until(() => results.SelectedItem is ProjectFileEntry { Name: "needle.txt" });
+            dialog.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            await Until(() => vm.WorkingFile?.Content is not null);
+            Assert.True(vm.IsFilesShown);
+            Assert.Equal(["working copy"], vm.WorkingFile!.Content!.Lines);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task ProjectSearchFooterOpensTheSelectedResultAndCanCancel()
+    {
+        var repo = TestGit.CreateRepository(_root, "repo");
+        Directory.CreateDirectory(Path.Combine(repo, "needle-folder"));
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dialog = new ProjectSearchDialog(repo, false);
+            var result = dialog.ShowDialog<ProjectFileEntry?>(owner);
+            var query = dialog.FindControl<TextBox>("Query")!;
+            var open = dialog.FindControl<Button>("OpenButton")!;
+            Assert.False(open.IsEnabled);
+            Assert.Equal(L.T("projectFiles.search"), query.PlaceholderText);
+
+            dialog.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Assert.Equal(L.T("projectFiles.entryHint"), query.PlaceholderText);
+            query.Text = "needle";
+            await Until(() => open.IsEnabled);
+            open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(result.IsCompleted);
+            Assert.Equal("needle-folder", (await result)?.Name);
+
+            var cancelledDialog = new ProjectSearchDialog(repo, false);
+            var cancelled = cancelledDialog.ShowDialog<ProjectFileEntry?>(owner);
+            cancelledDialog.FindControl<Button>("CancelButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(cancelled.IsCompleted);
+            Assert.Null(await cancelled);
+        }
+        finally { owner.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task FilesToolWindowIsLazyAndVirtualized_AndKeyboardOpensWorkingPreview()
     {
         var repo = TestGit.CreateRepository(_root, "repo");
@@ -67,11 +134,8 @@ public sealed class ProjectFilesUiTests : IDisposable
             button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             await Until(() => vm.ProjectFiles.Rows.Count > 1000 && !vm.ProjectFiles.IsRefreshing);
             Assert.True(vm.IsFilesShown);
-            button.Focus();
-            window.KeyPress(Key.F, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control, PhysicalKey.F, "f");
             var view = window.FindControl<ProjectFilesView>("ProjectFilesView")!;
             var list = view.FindControl<ListBox>("ProjectFilesList")!;
-            Assert.True(view.FindControl<TextBox>("FilesSearchBox")!.IsKeyboardFocusWithin);
             window.UpdateLayout();
             Assert.InRange(list.GetVisualDescendants().OfType<ListBoxItem>().Count(), 1, 100);
             vm.ProjectFiles.SelectedRow = vm.ProjectFiles.Rows.Single(n => n.Name == "src");
@@ -85,8 +149,6 @@ public sealed class ProjectFilesUiTests : IDisposable
             Assert.NotNull(treeFile.FileIcon);
             vm.ProjectFiles.SelectedRow = treeFile;
             list.Focus();
-            window.KeyPress(Key.F, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control, PhysicalKey.F, "f");
-            Assert.True(view.FindControl<TextBox>("FilesSearchBox")!.IsKeyboardFocusWithin);
             vm.ProjectFiles.SearchText = "current";
             await vm.ProjectFiles.SearchTask;
             var searchFile = Assert.Single(vm.ProjectFiles.Rows);

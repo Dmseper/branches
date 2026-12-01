@@ -1,5 +1,11 @@
 {
   "projectFiles": {
+    "openResult": "Öffnen",
+    "searchProject": "Projekt durchsuchen",
+    "all": "Alle",
+    "entryHint": "Datei- oder Ordnernamen eingeben",
+    "searching": "Suche läuft…",
+    "noMatches": "Keine Treffer",
     "title": "Dateien",
     "search": "Dateinamen suchen",
     "collapseAll": "Alle einklappen",
@@ -451,7 +457,6 @@
     "nextTerminal": "Terminal: zum nächsten geteilten Bereich wechseln",
     "notAssigned": "nicht zugewiesen",
     "pushCurrentBranch": "Aktuellen Branch pushen",
-    "searchFocusedPanel": "Im fokussierten Bereich suchen",
     "shortcutAlreadyUsedCommand": "„{0}“: Das Tastenkürzel „{1}“ wird bereits von „{2}“ verwendet, der Befehl ist deaktiviert.",
     "splitTerminalDown": "Terminal: nach unten teilen",
     "splitTerminalRight": "Terminal: nach rechts teilen",

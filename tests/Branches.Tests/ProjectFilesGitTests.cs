@@ -9,6 +9,20 @@ public sealed class ProjectFilesGitTests : IDisposable
     public void Dispose() => TestGit.DeleteDirectory(_root);
 
     [Fact]
+    public async Task EmptyGitDirectoryDoesNotBlockProjectWithNestedRepository()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, ".git"));
+        var repo = TestGit.CreateRepository(_root, "web");
+        File.WriteAllText(Path.Combine(repo, ".gitignore"), "*.tmp\n");
+        File.WriteAllText(Path.Combine(repo, "ignored.tmp"), "ignored");
+
+        var service = new ProjectFilesService();
+        Assert.Equal("web", Assert.Single(await service.GetChildrenAsync(_root, "", false)).RelativePath);
+        var entries = await service.GetChildrenAsync(_root, "web", false);
+        Assert.Equal(["web/.gitignore", "web/file.txt"], entries.Select(e => e.RelativePath));
+    }
+
+    [Fact]
     public async Task GitHandlesNestedNegationsGlobalRulesAndUnusualNames()
     {
         var repo = TestGit.CreateRepository(_root, "repo");

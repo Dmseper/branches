@@ -7,7 +7,7 @@ namespace Branches.App.Services;
 internal static class ProjectFileSearch
 {
     internal static async IAsyncEnumerable<IReadOnlyList<ProjectFileSearchResult>> ReadBatchesAsync(
-        IProjectFilesService service, string root, string query, bool showIgnored,
+        IAsyncEnumerable<ProjectFileSearchResult> results,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -17,7 +17,7 @@ internal static class ProjectFileSearch
         {
             try
             {
-                await foreach (var result in service.SearchAsync(root, query, showIgnored, token).ConfigureAwait(false))
+                await foreach (var result in results.WithCancellation(token).ConfigureAwait(false))
                     await channel.Writer.WriteAsync(result, token).ConfigureAwait(false);
                 channel.Writer.TryComplete();
             }

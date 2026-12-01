@@ -18,7 +18,7 @@ public sealed class DesignSurfaceTests
         "BranchInputDialog", "BranchTreeView", "BranchWidget", "ChoiceDialog", "CommitDetailsView", "CommitLogView",
         "CommitMessageDialog", "CommitPanelView", "CompareWindow",
         "ConfirmDialog", "DiffWindow", "FileContentView", "FileViewWindow", "InteractiveRebaseDialog", "MainWindow", "MergeWindow",
-        "MultiPushDialog", "PathInputDialog", "PreviewWindowSelector", "ProjectFilesView", "PushDialog", "RevisionFilesWindow",
+        "MultiPushDialog", "PathInputDialog", "PreviewWindowSelector", "ProjectFilesView", "ProjectSearchDialog", "PushDialog", "RevisionFilesWindow",
         "RevisionInputDialog", "SettingsWindow", "StashDialog", "StashPanelView", "TagDialog", "TerminalPanel"];
 
     public static IEnumerable<object[]> Surfaces => Names.SelectMany(name => new[] { false, true }

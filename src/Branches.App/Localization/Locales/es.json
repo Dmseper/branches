@@ -1,5 +1,11 @@
 {
   "projectFiles": {
+    "openResult": "Abrir",
+    "searchProject": "Buscar en el proyecto",
+    "all": "Todo",
+    "entryHint": "Introduce un nombre de archivo o carpeta",
+    "searching": "Buscando…",
+    "noMatches": "Sin resultados",
     "title": "Archivos",
     "search": "Buscar por nombre de archivo",
     "collapseAll": "Contraer todo",
@@ -451,7 +457,6 @@
     "nextTerminal": "Terminal: ir a la siguiente división",
     "notAssigned": "sin asignar",
     "pushCurrentBranch": "Enviar la rama actual",
-    "searchFocusedPanel": "Buscar en el panel con el foco",
     "shortcutAlreadyUsedCommand": "«{0}»: el atajo «{1}» ya lo usa «{2}», el comando está desactivado.",
     "splitTerminalDown": "Terminal: dividir hacia abajo",
     "splitTerminalRight": "Terminal: dividir a la derecha",

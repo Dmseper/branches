@@ -40,7 +40,9 @@ public sealed class ProjectFilesService : IProjectFilesService
     {
         for (var current = new DirectoryInfo(directory); current is not null; current = current.Parent)
         {
-            if (ProjectDetector.IsRepository(current.FullName)) return current.FullName;
+            var gitPath = Path.Combine(current.FullName, ".git");
+            // A Git directory has a HEAD file. Worktrees and submodules can use a .git file instead.
+            if (File.Exists(Path.Combine(gitPath, "HEAD")) || File.Exists(gitPath)) return current.FullName;
             if (PathUtil.Same(current.FullName, root)) break;
         }
         return null;
@@ -106,7 +108,11 @@ public sealed class ProjectFilesService : IProjectFilesService
         return paths;
     }
 
-    public async IAsyncEnumerable<ProjectFileSearchResult> SearchAsync(string root, string query, bool showIgnored,
+    public IAsyncEnumerable<ProjectFileSearchResult> SearchAsync(string root, string query, bool showIgnored,
+        CancellationToken cancellationToken = default) =>
+        SearchEntriesAsync(root, query, showIgnored, false, cancellationToken);
+
+    internal async IAsyncEnumerable<ProjectFileSearchResult> SearchEntriesAsync(string root, string query, bool showIgnored, bool includeDirectories,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var pending = new Stack<string>();
@@ -123,11 +129,9 @@ public sealed class ProjectFilesService : IProjectFilesService
             foreach (var entry in entries!)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (entry.IsDirectory)
-                {
-                    if (!entry.IsLink) pending.Push(entry.RelativePath);
-                }
-                else if (entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase)) yield return new(entry);
+                if (entry.IsDirectory && !entry.IsLink) pending.Push(entry.RelativePath);
+                if ((!entry.IsDirectory || includeDirectories) && entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    yield return new(entry);
             }
         }
     }

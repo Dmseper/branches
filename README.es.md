@@ -99,7 +99,7 @@ Para los repositorios locales se necesita **Git en `PATH`**. Las rutas WSL del t
 
 | Acción | Windows / Linux |
 | --- | --- |
-| Buscar en el panel activo | `Ctrl+F` |
+| Buscar archivos y carpetas del proyecto | `Ctrl+F` |
 | Actualizar el estado | `F5` |
 | Update: obtener y aplicar cambios | `Ctrl+T` |
 | Abrir el panel Commit | `Ctrl+K` |

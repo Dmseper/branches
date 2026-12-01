@@ -372,19 +372,7 @@ public partial class MainWindow : Window
         switch (command)
         {
             case KeyCommand.Find:
-                // As in IDEA, search targets the panel that has focus.
-                switch (SearchTarget(_viewModel.IsFilesShown, CommitLogContent.IsKeyboardFocusWithin))
-                {
-                    case SearchPanel.Files:
-                        ProjectFilesView.FocusSearch();
-                        break;
-                    case SearchPanel.Log:
-                        CommitLogContent.FocusSearch();
-                        break;
-                    case SearchPanel.Branches:
-                        BranchTreeContent.FocusSearch();
-                        break;
-                }
+                _ = GuardAsync(OpenProjectSearchAsync);
                 return true;
             case KeyCommand.Refresh:
                 if (_viewModel.RefreshCommand.CanExecute(null)) _viewModel.RefreshCommand.Execute(null);
@@ -415,11 +403,6 @@ public partial class MainWindow : Window
                 return false;
         }
     }
-
-    private enum SearchPanel { Files, Log, Branches }
-
-    private static SearchPanel SearchTarget(bool filesShown, bool logHasFocus) =>
-        logHasFocus ? SearchPanel.Log : filesShown ? SearchPanel.Files : SearchPanel.Branches;
 
     /// <summary>Button and menu tooltips show the shortcuts actually in effect, rather than the defaults.</summary>
     private void ApplyKeyHints()

@@ -1,5 +1,11 @@
 {
   "projectFiles": {
+    "openResult": "Открыть",
+    "searchProject": "Поиск по проекту",
+    "all": "Всё",
+    "entryHint": "Введите имя файла или папки",
+    "searching": "Поиск…",
+    "noMatches": "Совпадений нет",
     "title": "Файлы",
     "search": "Поиск по названию файла",
     "collapseAll": "Свернуть всё",
@@ -451,7 +457,6 @@
     "nextTerminal": "Терминал: перейти к следующему сплиту",
     "notAssigned": "не назначено",
     "pushCurrentBranch": "Push текущей ветки",
-    "searchFocusedPanel": "Поиск в панели с фокусом",
     "shortcutAlreadyUsedCommand": "«{0}»: сочетание «{1}» уже занято командой «{2}», команда отключена.",
     "splitTerminalDown": "Терминал: разделить вниз",
     "splitTerminalRight": "Терминал: разделить вправо",

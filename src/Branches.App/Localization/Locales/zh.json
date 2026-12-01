@@ -1,5 +1,11 @@
 {
   "projectFiles": {
+    "openResult": "打开",
+    "searchProject": "搜索项目",
+    "all": "全部",
+    "entryHint": "输入文件或文件夹名称",
+    "searching": "正在搜索…",
+    "noMatches": "无匹配项",
     "title": "文件",
     "search": "搜索文件名",
     "collapseAll": "全部折叠",
@@ -451,7 +457,6 @@
     "nextTerminal": "终端：切换到下一个拆分",
     "notAssigned": "未分配",
     "pushCurrentBranch": "推送当前分支",
-    "searchFocusedPanel": "在当前焦点面板中搜索",
     "shortcutAlreadyUsedCommand": "“{0}”：快捷键“{1}”已被“{2}”占用，该命令已禁用。",
     "splitTerminalDown": "终端：向下拆分",
     "splitTerminalRight": "终端：向右拆分",

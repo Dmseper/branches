@@ -28,7 +28,7 @@ public static class KeyCommand
 
     public static IReadOnlyList<(string Id, string Title, string Default)> All =>
     [
-        (Find, L.T("keys.searchFocusedPanel"), Primary("Ctrl+F")),
+        (Find, L.T("projectFiles.searchProject"), Primary("Ctrl+F")),
         (Refresh, L.T("common.refresh"), "F5"),
         (Update, L.T("keys.updateFetchBringChanges"), Primary("Ctrl+T")),
         (Fetch, "Fetch", ""),
