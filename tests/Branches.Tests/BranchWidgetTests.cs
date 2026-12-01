@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -12,6 +13,9 @@ namespace Branches.Tests;
 
 internal static class WidgetFixture
 {
+    public const string TrackedBranch = "hotfix/RFS-1203-mobile-menu";
+    public const string LongBranch = "feature/RFS-1206-rework-the-mobile-navigation-for-small-screens-and-landscape-mode";
+
     public static readonly string Backend = TestPaths.P(TestPaths.P(@"C:\p\svk-digital-backend"));
     public static readonly string Docker = TestPaths.P(TestPaths.P(@"C:\p\svk-digital-docker"));
     public static readonly string Vue = TestPaths.P(TestPaths.P(@"C:\p\vue"));
@@ -39,6 +43,17 @@ internal static class WidgetFixture
     [
         Member(TestPaths.P(@"C:\repo"), 0, new("main", BranchKind.Local, true, "origin/main"), new("feature/one", BranchKind.Local),
             new("origin/main", BranchKind.Remote), new("upstream/main", BranchKind.Remote), new("v1.0", BranchKind.Tag))
+    ];
+
+    public static List<ProjectMember> OverflowingProject() =>
+    [
+        .. Project().Take(2),
+        Member(Vue, 2,
+        [
+            new(TrackedBranch, BranchKind.Local, true, "origin/" + TrackedBranch, Ahead: 1),
+            new(LongBranch, BranchKind.Local, false, "origin/" + LongBranch),
+            .. Enumerable.Range(1, 50).Select(i => new BranchInfo($"origin/archive-{i:00}", BranchKind.Remote))
+        ])
     ];
 
     public static BranchWidgetContext Context(List<ProjectMember> members, Dictionary<string, bool>? collapsed = null,
@@ -175,6 +190,68 @@ public sealed class BranchWidgetBuilderTests
 
 public sealed class BranchWidgetUiTests
 {
+    [AvaloniaTheory]
+    [InlineData(600, 400)]
+    [InlineData(1000, 800)]
+    public void RepositoryBranchesScrollWithinTheirOwnPanel(int width, int height)
+    {
+        var (window, widget, _) = Open(WidgetFixture.OverflowingProject());
+        try
+        {
+            window.Width = width;
+            window.Height = height;
+            widget.MaxWidth = width;
+            widget.MaxHeight = height - 40;
+            var list = OpenRepositorySubmenu(window, widget);
+            var viewport = widget.FindControl<ScrollViewer>("WidgetViewport")!;
+            var scroll = list.GetVisualDescendants().OfType<ScrollViewer>().First();
+            var top = scroll.TranslatePoint(new Point(0, 0), viewport)!.Value.Y;
+
+            Assert.True(viewport.Extent.Height <= viewport.Viewport.Height + .1,
+                $"Vertical overflow in the shared viewport: {viewport.Extent} vs {viewport.Viewport}");
+            Assert.True(top >= 0 && top + scroll.Bounds.Height <= viewport.Viewport.Height + .1);
+            Assert.True(scroll.Extent.Height > scroll.Viewport.Height);
+
+            var point = scroll.TranslatePoint(new Point(scroll.Viewport.Width / 2, scroll.Viewport.Height / 2), window)!.Value;
+            window.MouseWheel(point, new Vector(0, -2));
+            DesignSystemTests.Settle(window);
+            Assert.True(scroll.Offset.Y > 0);
+            Assert.Equal(0, viewport.Offset.Y);
+
+            var last = list.ItemCount - 1;
+            list.ScrollIntoView(last);
+            DesignSystemTests.Settle(window);
+            var row = Assert.IsType<ListBoxItem>(list.ContainerFromIndex(last));
+            Assert.Equal("archive-50", Assert.IsType<WidgetItem>(row.DataContext).Title);
+            var rowTop = row.TranslatePoint(new Point(0, 0), scroll)!.Value.Y;
+            Assert.InRange(rowTop, 0, scroll.Viewport.Height - row.Bounds.Height + .1);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void RepositoryRowsShowCompleteBranchNamesAlongsideUpstreamDetails()
+    {
+        var (window, widget, _) = Open(WidgetFixture.OverflowingProject());
+        try
+        {
+            var list = OpenRepositorySubmenu(window, widget);
+            TextBlock Title(string name)
+            {
+                var item = widget.SubmenuItemsAt(1).Single(i => i.Title == name);
+                var row = Assert.IsType<ListBoxItem>(list.ContainerFromItem(item));
+                Assert.Contains(row.GetVisualDescendants().OfType<TextBlock>(), text => text.IsVisible && text.Text == item.Detail);
+                return row.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == name);
+            }
+
+            Assert.False(Assert.Single(Title(WidgetFixture.TrackedBranch).TextLayout.TextLines).HasCollapsed);
+            var longTitle = Title(WidgetFixture.LongBranch);
+            Assert.All(longTitle.TextLayout.TextLines, line => Assert.False(line.HasCollapsed));
+            Assert.True(longTitle.TextLayout.TextLines.Count > 1);
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaFact]
     public void NestedLevelsRemainReachableInsideANarrowPopup()
     {
@@ -242,6 +319,16 @@ public sealed class BranchWidgetUiTests
             Key.Enter => PhysicalKey.Enter, _ => PhysicalKey.Escape
         }, null);
         Pump();
+    }
+
+    private static ListBox OpenRepositorySubmenu(Window window, BranchWidget widget)
+    {
+        var root = widget.FindControl<ListBox>("RootList")!;
+        root.SelectedItem = widget.RootItems.Single(i => i.Kind == WidgetItemKind.Repository && i.Title == "vue");
+        root.Focus();
+        Press(window, Key.Right);
+        DesignSystemTests.Settle(window);
+        return widget.GetVisualDescendants().OfType<ListBox>().Single(list => list != root);
     }
 
     private static WidgetItem? Selected(BranchWidget widget, int level = 0)

@@ -305,6 +305,7 @@
   <sys:Double x:Key="TerminalPaneMinWidth">200</sys:Double>
   <sys:Double x:Key="TerminalPaneMinHeight">60</sys:Double>
   <sys:Double x:Key="WidgetSubmenuWidth">360</sys:Double>
+  <sys:Double x:Key="WidgetRepositoryWidth">500</sys:Double>
   <sys:Double x:Key="WidgetMaxHeight">540</sys:Double>
   <BoxShadows x:Key="ShadowPopup">0 4 16 0 #60000000</BoxShadows>
   <BoxShadows x:Key="ShadowFrame">0 2 10 2 #80000000</BoxShadows>

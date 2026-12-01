@@ -46,6 +46,7 @@ public sealed partial class WidgetItem : ObservableObject
     public bool IsCollapsible => Kind is WidgetItemKind.Section or WidgetItemKind.Folder;
     public bool IsRow => Kind is WidgetItemKind.Action or WidgetItemKind.Repository or WidgetItemKind.Branch or WidgetItemKind.Folder;
     public bool IsRepository => Kind == WidgetItemKind.Repository;
+    public bool IsBranch => Kind == WidgetItemKind.Branch;
     public bool HasIcon => Icon is not null;
     public bool HasDetail => Detail.Length > 0;
     public bool HasGesture => Gesture.Length > 0;

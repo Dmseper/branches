@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Threading;
 using Branches.App.Styles;
 using Branches.App.Models;
@@ -26,12 +27,19 @@ public partial class MainWindow : IBranchWidgetHost
     private void OpenBranchWidget()
     {
         if (!_viewModel.HasCommits) return;
-        BranchWidgetView.MaxWidth = Math.Max(0, ClientSize.Width - 2 * DesignResources.Get<double>("GapActions"));
-        BranchWidgetView.MaxHeight = Math.Max(0, ClientSize.Height - 2 * DesignResources.Get<double>("GapActions"));
+        UpdateBranchWidgetSize();
         BranchWidgetView.Attach(this);
         BranchWidgetPopup.IsOpen = true;
         BranchWidgetView.Open();
         _ = LoadRecentBranchesAsync();
+    }
+
+    private void UpdateBranchWidgetSize()
+    {
+        var gap = DesignResources.Get<double>("GapActions");
+        var buttonBottom = BranchButton.TranslatePoint(new Point(0, BranchButton.Bounds.Height), this)?.Y ?? 0;
+        BranchWidgetView.MaxWidth = Math.Max(0, ClientSize.Width - 2 * gap);
+        BranchWidgetView.MaxHeight = Math.Max(0, ClientSize.Height - buttonBottom - BranchWidgetPopup.VerticalOffset - gap);
     }
 
     /// <summary>Read recent branches from the reflog after opening so the widget appears immediately.</summary>

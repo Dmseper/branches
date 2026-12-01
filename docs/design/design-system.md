@@ -121,7 +121,7 @@ These checks do not constitute a claim of full application accessibility certifi
   the log minimum is limited to the space left after the side panels: cards stay inside the client area.
 - Commit-message history appears in the editor's top-right corner through `InnerRightContent`, only when history exists.
   A separate area inside the input prevents text and the caret from overlapping the icon.
-- Branch-widget levels scroll together; nested levels remain reachable in a width-constrained popup.
+- Branch-widget levels scroll horizontally together in a width-constrained popup. Each list scrolls vertically within its own panel.
 - Code scrolls horizontally. Paths and secondary names may be shortened when their full values remain accessible.
 
 Negative margins must not be used to compensate for content layout. Graph coordinates, icon paths, relative Grid

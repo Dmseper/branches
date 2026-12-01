@@ -38,7 +38,7 @@ public partial class BranchWidget : UserControl
 {
     private IBranchWidgetHost? _host;
     private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
-    private readonly List<(Border Panel, ListBox List, WidgetItem Owner)> _submenus = [];
+    private readonly List<(SubmenuSlot Slot, ListBox List, WidgetItem Owner)> _submenus = [];
 
     /// <summary>Keyboard navigation level: 0 for search and the top-level list; 1 and above for submenus.</summary>
     private int _active;
@@ -217,11 +217,19 @@ public partial class BranchWidget : UserControl
         };
         list.Classes.Add("widget");
         ScrollViewer.SetHorizontalScrollBarVisibility(list, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
-        var panel = new Border { Width = DesignResources.Get<double>("WidgetSubmenuWidth"), Child = list, Margin = new Thickness(DesignResources.Get<double>("GapMicro"), OffsetOf(from, owner), 0, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top };
+        var panel = new Border
+        {
+            Width = DesignResources.Get<double>(owner.IsRepository ? "WidgetRepositoryWidth" : "WidgetSubmenuWidth"),
+            Child = list
+        };
         panel.Classes.Add("widget");
+        var slot = new SubmenuSlot(panel, OffsetOf(from, owner))
+        {
+            Margin = new Thickness(DesignResources.Get<double>("GapMicro"), 0, 0, 0)
+        };
         Wire(list, level + 1);
-        Levels.Children.Add(panel);
-        _submenus.Add((panel, list, owner));
+        Levels.Children.Add(slot);
+        _submenus.Add((slot, list, owner));
         _active = _submenus.Count;
         list.SelectedItem = FirstSelectable(items, preferBranch: false);
         Dispatcher.UIThread.Post(() => { list.Focus(); list.BringIntoView(); }, DispatcherPriority.Input);
@@ -240,7 +248,7 @@ public partial class BranchWidget : UserControl
         while (_submenus.Count > keep)
         {
             var last = _submenus[^1];
-            Levels.Children.Remove(last.Panel);
+            Levels.Children.Remove(last.Slot);
             _submenus.RemoveAt(_submenus.Count - 1);
         }
     }
@@ -268,5 +276,31 @@ public partial class BranchWidget : UserControl
             flyout.Items.Add(item);
         }
         flyout.ShowAt(OptionsButton);
+    }
+
+    // Preserve the row alignment when there is room, and move tall submenus up to keep their lists in view.
+    private sealed class SubmenuSlot : Decorator
+    {
+        private readonly double _preferredTop;
+
+        public SubmenuSlot(Control panel, double preferredTop)
+        {
+            Child = panel;
+            _preferredTop = preferredTop;
+        }
+
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            var panelSize = base.MeasureOverride(availableSize);
+            return new Size(panelSize.Width, Math.Min(panelSize.Height + _preferredTop, availableSize.Height));
+        }
+
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            var height = Math.Min(Child!.DesiredSize.Height, finalSize.Height);
+            var top = Math.Min(_preferredTop, finalSize.Height - height);
+            Child.Arrange(new Rect(0, top, finalSize.Width, height));
+            return finalSize;
+        }
     }
 }

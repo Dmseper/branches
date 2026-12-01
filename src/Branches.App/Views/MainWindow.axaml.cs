@@ -48,6 +48,7 @@ public partial class MainWindow : Window
         };
         CommitLogContent.Attach(viewModel, this);
         SizeChanged += (_, _) => ApplyLayout();
+        SizeChanged += (_, _) => { if (BranchWidgetPopup.IsOpen) UpdateBranchWidgetSize(); };
         SizeChanged += (_, _) => BannerScroll.MaxHeight = Math.Max(0, ClientSize.Height * 0.35);
         CommitDetailsContent.Attach(viewModel, _filePreviews, Guard, GuardAsync);
         DetailsPanel.SizeChanged += (_, e) => CommitDetailsContent.UpdateMetadataHeight(e.NewSize.Height);

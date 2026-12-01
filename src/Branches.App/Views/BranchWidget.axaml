@@ -28,10 +28,11 @@
               <Path Classes="ico" Data="{Binding Icon}" Stroke="{Binding IconBrush}" Fill="{Binding IconFill}" />
             </Canvas>
           </Viewbox>
-          <TextBlock Grid.Column="2" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                     Classes.section="{Binding IsSection}" Classes.current="{Binding IsCurrent}" />
+          <TextBlock Grid.Column="2" Text="{Binding Title}" VerticalAlignment="Center" Classes="widgetTitle"
+                     Classes.branch="{Binding IsBranch}" Classes.section="{Binding IsSection}" Classes.current="{Binding IsCurrent}" />
           <TextBlock Grid.Column="3" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" Margin="{StaticResource TextCellInset}" VerticalAlignment="Center"
-                     FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" MaxWidth="180" TextTrimming="CharacterEllipsis" />
+                     FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" MaxWidth="180" TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="{Binding Detail}" />
           <TextBlock Grid.Column="3" Text="{Binding Gesture}" IsVisible="{Binding HasGesture}" Margin="{StaticResource TextCellInset}" VerticalAlignment="Center"
                      FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" />
           <Viewbox Classes="iconFrame small" Grid.Column="4" Margin="{StaticResource TextCellInset}" IsVisible="{Binding HasSubmenu}">
@@ -63,6 +64,13 @@
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="Padding" Value="{StaticResource MenuSeparatorMargin}" />
     </Style>
+    <Style Selector="TextBlock.widgetTitle">
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.widgetTitle.branch">
+      <Setter Property="TextTrimming" Value="None" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
     <Style Selector="TextBlock.section">
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
@@ -72,7 +80,7 @@
     </Style>
   </UserControl.Styles>
 
-  <ScrollViewer x:Name="WidgetViewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+  <ScrollViewer x:Name="WidgetViewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
   <StackPanel x:Name="Levels" Orientation="Horizontal" VerticalAlignment="Top">
     <Border x:Name="RootPanel" Classes="widget" Width="{StaticResource WidgetWidth}" VerticalAlignment="Top">
       <Grid RowDefinitions="Auto,*">
