@@ -339,6 +339,29 @@ public partial class MainWindow
         if (confirmed) await _viewModel.DeleteRemoteBranchAsync(branches);
     }
 
+    internal async Task DeleteNodesAsync(IReadOnlyList<BranchNodeViewModel> nodes)
+    {
+        var repository = _viewModel.SelectedRepository;
+        var branches = new List<BranchInfo>();
+        foreach (var node in nodes.Where(n => n.IsLocal && !n.IsCurrent))
+        {
+            var candidates = node.Branches.Where(b => b.WorktreePath is null).ToList();
+            if (candidates.Count == 0) continue;
+            if (await PickBranchesAsync(candidates, L.T("branchActions.where.delete")) is not { } picked) return;
+            branches.AddRange(picked);
+        }
+        var targets = branches.DistinctBy(b => (b.Repository, b.Name)).ToList();
+        if (targets.Count == 0) return;
+
+        var details = string.Join('\n', targets.Select(b => _viewModel.IsMultiRepository
+            ? $"{b.Name} ({_viewModel.MemberOf(b.Repository)?.Name})"
+            : b.Name));
+        var choice = await new ChoiceDialog(L.T("branchActions.deleteSelected"), L.T("branchActions.confirmDeleteSelected"),
+            [L.T("common.deleteButton")], details, danger: true).ChooseAsync(this);
+        if (choice == 0 && ReferenceEquals(repository, _viewModel.SelectedRepository))
+            await _viewModel.DeleteBranchesAsync(targets);
+    }
+
     /// <summary>Checkout Tag or Revision in selected repositories (at the widget's top level, in every repository containing that tag).</summary>
     internal async Task CheckoutTagOrRevisionAsync(IReadOnlyList<ProjectMember> members)
     {

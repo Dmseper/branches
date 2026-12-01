@@ -159,6 +159,8 @@ public partial class MainWindowViewModel : ObservableObject
 
     public ObservableCollection<RepositoryItemViewModel> Repositories { get; } = [];
     public ObservableCollection<BranchNodeViewModel> BranchTree { get; } = [];
+    internal event EventHandler? BranchTreeChanging;
+    internal event EventHandler? BranchTreeChanged;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RefreshCommand))]
@@ -609,8 +611,7 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>Deletes the node's local branch in all repositories in <paramref name="branches"/> (all containing repositories by default).</summary>
     public async Task DeleteAsync(BranchNodeViewModel node, IReadOnlyList<BranchInfo>? branches = null)
     {
-        if (SelectedRepository is not { } repo || node is not { Branch.Kind: BranchKind.Local }) return;
-        var branch = node.Branch!;
+        if (node is not { Branch: { Kind: BranchKind.Local } branch }) return;
         var targetBranches = (branches ?? node.Branches).Where(b => !b.IsCurrent).ToList();
         if (targetBranches.Count == 0) return;
         var blocked = targetBranches.FirstOrDefault(b => b.WorktreePath is not null);
@@ -620,8 +621,21 @@ public partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        var members = targetBranches.Select(b => (Member: MemberOf(b.Repository), Branch: b)).Where(t => t.Member is not null).Select(t => (t.Member!, t.Branch)).ToList();
-        await RunOnMembersAsync(L.T("main.deletingBranch", branch.Name), members, async (member, b, ct) =>
+        await DeleteBranchesAsync(targetBranches, branch);
+    }
+
+    internal async Task DeleteBranchesAsync(IReadOnlyList<BranchInfo> branches, BranchInfo? singleBranch = null)
+    {
+        // Dismissing the confirmation can start a refresh on activation. RunOnMembersAsync queues the deletion behind it.
+        if (SelectedRepository is not { } repo) return;
+        var members = branches.Where(b => b is { Kind: BranchKind.Local, IsCurrent: false, WorktreePath: null })
+            .Select(b => (Member: MemberOf(b.Repository), Branch: b))
+            .Where(t => t.Member is not null)
+            .DistinctBy(t => (t.Member!.Path, t.Branch.Name))
+            .Select(t => (t.Member!, t.Branch)).ToList();
+        if (members.Count == 0) return;
+        var status = singleBranch is null ? L.T("branchActions.deletingSelected") : L.T("main.deletingBranch", singleBranch.Name);
+        await RunOnMembersAsync(status, members, async (member, b, ct) =>
         {
             try
             {
@@ -639,9 +653,11 @@ public partial class MainWindowViewModel : ObservableObject
         }, results =>
         {
             if (results.All(r => r.Skipped)) return L.T("main.deletionCancelled");
-            if (results.Any(r => r.Success && !r.Skipped)) FavoriteSet(repo).Remove(BranchTreeBuilder.FavoriteKey(branch));
-            return L.T("main.branchDeleted", branch.Name);
-        });
+            var deleted = members.Where((_, i) => results[i].Success && !results[i].Skipped).Select(t => t.Branch).ToList();
+            foreach (var branch in deleted)
+                FavoriteSet(repo).Remove(BranchTreeBuilder.FavoriteKey(branch));
+            return singleBranch is null ? L.T("branchActions.deletedSelected", deleted.Count) : L.T("main.branchDeleted", singleBranch.Name);
+        }, itemLabel: singleBranch is null ? b => b.Name : null);
         await SaveSettingsAsync();
     }
 
@@ -849,7 +865,7 @@ public partial class MainWindowViewModel : ObservableObject
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return path; }
     }
 
-    private static IEnumerable<BranchNodeViewModel> Flatten(IEnumerable<BranchNodeViewModel> nodes)
+    internal static IEnumerable<BranchNodeViewModel> Flatten(IEnumerable<BranchNodeViewModel> nodes)
     {
         foreach (var node in nodes)
         {

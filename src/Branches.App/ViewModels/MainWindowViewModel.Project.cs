@@ -204,6 +204,7 @@ public partial class MainWindowViewModel
         _rebuildingTree = true;
         try
         {
+            BranchTreeChanging?.Invoke(this, EventArgs.Empty);
             _liveGroups.Clear();
             BranchTree.Clear();
             if (SelectedRepository is not { } repo || !LoadedMembers.Any()) return;
@@ -228,6 +229,7 @@ public partial class MainWindowViewModel
         }
         finally
         {
+            BranchTreeChanged?.Invoke(this, EventArgs.Empty);
             _trackExpansion = true;
             _rebuildingTree = false;
         }
@@ -243,7 +245,7 @@ public partial class MainWindowViewModel
     private Task RunOnMembersAsync<T>(string status, IReadOnlyList<(ProjectMember Member, T Item)> targets,
         Func<ProjectMember, T, CancellationToken, Task<OperationOutcome?>> action, Func<IReadOnlyList<MemberResult>, string> done,
         bool network = false, Func<ProjectMember, CancellationToken, Task>? rollback = null, bool parallel = false,
-        bool waitForLog = false, bool notifyWhenSkipped = false)
+        Func<T, string>? itemLabel = null, bool waitForLog = false, bool notifyWhenSkipped = false)
     {
         if (SelectedRepository is not { } repo || targets.Count == 0) return Task.CompletedTask;
         return RunBusyAsync(status, async ct =>
@@ -280,7 +282,7 @@ public partial class MainWindowViewModel
 
             await RefreshCoreAsync(repo, waitForLog: waitForLog);
             var text = done(results);
-            Report(results, text, rolledBack, notifyWhenSkipped);
+            Report(results, text, rolledBack, itemLabel is null ? null : index => itemLabel(targets[index].Item), notifyWhenSkipped);
         }, silent: false, cancellable: network);
     }
 
@@ -290,19 +292,21 @@ public partial class MainWindowViewModel
         catch (Exception refreshError) { _logger?.Invoke(refreshError); }
     }
 
-    private void Report(IReadOnlyList<MemberResult> results, string doneText, bool rolledBack, bool notifyWhenSkipped)
+    private void Report(IReadOnlyList<MemberResult> results, string doneText, bool rolledBack, Func<int, string>? itemLabel,
+        bool notifyWhenSkipped)
     {
         var failures = results.Where(r => !r.Success).ToList();
         if (failures.Count > 0)
         {
-            var lines = results.Select(r =>
+            var lines = results.Select((r, index) =>
             {
-                if (r.Success) return $"✓ {r.Member.Name}" + (rolledBack && !r.Skipped ? L.T("project.returnedPreviousState") : r.Skipped ? $" — {r.Note}" : "");
+                var label = itemLabel is null ? r.Member.Name : $"{itemLabel(index)} ({r.Member.Name})";
+                if (r.Success) return $"✓ {label}" + (rolledBack && !r.Skipped ? L.T("project.returnedPreviousState") : r.Skipped ? $" — {r.Note}" : "");
                 var (title, details) = Describe(r.Error!);
-                return $"✗ {r.Member.Name}: {title}" + (string.IsNullOrWhiteSpace(details) ? "" : "\n    " + details.Replace("\n", "\n    "));
+                return $"✗ {label}: {title}" + (string.IsNullOrWhiteSpace(details) ? "" : "\n    " + details.Replace("\n", "\n    "));
             });
-            ShowError(failures.Count == results.Count ? L.T("project.operationFailedEveryRepository") : L.T("project.operationDidNotSucceed"),
-                string.Join("\n", lines));
+            var title = failures.Count == results.Count ? L.T("project.operationFailedEveryRepository") : L.T("project.operationDidNotSucceed");
+            ShowError(itemLabel is null ? title : L.T("branchActions.batchDeleteFailed"), string.Join("\n", lines));
             return;
         }
 

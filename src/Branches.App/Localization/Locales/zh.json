@@ -39,6 +39,11 @@
     "bytes": "{0} 字节"
   },
   "branchActions": {
+    "deleteSelected": "删除选中的分支…",
+    "confirmDeleteSelected": "删除列表中的本地分支？如果分支包含未合并的提交，强制删除前会另行确认。",
+    "deletingSelected": "正在删除选中的分支…",
+    "deletedSelected": "已删除本地分支数：{0}",
+    "batchDeleteFailed": "未能删除所有选中的分支",
     "abortingReturnsRepositoryState": "{0}。中止会将仓库恢复到操作开始前的状态：其中已完成和已解决的内容都将被丢弃。",
     "abortOperation": "是否中止操作？",
     "addFavorites": "添加到收藏",

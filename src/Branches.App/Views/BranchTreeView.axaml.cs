@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using Branches.App.Models;
 using Branches.App.Services;
 using Branches.App.ViewModels;
 
@@ -13,14 +14,35 @@ public partial class BranchTreeView : UserControl
 {
     private MainWindowViewModel _viewModel = null!;
     private MainWindow _owner = null!;
+    private HashSet<string> _selectionBeforeRebuild = [];
 
-    public BranchTreeView() => InitializeComponent();
+    public BranchTreeView()
+    {
+        InitializeComponent();
+        BranchTree.KeyDown += async (_, e) =>
+        {
+            if (e.Key != Key.Delete || e.KeyModifiers != KeyModifiers.None) return;
+            e.Handled = true;
+            await DeleteSelectionAsync();
+        };
+    }
 
     internal void Attach(MainWindowViewModel viewModel, MainWindow owner)
     {
         _viewModel = viewModel;
         _owner = owner;
         SearchBox.KeyDown += OnSearchKeyDown;
+        viewModel.BranchTreeChanging += (_, _) => _selectionBeforeRebuild = SelectedRows().Select(n => n.Key).ToHashSet();
+        viewModel.BranchTreeChanged += (_, _) =>
+        {
+            if (_selectionBeforeRebuild.Count == 0) return;
+            foreach (var node in MainWindowViewModel.Flatten(viewModel.BranchTree))
+            {
+                if (_selectionBeforeRebuild.Contains(node.Key) && !BranchTree.SelectedItems.Contains(node))
+                    BranchTree.SelectedItems.Add(node);
+            }
+            _selectionBeforeRebuild.Clear();
+        };
     }
 
     internal void FocusSearch()
@@ -36,11 +58,12 @@ public partial class BranchTreeView : UserControl
         if (e.Key != Key.Enter || !BranchTree.IsKeyboardFocusWithin || _viewModel.SelectedBranch is not { } node)
             return false;
 
-        if (node.IsGroup) node.IsExpanded = !node.IsExpanded;
+        if (node.IsGroup && SelectedRows().Count <= 1) node.IsExpanded = !node.IsExpanded;
         else
         {
             UpdateBranchMenuState();
-            OpenBranchMenuForSelection(node);
+            if (BranchMenu.Items.OfType<MenuItem>().Any(item => item.IsVisible))
+                OpenBranchMenuForSelection(node);
         }
         return true;
     }
@@ -57,8 +80,23 @@ public partial class BranchTreeView : UserControl
     private async void BranchAction_Click(object? sender, RoutedEventArgs e)
     {
         if (sender is MenuItem { Name: { } name } && name.EndsWith("Item", StringComparison.Ordinal) &&
-            _viewModel.SelectedBranch is { Branch: not null } node)
+            SelectedRows().Count <= 1 && _viewModel.SelectedBranch is { Branch: not null } node)
             await _owner.GuardAsync(() => _owner.RunBranchActionAsync(name[..^"Item".Length], node));
+    }
+
+    private List<BranchNodeViewModel> SelectedRows() => BranchTree.SelectedItems.OfType<BranchNodeViewModel>().ToList();
+
+    private async void DeleteBranches_Click(object? sender, RoutedEventArgs e) => await DeleteSelectionAsync();
+
+    private Task DeleteSelectionAsync()
+    {
+        if (_viewModel.IsBusy) return Task.CompletedTask;
+        var rows = SelectedRows();
+        return rows.Count > 1
+            ? _owner.GuardAsync(() => _owner.DeleteNodesAsync(rows))
+            : rows.FirstOrDefault() is { Branch.Kind: BranchKind.Local, IsCurrent: false } node
+                ? _owner.GuardAsync(() => _owner.RunBranchActionAsync("Delete", node))
+                : Task.CompletedTask;
     }
 
     private void OnSearchKeyDown(object? sender, KeyEventArgs e)
@@ -101,7 +139,9 @@ public partial class BranchTreeView : UserControl
     /// <summary>Applies action state to the tree's context menu items (defined in markup with names "{Id}Item").</summary>
     internal void UpdateBranchMenuState()
     {
-        foreach (var action in _owner.BranchActionsFor(_viewModel.SelectedBranch))
+        var rows = SelectedRows();
+        var multiple = rows.Count > 1;
+        foreach (var action in _owner.BranchActionsFor(multiple ? null : _viewModel.SelectedBranch))
         {
             if (action.Id == "-" || this.FindControl<MenuItem>(action.Id + "Item") is not { } item) continue;
             item.IsVisible = action.IsVisible;
@@ -110,6 +150,8 @@ public partial class BranchTreeView : UserControl
             if (action.Id is "Compare" or "Merge" or "RebaseOnto") item.Header = action.Header;
             if (action.Id == "Push") item.InputGesture = action.Gesture;
         }
+        DeleteBranchesItem.IsVisible = multiple && rows.Any(n => n.IsLocal);
+        DeleteBranchesItem.IsEnabled = !_viewModel.IsBusy && rows.Any(n => n.IsLocal && !n.IsCurrent && n.Branches.Any(b => b.WorktreePath is null));
 
         // A separator is meaningful only between two visible groups of actions.
         var hasItem = false;
@@ -132,7 +174,6 @@ public partial class BranchTreeView : UserControl
 
     private void OpenBranchMenuForSelection(BranchNodeViewModel node)
     {
-        if (!node.IsBranch) return;
         var item = BranchTree.GetVisualDescendants().OfType<TreeViewItem>().FirstOrDefault(i => ReferenceEquals(i.DataContext, node));
         // A ContextMenu can open only on its attached control, so target the tree and set its position with PlacementRect.
         if (item?.TranslatePoint(new Point(0, 0), BranchTree) is { } origin)

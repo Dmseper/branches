@@ -53,6 +53,7 @@
     </Grid>
 
     <TreeView x:Name="BranchTree" Grid.Row="1" Margin="{StaticResource ToolbarPadding}" Background="Transparent"
+              SelectionMode="Multiple"
               ScrollViewer.HorizontalScrollBarVisibility="Disabled"
               ItemsSource="{Binding BranchTree}"
               SelectedItem="{Binding SelectedBranch, Mode=TwoWay}">
@@ -80,6 +81,7 @@
           <MenuItem x:Name="FavoriteItem" Header="{l:T main.addRemoveFavorites}" Click="BranchAction_Click" />
           <MenuItem x:Name="RenameItem" Header="{l:T common.renameEllipsis}" Click="BranchAction_Click" />
           <MenuItem x:Name="DeleteItem" Header="{l:T common.deleteEllipsis}" Click="BranchAction_Click" />
+          <MenuItem x:Name="DeleteBranchesItem" Header="{l:T branchActions.deleteSelected}" Click="DeleteBranches_Click" />
           <MenuItem x:Name="DeleteRemoteItem" Header="{l:T common.deleteServer}" Click="BranchAction_Click" />
         </ContextMenu>
       </TreeView.ContextMenu>

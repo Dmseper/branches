@@ -39,6 +39,11 @@
     "bytes": "{0} bytes"
   },
   "branchActions": {
+    "deleteSelected": "Delete selected branches…",
+    "confirmDeleteSelected": "Delete the listed local branches? If a branch has unmerged commits, you will be asked separately before force-deleting it.",
+    "deletingSelected": "Deleting selected branches…",
+    "deletedSelected": "Local branches deleted: {0}",
+    "batchDeleteFailed": "Could not delete all selected branches",
     "abortingReturnsRepositoryState": "{0}. Aborting returns the repository to its state before the operation: everything already done and resolved in it will be discarded.",
     "abortOperation": "Abort the operation?",
     "addFavorites": "Add to Favorites",

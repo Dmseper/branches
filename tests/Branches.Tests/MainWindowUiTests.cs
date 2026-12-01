@@ -1,10 +1,14 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Branches.App.Git;
 using Branches.App.Models;
+using Branches.App.Services;
 using Branches.App.ViewModels;
 using Branches.App.Views;
 
@@ -72,6 +76,144 @@ public sealed class MainWindowUiTests
 
         Assert.False(group.IsExpanded);
         Assert.False(window.BranchTreeContent.FindControl<ContextMenu>("BranchMenu")!.IsOpen);
+    }
+
+    [AvaloniaFact]
+    public async Task BranchModifiersSelectRows_AndContextMenuDeletesOnlyEligibleLocalBranches()
+    {
+        var git = new FakeGitService
+        {
+            StateFor = path => FakeGitService.DefaultState(path,
+                new BranchInfo("hotfix", BranchKind.Local), new BranchInfo("release", BranchKind.Local))
+        };
+        var (window, viewModel) = await OpenAsync(git);
+        try
+        {
+            var content = window.BranchTreeContent;
+            var tree = content.FindControl<TreeView>("BranchTree")!;
+            var menu = content.FindControl<ContextMenu>("BranchMenu")!;
+            var local = viewModel.BranchTree.Single(n => n.Key == "L");
+            var hotfix = local.Children.Single(n => n.Title == "hotfix");
+            var main = local.Children.Single(n => n.Title == "main");
+            var release = local.Children.Single(n => n.Title == "release");
+            void ClickRow(BranchNodeViewModel node, MouseButton button, RawInputModifiers modifiers = RawInputModifiers.None)
+            {
+                var row = tree.GetVisualDescendants().OfType<TreeViewItem>().Single(i => ReferenceEquals(i.DataContext, node));
+                var label = row.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == node.Title);
+                var point = label.TranslatePoint(new Point(label.Bounds.Width / 2, label.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(point, button, modifiers);
+                window.MouseUp(point, button, modifiers);
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            ClickRow(hotfix, MouseButton.Left);
+            var command = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+            ClickRow(release, MouseButton.Left, command);
+            Assert.Equal(2, tree.SelectedItems.Count);
+            Assert.DoesNotContain(main, tree.SelectedItems.Cast<object>());
+            ClickRow(release, MouseButton.Left, command);
+            Assert.Same(hotfix, Assert.Single(tree.SelectedItems));
+            ClickRow(main, MouseButton.Left);
+            ClickRow(release, MouseButton.Left, RawInputModifiers.Shift);
+            Assert.Contains(main, tree.SelectedItems.Cast<object>());
+            Assert.Contains(hotfix, tree.SelectedItems.Cast<object>());
+            Assert.Contains(release, tree.SelectedItems.Cast<object>());
+            var numberSelected = tree.SelectedItems.Count;
+
+            await viewModel.RefreshSilentAsync();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.Equal(numberSelected, tree.SelectedItems.Count);
+            release = viewModel.BranchTree.Single(n => n.Key == "L").Children.Single(n => n.Title == "release");
+            ClickRow(release, MouseButton.Right);
+            Assert.True(menu.IsOpen);
+            Assert.Equal(numberSelected, tree.SelectedItems.Count);
+            Assert.False(content.FindControl<MenuItem>("CheckoutItem")!.IsVisible);
+            var delete = content.FindControl<MenuItem>("DeleteBranchesItem")!;
+            Assert.True(delete.IsVisible && delete.IsEnabled);
+            delete.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.Close();
+
+            var dialog = Assert.Single(window.OwnedWindows.OfType<ChoiceDialog>());
+            Assert.Equal(["hotfix", "release"], dialog.FindControl<TextBox>("DetailsBox")!.Text!.Split('\n').Order());
+            Assert.DoesNotContain(git.Calls, call => call.StartsWith("delete:", StringComparison.Ordinal));
+            dialog.FindControl<Panel>("ButtonsPanel")!.Children.OfType<Button>().Single(b => !b.IsCancel)
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            for (var i = 0; i < 100 && git.Calls.Count(call => call.StartsWith("delete:", StringComparison.Ordinal)) < 2; i++)
+                await Task.Delay(10);
+            Assert.Equal(new[] { $"delete:{FakeGitService.RepoPath}:hotfix", $"delete:{FakeGitService.RepoPath}:release" },
+                git.Calls.Where(call => call.StartsWith("delete:", StringComparison.Ordinal)).Order());
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task ConfirmedBatchDeleteWaitsForTheActivationRefresh()
+    {
+        var root = TestGit.NewRoot("branch-delete-ui");
+        var repo = TestGit.CreateRepository(root, "repo");
+        TestGit.Run(repo, "branch", "hotfix");
+        TestGit.Run(repo, "branch", "release");
+        var runner = new BranchRefreshRunner();
+        var viewModel = new MainWindowViewModel(new GitService(runnerFor: _ => runner),
+            new MemorySettingsService(new AppSettings { Repositories = [repo], SelectedRepository = repo }));
+        var window = new MainWindow(viewModel);
+        var releaseRefresh = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task refresh = Task.CompletedTask;
+        Task deletion = Task.CompletedTask;
+        window.Show();
+        try
+        {
+            for (var attempt = 0; attempt < 300 && (viewModel.IsBusy || viewModel.BranchTree.Count == 0); attempt++)
+                await Task.Delay(10);
+            Assert.False(viewModel.IsBusy);
+            var selected = Flatten(viewModel.BranchTree)
+                .Where(n => n.Branch?.Name is "hotfix" or "release").ToList();
+            Assert.Equal(2, selected.Count);
+            deletion = window.DeleteNodesAsync(selected);
+            var dialog = Assert.Single(window.OwnedWindows.OfType<ChoiceDialog>());
+
+            // Returning focus to the main window may start this refresh before the dialog continuation runs.
+            runner.RefreshGate = releaseRefresh.Task;
+            refresh = viewModel.RefreshSilentAsync();
+            Assert.True(viewModel.IsBusy);
+            dialog.FindControl<Panel>("ButtonsPanel")!.Children.OfType<Button>().Single(b => !b.IsCancel)
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(deletion.IsCompleted, "Confirmed deletion must wait for the active refresh.");
+
+            releaseRefresh.SetResult();
+            await Task.WhenAll(refresh, deletion).WaitAsync(TimeSpan.FromSeconds(15));
+            Assert.False(viewModel.HasError, viewModel.ErrorDetails);
+            Assert.Equal("main", TestGit.TryRun(repo, "branch", "--format=%(refname:short)").Stdout.Trim());
+            Assert.DoesNotContain(Flatten(viewModel.BranchTree), n => n.Branch?.Name is "hotfix" or "release");
+        }
+        finally
+        {
+            releaseRefresh.TrySetResult();
+            window.Close();
+            await Task.WhenAll(refresh, deletion).WaitAsync(TimeSpan.FromSeconds(15));
+            TestGit.DeleteDirectory(root);
+        }
+    }
+
+    private sealed class BranchRefreshRunner : IGitRunner
+    {
+        private readonly NativeGitRunner _git = new();
+
+        internal Task? RefreshGate { get; set; }
+
+        public async Task<GitResult> RunAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout,
+            CancellationToken cancellationToken, int? outputLimit = null)
+        {
+            if (args[0] == "for-each-ref" && RefreshGate is { } gate)
+                await gate.WaitAsync(cancellationToken);
+            return await _git.RunAsync(workingDirectory, args, timeout, cancellationToken, outputLimit);
+        }
+
+        public Task<BinaryGitResult> RunBinaryAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout,
+            CancellationToken cancellationToken, int outputLimit) =>
+            _git.RunBinaryAsync(workingDirectory, args, timeout, cancellationToken, outputLimit);
     }
 
     [AvaloniaFact]

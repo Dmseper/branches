@@ -39,6 +39,11 @@
     "bytes": "{0} Bytes"
   },
   "branchActions": {
+    "deleteSelected": "Ausgewählte Branches löschen…",
+    "confirmDeleteSelected": "Die aufgeführten lokalen Branches löschen? Bei Branches mit nicht zusammengeführten Commits wird das erzwungene Löschen separat bestätigt.",
+    "deletingSelected": "Ausgewählte Branches werden gelöscht…",
+    "deletedSelected": "Gelöschte lokale Branches: {0}",
+    "batchDeleteFailed": "Einige ausgewählte Branches konnten nicht gelöscht werden",
     "abortingReturnsRepositoryState": "{0}. Abbrechen versetzt das Repository in den Zustand vor dem Vorgang zurück: Alles, was darin bereits erledigt und gelöst wurde, wird verworfen.",
     "abortOperation": "Vorgang abbrechen?",
     "addFavorites": "Zu Favoriten hinzufügen",

@@ -39,6 +39,11 @@
     "bytes": "{0} bytes"
   },
   "branchActions": {
+    "deleteSelected": "Eliminar ramas seleccionadas…",
+    "confirmDeleteSelected": "¿Eliminar las ramas locales de la lista? Si una rama tiene commits sin fusionar, se pedirá confirmación antes de forzar su eliminación.",
+    "deletingSelected": "Eliminando ramas seleccionadas…",
+    "deletedSelected": "Ramas locales eliminadas: {0}",
+    "batchDeleteFailed": "No se pudieron eliminar todas las ramas seleccionadas",
     "abortingReturnsRepositoryState": "{0}. Anular devolverá el repositorio al estado anterior a la operación: todo lo ya hecho y resuelto en ella se descartará.",
     "abortOperation": "¿Anular la operación?",
     "addFavorites": "Añadir a favoritos",
