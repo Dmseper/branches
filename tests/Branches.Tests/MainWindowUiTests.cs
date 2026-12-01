@@ -107,7 +107,8 @@ public sealed class MainWindowUiTests
             }
 
             ClickRow(hotfix, MouseButton.Left);
-            var command = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+            var command = Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers == KeyModifiers.Meta
+                ? RawInputModifiers.Meta : RawInputModifiers.Control;
             ClickRow(release, MouseButton.Left, command);
             Assert.Equal(2, tree.SelectedItems.Count);
             Assert.DoesNotContain(main, tree.SelectedItems.Cast<object>());
