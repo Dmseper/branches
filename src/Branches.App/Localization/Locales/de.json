@@ -1,4 +1,10 @@
 {
+  "notifications": {
+    "errorLog": "Fehlerprotokoll",
+    "noErrors": "Keine Fehler in dieser Sitzung.",
+    "refreshed": "Repository aktualisiert",
+    "repositoryOpened": "{0} geöffnet"
+  },
   "projectFiles": {
     "openResult": "Öffnen",
     "searchProject": "Projekt durchsuchen",
@@ -519,9 +525,7 @@
     "deletingBranch": "{0} wird gelöscht…",
     "deletionCancelled": "Löschen abgebrochen",
     "deletionCancelledLower": "Löschen abgebrochen",
-    "details": "Details",
     "emptyTitle": "Repository hinzufügen",
-    "error": "Fehler",
     "failedSaveSettings": "Die Einstellungen konnten nicht gespeichert werden",
     "fetchChangesFetchAll": "Änderungen abrufen (fetch --all --prune)",
     "fetchingChanges": "Änderungen werden abgerufen…",

@@ -75,6 +75,12 @@
     <Style Selector="Button.filterChip TextBlock">
       <Setter Property="Foreground" Value="{StaticResource AccentTextBrush}" />
     </Style>
+    <Style Selector="Border.operationToast">
+      <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}" />
+    </Style>
+    <Style Selector="Border.operationToast.error">
+      <Setter Property="BorderBrush" Value="{StaticResource ErrorBorderBrush}" />
+    </Style>
     <!-- Author avatar: a circle with initials -->
         </Window.Styles>
 
@@ -249,30 +255,6 @@
       </Grid>
     </Border>
 
-    <!-- Error message -->
-    <Border x:Name="ErrorBanner" Classes="banner error" IsVisible="{Binding HasError}" Margin="{StaticResource GapBottomActions}">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <Viewbox Classes="iconFrame" Margin="{StaticResource GapRightActions}" VerticalAlignment="Top">
-          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-            <Path Classes="ico" Data="{StaticResource IconAlert}" Stroke="{StaticResource ErrorTextBrush}" />
-          </Canvas>
-        </Viewbox>
-        <StackPanel Grid.Column="1">
-          <TextBlock Text="{Binding ErrorTitle}" FontWeight="SemiBold" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
-          <ToggleButton x:Name="ErrorDetailsToggle" Classes="flat" Content="{l:T main.details}" Margin="0"
-                        HorizontalAlignment="Left" Foreground="{StaticResource ErrorTextBrush}" />
-          <TextBox IsVisible="{Binding #ErrorDetailsToggle.IsChecked}" Text="{Binding ErrorDetails}" IsReadOnly="True"
-                   TextWrapping="Wrap" MaxHeight="180" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSmall}" />
-        </StackPanel>
-        <Button Grid.Column="2" Classes="flat icon" Command="{Binding ClearErrorCommand}" VerticalAlignment="Top" ToolTip.Tip="{l:T common.close}" AutomationProperties.Name="{l:T common.close}">
-          <Viewbox Classes="iconFrame">
-            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-              <Path Classes="ico" Data="{StaticResource IconX}" />
-            </Canvas>
-          </Viewbox>
-        </Button>
-      </Grid>
-    </Border>
     </StackPanel>
     </ScrollViewer>
 
@@ -413,10 +395,40 @@
       </StackPanel>
     </Border>
 
+    <Border Grid.Row="2" x:Name="OperationToast" Classes="operationToast" Classes.error="{Binding Notifications.Toast.IsError}"
+            IsVisible="{Binding Notifications.HasToast}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+            Width="{StaticResource OperationNotificationWidth}" Margin="{StaticResource InsetGroup}" Padding="{StaticResource InsetActions}"
+            Background="{StaticResource ElevatedBrush}"
+            BorderThickness="{StaticResource BorderThin}" CornerRadius="{StaticResource RadiusLg}" BoxShadow="{StaticResource ShadowPopup}">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource GapActions}">
+        <Viewbox Classes="iconFrame" Margin="{StaticResource GapTopSmall}" VerticalAlignment="Top">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico success" Data="{StaticResource IconCheck}" IsVisible="{Binding !Notifications.Toast.IsError}" />
+            <Path Classes="ico" Data="{StaticResource IconAlert}" Stroke="{StaticResource ErrorTextBrush}" IsVisible="{Binding Notifications.Toast.IsError}" />
+          </Canvas>
+        </Viewbox>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource GapSmall}">
+          <TextBlock x:Name="OperationToastTitle" Text="{Binding Notifications.Toast.Title}"
+                     AutomationProperties.LiveSetting="Polite" ToolTip.Tip="{Binding Notifications.Toast.Title}"
+                     FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="3" />
+          <TextBlock Text="{Binding Notifications.Toast.Summary}" IsVisible="{Binding Notifications.Toast.HasSummary}"
+                     Classes="secondary small" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <Button Grid.Column="2" x:Name="DismissOperationToastButton" Classes="flat icon" VerticalAlignment="Top"
+                Command="{Binding Notifications.DismissToastCommand}" ToolTip.Tip="{l:T common.close}" AutomationProperties.Name="{l:T common.close}">
+          <Viewbox Classes="iconFrame">
+            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+              <Path Classes="ico" Data="{StaticResource IconX}" />
+            </Canvas>
+          </Viewbox>
+        </Button>
+      </Grid>
+    </Border>
+
     <!-- Status bar -->
     <Border Grid.Row="3" Background="{StaticResource BaseBrush}" Padding="{StaticResource InsetHorizontalGroup}" Height="{DynamicResource RowHeight}">
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
-        <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" Classes="caption" />
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
+        <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" Classes="caption" TextTrimming="CharacterEllipsis" />
         <TextBlock Grid.Column="1" IsVisible="{Binding !IsFilesMode}" Text="{Binding Log.SelectedSummary}" Margin="{StaticResource GapRightSection}" VerticalAlignment="Center" Classes="caption" />
         <ProgressBar Grid.Column="2" Width="{StaticResource StatusProgressWidth}" Height="{StaticResource ProgressThickness}" Margin="{StaticResource GapRightGroup}" VerticalAlignment="Center"
                      IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
@@ -425,6 +437,52 @@
                 ToolTip.Tip="{l:T main.stopNetworkOperation}" AutomationProperties.Name="{l:T main.stopNetworkOperation}" />
         <TextBlock Grid.Column="4" IsVisible="{Binding IsFilesMode}" Text="{l:T projectFiles.navigationHints}" VerticalAlignment="Center" Classes="caption tertiary" />
         <TextBlock Grid.Column="4" IsVisible="{Binding !IsFilesMode}" Text="{l:T main.selectParentChildCtrl}" VerticalAlignment="Center" Classes="caption tertiary" />
+        <Button Grid.Column="5" x:Name="OperationJournalButton" Classes="flat icon" Margin="{StaticResource GapLeftGroup}"
+                Width="{StaticResource SmallButtonSize}" Height="{StaticResource SmallButtonSize}" MinWidth="0" MinHeight="0" Padding="0"
+                VerticalAlignment="Center" ToolTip.Tip="{l:T notifications.errorLog}" AutomationProperties.Name="{l:T notifications.errorLog}">
+          <Viewbox Classes="iconFrame">
+            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+              <Path Classes="ico" Data="{StaticResource IconHistory}" />
+            </Canvas>
+          </Viewbox>
+          <Button.Flyout>
+            <Flyout Placement="TopEdgeAlignedRight" FlyoutPresenterClasses="menu">
+              <StackPanel x:Name="OperationJournal" x:DataType="vm:OperationNotificationsViewModel"
+                          Width="{StaticResource OperationNotificationWidth}" Margin="{StaticResource InsetActions}" Spacing="{StaticResource GapActions}">
+                <StackPanel.Resources>
+                  <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="{StaticResource SurfaceColor}" />
+                  <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver" Color="{StaticResource HoverColor}" />
+                  <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed" Color="{StaticResource PressedColor}" />
+                  <SolidColorBrush x:Key="ExpanderHeaderBorderBrush" Color="{StaticResource BorderDefaultColor}" />
+                  <SolidColorBrush x:Key="ExpanderContentBackground" Color="{StaticResource InsetColor}" />
+                  <SolidColorBrush x:Key="ExpanderContentBorderBrush" Color="{StaticResource BorderDefaultColor}" />
+                </StackPanel.Resources>
+                <TextBlock Text="{l:T notifications.errorLog}" FontWeight="SemiBold" Margin="{StaticResource InsetHorizontalActions}" />
+                <TextBlock Text="{l:T notifications.noErrors}" Classes="secondary" Margin="{StaticResource InsetActions}"
+                           IsVisible="{Binding !HasErrors}" />
+                <ScrollViewer IsVisible="{Binding HasErrors}" MaxHeight="{StaticResource OperationJournalMaxHeight}" HorizontalScrollBarVisibility="Disabled">
+                  <ItemsControl ItemsSource="{Binding Errors}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:OperationNotification">
+                        <Expander x:Name="OperationErrorEntry" HorizontalAlignment="Stretch" VerticalAlignment="Top" Margin="{StaticResource GapBottomActions}">
+                          <Expander.Header>
+                            <StackPanel Spacing="{StaticResource GapSmall}">
+                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                              <TextBlock Text="{Binding Summary}" IsVisible="{Binding HasSummary}" Classes="secondary small" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Text="{Binding TimeLabel}" Classes="caption tertiary" />
+                            </StackPanel>
+                          </Expander.Header>
+                          <SelectableTextBlock Text="{Binding Details}" TextWrapping="Wrap"
+                                               FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSmall}" />
+                        </Expander>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
       </Grid>
     </Border>
   </Grid>

@@ -321,7 +321,7 @@ public sealed class LogUiTests
     }
 
     [AvaloniaFact]
-    public async Task LogFailure_IsVisibleInsideTheLogPanel()
+    public async Task LogFailure_ShowsAToastAndIsRecordedInTheErrorLog()
     {
         var git = new FakeGitService { LogException = new InvalidOperationException("журнал недоступен") };
         var viewModel = new MainWindowViewModel(git, new MemorySettingsService(new AppSettings
@@ -337,7 +337,11 @@ public sealed class LogUiTests
         }
         Settle(window);
 
-        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "журнал недоступен");
+        var title = window.FindControl<TextBlock>("OperationToastTitle")!;
+        Assert.True(title.IsEffectivelyVisible);
+        Assert.Equal("журнал недоступен", title.Text);
+        Assert.Equal("журнал недоступен", Assert.Single(viewModel.Notifications.Errors).Details);
+        window.Close();
     }
 
     [AvaloniaFact]

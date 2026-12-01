@@ -329,6 +329,8 @@
   <sys:Double x:Key="WelcomeIconSize">48</sys:Double>
   <sys:Double x:Key="SkeletonAuthorWidth">72</sys:Double>
   <sys:Double x:Key="StatusProgressWidth">80</sys:Double>
+  <sys:Double x:Key="OperationNotificationWidth">400</sys:Double>
+  <sys:Double x:Key="OperationJournalMaxHeight">320</sys:Double>
   <sys:Double x:Key="FilterPopupWidth">280</sys:Double>
   <sys:Double x:Key="RepositoryPopupWidth">360</sys:Double>
   <sys:Double x:Key="WidgetWidth">460</sys:Double>

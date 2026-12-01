@@ -52,6 +52,7 @@ public partial class MainWindowViewModel : ObservableObject
             _ = SaveSettingsAsync();
         });
         Log.PropertyChanged += OnLogPropertyChanged;
+        Log.LoadFailed += Notifications.ShowError;
         Repositories.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowWelcome));
         Details.PropertyChanged += (_, e) =>
         {
@@ -93,7 +94,7 @@ public partial class MainWindowViewModel : ObservableObject
     public bool CanOpenFileInIde(FileNodeViewModel? node) =>
         node?.File is { } file && DetailsRepositoryPath is { } path && File.Exists(Path.Combine(path, file.Path.Replace('/', Path.DirectorySeparatorChar)));
 
-    /// <summary>Opens the file selected in the panel in the IDE; errors appear in the banner.</summary>
+    /// <summary>Opens the file selected in the panel in the IDE.</summary>
     public void OpenSelectedFileInIde(FileNodeViewModel? node)
     {
         if (node?.File is not { } file || DetailsRepositoryPath is not { } path) return;
@@ -154,6 +155,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Commit log with a graph for the selected repository.</summary>
     public LogViewModel Log { get; }
+    public OperationNotificationsViewModel Notifications { get; } = new();
 
     public ObservableCollection<RepositoryItemViewModel> Repositories { get; } = [];
     public ObservableCollection<BranchNodeViewModel> BranchTree { get; } = [];
@@ -459,20 +461,22 @@ public partial class MainWindowViewModel : ObservableObject
         if (alreadySelected)
         {
             await SaveSettingsAsync();
-            await RefreshAsync();
+            await QueueRefreshAsync(existing, silent: false);
         }
         else
         {
             await _selectionTask;
         }
 
-        if (isProject && existing.Members is { } members && !HasError)
-            StatusText = L.T("main.projectOpened", members.Count, L.Plural("plural.repository", members.Count));
-        else if (!PathUtil.SameLocation(path, root)) StatusText = L.T("main.repositoryFolderSelected", root);
+        if (!ReferenceEquals(SelectedRepository, existing) || !existing.IsAvailable || HasError) return;
+        if (isProject && existing.Members is { } members)
+            ShowSuccess(L.T("main.projectOpened", members.Count, L.Plural("plural.repository", members.Count)));
+        else if (!PathUtil.SameLocation(path, root)) ShowSuccess(L.T("main.repositoryFolderSelected", root));
+        else Notifications.ShowSuccess(L.T("notifications.repositoryOpened", existing.DisplayName));
     }
 
     [RelayCommand(CanExecute = nameof(CanUseRepository))]
-    public Task RefreshAsync() => QueueRefreshAsync(SelectedRepository, silent: false);
+    public Task RefreshAsync() => QueueRefreshAsync(SelectedRepository, silent: false, notify: true);
 
     /// <summary>Background refresh (for example, on returning to the window): leaves status and error messages unchanged.</summary>
     public Task RefreshSilentAsync() => QueueRefreshAsync(SelectedRepository, silent: true);
@@ -676,7 +680,6 @@ public partial class MainWindowViewModel : ObservableObject
         await SaveSettingsAsync();
     }
 
-    [RelayCommand]
     private void ClearError() { ErrorTitle = null; ErrorDetails = null; }
 
     public void ReportError(Exception ex) => HandleException(ex);
@@ -702,10 +705,10 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    private Task QueueRefreshAsync(RepositoryItemViewModel? repo, bool silent) =>
-        repo is null || !_gitAvailable ? Task.CompletedTask : _projectRefreshes.EnqueueAsync(repo, _repositorySelection, silent);
+    private Task QueueRefreshAsync(RepositoryItemViewModel? repo, bool silent, bool notify = false) =>
+        repo is null || !_gitAvailable ? Task.CompletedTask : _projectRefreshes.EnqueueAsync(repo, _repositorySelection, silent, notify);
 
-    private async Task RefreshSelectedProjectAsync(RepositoryItemViewModel repo, long selection, bool silent)
+    private async Task RefreshSelectedProjectAsync(RepositoryItemViewModel repo, long selection, bool silent, bool notify)
     {
         if (!IsCurrentSelection(repo, selection)) return;
         if (!silent)
@@ -722,6 +725,7 @@ public partial class MainWindowViewModel : ObservableObject
         StatusText = IsMultiRepository
             ? L.T("main.branchCountInRepositories", branches, _members.Count, L.Plural("plural.inRepositories", _members.Count))
             : L.T("main.branchCount", branches);
+        if (notify) Notifications.ShowSuccess(L.T("notifications.refreshed"));
     }
 
     private Task RunBusyAsync(string status, Func<Task> action, bool silent = false) =>
@@ -826,7 +830,7 @@ public partial class MainWindowViewModel : ObservableObject
         a.HeadCommit == b.HeadCommit && a.Operation == b.Operation && a.Branches.SequenceEqual(b.Branches);
 
     /// <summary>Reread the log when references or HEAD move; remove a branch filter if that branch no longer exists.</summary>
-    private void SyncLog(bool preserve)
+    private Task SyncLogAsync(bool preserve)
     {
         var branches = LoadedMembers.SelectMany(m => m.State!.Branches).ToList();
         if (Log.HasBranchFilter && !Log.BranchRefs.All(r => r == "HEAD" || branches.Any(b => b.FullRef == r)))
@@ -834,9 +838,9 @@ public partial class MainWindowViewModel : ObservableObject
         if (!LoadedMembers.Any(m => m.State!.HasCommits))
         {
             Log.SetSources(Log.Sources);
-            return;
+            return Task.CompletedTask;
         }
-        _ = Log.ReloadAsync(preserve);
+        return Log.ReloadAsync(preserve);
     }
 
     private static string SafeNormalize(string path)
@@ -873,6 +877,13 @@ public partial class MainWindowViewModel : ObservableObject
     {
         ErrorTitle = title;
         ErrorDetails = string.IsNullOrWhiteSpace(details) ? L.T("common.noDetailsAvailable") : details;
-        StatusText = L.T("main.error");
+        StatusText = "";
+        Notifications.ShowError(title, ErrorDetails);
+    }
+
+    private void ShowSuccess(string title)
+    {
+        StatusText = title;
+        Notifications.ShowSuccess(title);
     }
 }

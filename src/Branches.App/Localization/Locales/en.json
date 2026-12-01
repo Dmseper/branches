@@ -1,4 +1,10 @@
 {
+  "notifications": {
+    "errorLog": "Error log",
+    "noErrors": "No errors in this session.",
+    "refreshed": "Repository refreshed",
+    "repositoryOpened": "Opened {0}"
+  },
   "projectFiles": {
     "openResult": "Open",
     "searchProject": "Search project",
@@ -519,9 +525,7 @@
     "deletingBranch": "Deleting {0}…",
     "deletionCancelled": "Deletion cancelled",
     "deletionCancelledLower": "deletion cancelled",
-    "details": "Details",
     "emptyTitle": "Add a repository",
-    "error": "Error",
     "failedSaveSettings": "Could not save the settings",
     "fetchChangesFetchAll": "Fetch changes (fetch --all --prune)",
     "fetchingChanges": "Fetching changes…",

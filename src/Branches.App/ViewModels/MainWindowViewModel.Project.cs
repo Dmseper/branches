@@ -62,12 +62,12 @@ public partial class MainWindowViewModel
         return members;
     }
 
-    private async Task RefreshCoreAsync(RepositoryItemViewModel repo, bool resolveMembers = false)
+    private async Task RefreshCoreAsync(RepositoryItemViewModel repo, bool resolveMembers = false, bool waitForLog = false)
     {
         var selection = _repositorySelection;
         try
         {
-            await RefreshRepositoryAsync(repo, resolveMembers, selection);
+            await RefreshRepositoryAsync(repo, resolveMembers, selection, waitForLog);
         }
         catch (Exception ex) when (selection != _repositorySelection)
         {
@@ -75,7 +75,7 @@ public partial class MainWindowViewModel
         }
     }
 
-    private async Task RefreshRepositoryAsync(RepositoryItemViewModel repo, bool resolveMembers, long selection)
+    private async Task RefreshRepositoryAsync(RepositoryItemViewModel repo, bool resolveMembers, long selection, bool waitForLog)
     {
         IReadOnlyList<ProjectMember>? members;
         try
@@ -143,9 +143,10 @@ public partial class MainWindowViewModel
             ShowError(L.T("project.someRepositoriesProjectNot"), string.Join("\n", unavailable.Select(s => $"{s.Member.Name}: {s.Error}")));
 
         if (changed) RebuildTree();
-        if (changed) SyncLog(preserve: !firstLoad);
+        var logRefresh = changed ? SyncLogAsync(preserve: !firstLoad) : Task.CompletedTask;
         // Commit and Stash windows display local state; reread them after every operation too.
         _ = RefreshLeftPanelAsync();
+        if (waitForLog) await logRefresh;
     }
 
     private void MarkUnavailable(RepositoryItemViewModel repo, long selection, string message)
@@ -236,12 +237,13 @@ public partial class MainWindowViewModel
 
     /// <summary>
     /// Runs the action sequentially in each listed repository, then rereads the project.
-    /// For one repository, behaves like a normal operation (errors appear in the banner). For several, failure in one does not stop
+    /// For one repository, behaves like a normal operation. For several, failure in one does not stop
     /// the others: show each repository's result and, if <paramref name="rollback"/> is supplied, offer to roll back successful actions.
     /// </summary>
     private Task RunOnMembersAsync<T>(string status, IReadOnlyList<(ProjectMember Member, T Item)> targets,
         Func<ProjectMember, T, CancellationToken, Task<OperationOutcome?>> action, Func<IReadOnlyList<MemberResult>, string> done,
-        bool network = false, Func<ProjectMember, CancellationToken, Task>? rollback = null, bool parallel = false)
+        bool network = false, Func<ProjectMember, CancellationToken, Task>? rollback = null, bool parallel = false,
+        bool waitForLog = false, bool notifyWhenSkipped = false)
     {
         if (SelectedRepository is not { } repo || targets.Count == 0) return Task.CompletedTask;
         return RunBusyAsync(status, async ct =>
@@ -276,10 +278,9 @@ public partial class MainWindowViewModel
                 }
             }
 
-            await RefreshCoreAsync(repo);
+            await RefreshCoreAsync(repo, waitForLog: waitForLog);
             var text = done(results);
-            if (HasError) return;
-            Report(results, text, rolledBack);
+            Report(results, text, rolledBack, notifyWhenSkipped);
         }, silent: false, cancellable: network);
     }
 
@@ -289,7 +290,7 @@ public partial class MainWindowViewModel
         catch (Exception refreshError) { _logger?.Invoke(refreshError); }
     }
 
-    private void Report(IReadOnlyList<MemberResult> results, string doneText, bool rolledBack)
+    private void Report(IReadOnlyList<MemberResult> results, string doneText, bool rolledBack, bool notifyWhenSkipped)
     {
         var failures = results.Where(r => !r.Success).ToList();
         if (failures.Count > 0)
@@ -311,10 +312,15 @@ public partial class MainWindowViewModel
             StatusText = results.Count == 1
                 ? L.T("project.stoppedConflictsResolveThem")
                 : L.T("project.stoppedConflictsResolveThemContinue", string.Join(", ", conflicts.Select(c => c.Member.Name)));
+            var details = string.Join("\n\n", conflicts.Where(c => !string.IsNullOrWhiteSpace(c.Outcome!.Output))
+                .Select(c => $"{c.Member.Name}\n{c.Outcome!.Output}"));
+            Notifications.ShowError(StatusText, details);
             return;
         }
 
-        StatusText = doneText;
+        if (HasError) return;
+        if (notifyWhenSkipped || results.Any(r => !r.Skipped)) ShowSuccess(doneText);
+        else StatusText = doneText;
     }
 
     // ---- Project membership ----

@@ -1,4 +1,10 @@
 {
+  "notifications": {
+    "errorLog": "错误日志",
+    "noErrors": "本次会话没有错误。",
+    "refreshed": "已刷新仓库",
+    "repositoryOpened": "已打开 {0}"
+  },
   "projectFiles": {
     "openResult": "打开",
     "searchProject": "搜索项目",
@@ -519,9 +525,7 @@
     "deletingBranch": "正在删除 {0}…",
     "deletionCancelled": "删除已取消",
     "deletionCancelledLower": "删除已取消",
-    "details": "详细信息",
     "emptyTitle": "添加仓库",
-    "error": "错误",
     "failedSaveSettings": "无法保存设置",
     "fetchChangesFetchAll": "获取更改（fetch --all --prune）",
     "fetchingChanges": "正在获取更改…",

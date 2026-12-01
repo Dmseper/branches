@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Branches.App.Git;
 using Branches.App.Models;
 using Branches.App.Services;
@@ -16,6 +17,7 @@ public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel _viewModel;
     private readonly FilePreviewWindows _filePreviews;
+    private readonly DispatcherTimer _operationToastTimer = new();
     private bool _initialized;
 
     public MainWindow() : this(new MainWindowViewModel(new GitService(), new JsonSettingsService())) { }
@@ -35,6 +37,10 @@ public partial class MainWindow : Window
         BranchTreeContent.Attach(viewModel, this);
         // Flyout content is outside the window's visual tree, so set its data context explicitly.
         RepoPanel.DataContext = viewModel;
+        OperationJournal.DataContext = viewModel.Notifications;
+        _operationToastTimer.Tick += (_, _) => viewModel.Notifications.DismissToastCommand.Execute(null);
+        viewModel.Notifications.PropertyChanged += OnNotificationsChanged;
+        RestartOperationToastTimer();
         viewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainWindowViewModel.HasUnpushedCommits)) CommitPanelView.HasUnpushedCommits = viewModel.HasUnpushedCommits;
@@ -66,11 +72,26 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _changesTimer?.Stop();
+            _operationToastTimer.Stop();
+            viewModel.Notifications.PropertyChanged -= OnNotificationsChanged;
             _viewModel.CloseRepositoryWatchers();
         };
         Closing += OnClosingToTray;
         WireTerminal();
         WireProjectFiles();
+    }
+
+    private void OnNotificationsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(OperationNotificationsViewModel.Toast)) RestartOperationToastTimer();
+    }
+
+    private void RestartOperationToastTimer()
+    {
+        _operationToastTimer.Stop();
+        if (_viewModel.Notifications.Toast is not { } toast) return;
+        _operationToastTimer.Interval = TimeSpan.FromSeconds(toast.IsError ? 9 : 5);
+        _operationToastTimer.Start();
     }
 
     /// <summary>A tray icon exists (Windows): closing the window may hide it there instead of quitting the application.</summary>

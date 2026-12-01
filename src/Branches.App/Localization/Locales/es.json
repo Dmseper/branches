@@ -1,4 +1,10 @@
 {
+  "notifications": {
+    "errorLog": "Registro de errores",
+    "noErrors": "No hubo errores en esta sesión.",
+    "refreshed": "Repositorio actualizado",
+    "repositoryOpened": "Se abrió {0}"
+  },
   "projectFiles": {
     "openResult": "Abrir",
     "searchProject": "Buscar en el proyecto",
@@ -519,9 +525,7 @@
     "deletingBranch": "Eliminando {0}…",
     "deletionCancelled": "Eliminación cancelada",
     "deletionCancelledLower": "eliminación cancelada",
-    "details": "Detalles",
     "emptyTitle": "Añada un repositorio",
-    "error": "Error",
     "failedSaveSettings": "No se pudo guardar la configuración",
     "fetchChangesFetchAll": "Obtener cambios (fetch --all --prune)",
     "fetchingChanges": "Obteniendo cambios…",

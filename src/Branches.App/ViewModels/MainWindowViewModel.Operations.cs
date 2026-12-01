@@ -171,7 +171,7 @@ public partial class MainWindowViewModel
             if (results.Count == 1) return results[0].Skipped ? results[0].Note! : L.T("operations.updateFinished");
             var skipped = results.Where(r => r.Skipped).Select(r => r.Member.Name).ToList();
             return skipped.Count == 0 ? L.T("operations.updateFinished") : L.T("operations.updateFinishedFetchOnly", string.Join(", ", skipped));
-        }, network: true, parallel: true);
+        }, network: true, parallel: true, notifyWhenSkipped: true);
     }
 
     /// <summary>Updates only the selected local branches; inactive branches are fast-forwarded without checkout.</summary>
@@ -191,7 +191,8 @@ public partial class MainWindowViewModel
                 return await _git.PullAsync(member.Path, _settings.Operations.UpdateMode, _settings.Operations.AutoStash, cancellationToken: ct);
             await _git.FastForwardBranchAsync(member.Path, branch.Name, ct);
             return OperationOutcome.Done();
-        }, results => results.Count == 1 && results[0].Skipped ? results[0].Note! : L.T("operations.updateFinished"), network: true);
+        }, results => results.Count == 1 && results[0].Skipped ? results[0].Note! : L.T("operations.updateFinished"),
+            network: true, notifyWhenSkipped: true);
     }
 
     /// <summary>Pulls into the current branch from its upstream or, if <paramref name="source"/> is set, from the selected remote branch.</summary>
@@ -475,7 +476,7 @@ public partial class MainWindowViewModel
         {
             await _git.StageFileAsync(member.Path, file);
             await RefreshCoreAsync(repo);
-            if (!HasError) StatusText = L.T("operations.conflictMarkedResolved", file);
+            if (!HasError) ShowSuccess(L.T("operations.conflictMarkedResolved", file));
         });
     }
 
@@ -486,7 +487,7 @@ public partial class MainWindowViewModel
         var viewModel = new MergeViewModel(_git, member.Path, file, async () =>
         {
             await RefreshCoreAsync(repo);
-            if (!HasError) StatusText = L.T("operations.conflictMarkedResolved", file);
+            if (!HasError) ShowSuccess(L.T("operations.conflictMarkedResolved", file));
         });
         _ = MergeEditor(viewModel);
     }

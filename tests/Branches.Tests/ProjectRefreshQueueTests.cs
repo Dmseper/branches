@@ -13,12 +13,12 @@ public sealed class ProjectRefreshQueueTests
         var enteredRefresh = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finishRefresh = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var blocker = operations.EnqueueAsync(_ => unlockQueue.Task, cancellable: false);
-        var calls = new List<(long Generation, bool Silent)>();
+        var calls = new List<(long Generation, bool Silent, bool Notify)>();
         var refreshes = new ProjectRefreshQueue(
             action => operations.EnqueueAsync(_ => action(), cancellable: false),
-            async (_, generation, silent) =>
+            async (_, generation, silent, notify) =>
             {
-                calls.Add((generation, silent));
+                calls.Add((generation, silent, notify));
                 if (calls.Count == 1)
                 {
                     enteredRefresh.SetResult();
@@ -30,7 +30,7 @@ public sealed class ProjectRefreshQueueTests
         try
         {
             var first = refreshes.EnqueueAsync(repo, 1, silent: true);
-            Assert.Same(first, refreshes.EnqueueAsync(repo, 1, silent: false));
+            Assert.Same(first, refreshes.EnqueueAsync(repo, 1, silent: false, notify: true));
             var changedSelection = refreshes.EnqueueAsync(repo, 2, silent: true);
             Assert.NotSame(first, changedSelection);
 
@@ -41,7 +41,7 @@ public sealed class ProjectRefreshQueueTests
 
             finishRefresh.SetResult();
             await Task.WhenAll(blocker, first, changedSelection, followUp).WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.Equal([(1L, false), (2L, true), (1L, true)], calls);
+            Assert.Equal([(1L, false, true), (2L, true, false), (1L, true, false)], calls);
         }
         finally
         {

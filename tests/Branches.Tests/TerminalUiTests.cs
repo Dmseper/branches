@@ -98,7 +98,7 @@ public sealed class TerminalUiTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task BannersAndTerminalStayInsideTheMinimumWindow()
+    public async Task OperationBannerToastAndTerminalStayInsideTheMinimumWindow()
     {
         var git = new FakeGitService
         {
@@ -112,8 +112,8 @@ public sealed class TerminalUiTests : IDisposable
         {
             window.Show(); await vm.InitializeAsync(); vm.Terminal.Toggle();
             vm.ReportError(new InvalidOperationException(string.Join(" ", Enumerable.Repeat("Detailed operation failure", 40))));
-            window.FindControl<ToggleButton>("ErrorDetailsToggle")!.IsChecked = true;
             DesignSystemTests.Settle(window);
+            Assert.True(window.FindControl<Border>("OperationToast")!.IsEffectivelyVisible);
             var content = ContentGrid(window);
             var panel = window.FindControl<TerminalPanel>("TerminalPanelView")!;
             var p = panel.TranslatePoint(default, content)!.Value;

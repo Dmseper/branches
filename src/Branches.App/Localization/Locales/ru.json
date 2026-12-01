@@ -1,4 +1,10 @@
 {
+  "notifications": {
+    "errorLog": "Журнал ошибок",
+    "noErrors": "За этот сеанс ошибок не было.",
+    "refreshed": "Данные репозитория обновлены",
+    "repositoryOpened": "Открыт репозиторий «{0}»"
+  },
   "projectFiles": {
     "openResult": "Открыть",
     "searchProject": "Поиск по проекту",
@@ -519,9 +525,7 @@
     "deletingBranch": "Удаление {0}…",
     "deletionCancelled": "Удаление отменено",
     "deletionCancelledLower": "удаление отменено",
-    "details": "Подробности",
     "emptyTitle": "Добавьте репозиторий",
-    "error": "Ошибка",
     "failedSaveSettings": "Не удалось сохранить настройки",
     "fetchChangesFetchAll": "Получить изменения (fetch --all --prune)",
     "fetchingChanges": "Получение изменений…",

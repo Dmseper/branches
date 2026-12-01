@@ -124,7 +124,7 @@ public partial class MainWindowViewModel
         {
             await _git.CreateTagAsync(member.Path, name, revision, message, ct);
             return null;
-        }, _ => L.T("commits.tagCreated", name, Short(hash)));
+        }, _ => L.T("commits.tagCreated", name, Short(hash)), waitForLog: true);
 
     /// <summary>Patch text for commits (oldest to newest), or null if creation failed; the error appears in the banner.</summary>
     public async Task<string?> CreatePatchAsync(IReadOnlyList<CommitInfo> commits, string? repositoryPath = null)

@@ -230,9 +230,6 @@
         </Viewbox>
         <TextBlock Classes="secondary" Text="{Binding Log.EmptyMessage}" HorizontalAlignment="Center" />
       </StackPanel>
-      <Border Classes="banner error" IsVisible="{Binding Log.HasError}" VerticalAlignment="Top" Margin="{StaticResource InsetActions}">
-        <TextBlock Text="{Binding Log.Error}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
-      </Border>
     </Grid>
   </Grid>
 </UserControl>

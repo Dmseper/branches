@@ -32,6 +32,7 @@ public sealed partial class LogViewModel : ObservableObject
     private readonly Func<DateTime> _clock;
     private readonly Action<Exception>? _logger;
     private readonly Dictionary<string, int> _indexByKey = new(StringComparer.Ordinal);
+    private readonly Lock _selectionGate = new();
     private GraphLayoutBuilder _layout = new();
     private CancellationTokenSource? _loadCts;
     private CancellationTokenSource? _debounceCts;
@@ -157,6 +158,7 @@ public sealed partial class LogViewModel : ObservableObject
     /// </summary>
     public void SetSelection(IEnumerable<CommitRowViewModel> rows)
     {
+        using var selectionUpdate = _selectionGate.EnterScope();
         var ordered = rows
             .Distinct()
             .OrderBy(r => _indexByKey.TryGetValue(r.Key, out var index) ? index : int.MaxValue)
@@ -475,6 +477,8 @@ public sealed partial class LogViewModel : ObservableObject
     /// <summary>Returns true if rows were replaced entirely rather than updated in place.</summary>
     private bool ApplyRows(List<CommitRowViewModel> fresh, bool hasMore, bool preserve, int columns, bool keepSelection = true)
     {
+        // Keep the snapshot and restoration together so a new selection cannot be overwritten by a background reload.
+        using var selectionUpdate = _selectionGate.EnterScope();
         var selectedKey = SelectedRow?.Key;
         var selectedKeys = SelectedRows.Select(r => r.Key).ToList();
         bool replaced;
@@ -536,18 +540,27 @@ public sealed partial class LogViewModel : ObservableObject
         SelectedRows = [];
     }
 
+    internal event Action<string, string?>? LoadFailed;
+
     private void ReportFailure(Exception ex)
     {
+        string title, details;
         if (ex is GitOperationException git)
         {
             var description = GitErrorFormatter.Describe(git);
-            Error = description.Title;
+            title = description.Title;
+            details = description.Details;
         }
         else
         {
             _logger?.Invoke(ex);
-            Error = ex.Message;
+            title = ex.Message;
+            details = ex.Message;
         }
+
+        var repeated = Error == title;
+        Error = title;
+        if (!repeated) LoadFailed?.Invoke(title, details);
     }
 
     private void ScheduleReload(bool immediate = false)

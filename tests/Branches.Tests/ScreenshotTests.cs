@@ -37,7 +37,7 @@ public sealed class ScreenshotTests
                 "error: Your local changes to the following files would be overwritten by checkout:\n\tsrc/a.cs\nPlease commit", 1))
         };
         var (window, viewModel) = await OpenAsync(1280, 780, git);
-        // The screenshot shows an error banner; otherwise the window would ask about Smart Checkout and wait for an answer the test cannot provide.
+        // Skip the Smart Checkout prompt so the screenshot captures the resulting error toast.
         viewModel.LocalChangesPrompt = null;
         viewModel.SearchText = "feature";
         await Task.Delay(400);

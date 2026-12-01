@@ -276,6 +276,7 @@ public sealed class ProjectViewModelTests : IDisposable
         Assert.Equal(_docker, viewModel.SelectedCommitsRepository);
         await viewModel.CreateTagAsync("docker-tag", row.Commit.Hash, null, viewModel.SelectedCommitsRepository);
 
+        Assert.Contains(viewModel.Log.Rows.Single(r => r.Key == row.Key).Labels, label => label.Text == "docker-tag");
         Assert.Equal("commit", TestGit.TryRun(_docker, "cat-file", "-t", "docker-tag").Stdout.Trim());
         Assert.NotEqual(0, TestGit.TryRun(_vue, "rev-parse", "--verify", "--quiet", "docker-tag").Exit);
 
