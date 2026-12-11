@@ -228,8 +228,11 @@ public sealed class CodeSelectionTests
             window.MouseMove(edge + new Vector(18, 0), RawInputModifiers.LeftMouseButton);
             await Until(() => window.HScroll.Offset > initialEnd.X - edge.X + 30, window);
 
+            // Stop scrolling at the column edge before measuring the pointer position for the last character.
+            window.MouseMove(edge - new Vector(clip.Bounds.Width / 2, 0), RawInputModifiers.LeftMouseButton);
+            DesignSystemTests.Settle(window);
             var end = At(window, code, endOffset);
-            Assert.True(end.X < edge.X);
+            Assert.InRange(end.X, edge.X - clip.Bounds.Width, edge.X);
             window.MouseMove(end, RawInputModifiers.LeftMouseButton);
             window.MouseUp(end, MouseButton.Left);
 
