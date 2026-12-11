@@ -79,7 +79,7 @@ public sealed class WorkingEditorPasteTests : IDisposable
             const string pasted = "changed typed one\r\ntwo\r\nthree\r\nfour\r\nexisting\nlast";
             Assert.Equal(pasted, model.WorkingText);
             Assert.Equal(clipboardText, await clipboard.TryGetTextAsync());
-            await UntilAsync(() => File.ReadAllText(path) == pasted && model.CanMapWorkingRows && !model.IsSaving);
+            await UntilAsync(() => model.CanMapWorkingRows && !model.IsSaving && TestGit.HasFileText(path, pasted));
             DesignSystemTests.Settle(window);
             if (!fromMenu)
                 DesignSnapshots.Save(window, "files", split ? "working-editor-paste-split.png" : "working-editor-paste-unified.png");
@@ -87,7 +87,7 @@ public sealed class WorkingEditorPasteTests : IDisposable
             window.KeyPress(Key.Z, modifier, PhysicalKey.Z, "z");
             const string beforePaste = "changed typed\r\nexisting\nlast";
             Assert.Equal(beforePaste, model.WorkingText);
-            await UntilAsync(() => File.ReadAllText(path) == beforePaste);
+            await UntilAsync(() => !model.IsSaving && TestGit.HasFileText(path, beforePaste));
             // The canonical diff refresh still uses the repository after the autosave writes the file.
             Assert.True(await model.SaveWorkingEditAsync());
         }
@@ -126,7 +126,7 @@ public sealed class WorkingEditorPasteTests : IDisposable
                 replaceSelection ? "working-file-copy-paste-menu.png" : "working-file-paste-menu.png");
 
             var expected = replaceSelection ? "left-one\r\ntwo\r\nlast" : "left-one\r\ntworight\r\nlast";
-            await UntilAsync(() => File.ReadAllText(path) == expected);
+            await UntilAsync(() => !model.IsSaving && TestGit.HasFileText(path, expected));
             Assert.Equal(expected, model.WorkingText);
             await model.WaitForWorkingSaveAsync();
         }

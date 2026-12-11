@@ -165,7 +165,7 @@ public sealed class DetachedWorkingEditorTests : IDisposable
             Assert.True(textBox.IsFocused);
             editor.KeyPress(Key.End, RawInputModifiers.None, PhysicalKey.End, null);
             editor.KeyTextInput(" edited");
-            await UntilAsync(() => File.ReadAllText(path) == "working edited\n");
+            await UntilAsync(() => TestGit.HasFileText(path, "working edited\n"));
             Assert.Equal("", TestGit.TryRun(repository, "diff", "--cached", "--", "file.txt").Stdout);
             DesignSnapshots.Save(editor, "files", fromCommit ? "working-edit-from-history.png" : "working-edit-from-branch.png");
 

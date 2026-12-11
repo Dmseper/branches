@@ -85,6 +85,22 @@ internal static class TestGit
         Run(repo, "commit", "-am", "main change");
     }
 
+    public static bool HasFileText(string path, string expected)
+    {
+        try
+        {
+            using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(file);
+            return reader.ReadToEnd() == expected;
+        }
+        // A concurrent save can be between the Windows file replacement operations.
+        catch (FileNotFoundException) when (OperatingSystem.IsWindows()) { return false; }
+        catch (IOException error) when (OperatingSystem.IsWindows() && (error.HResult & 0xffff) is 32 or 33)
+        {
+            return false;
+        }
+    }
+
     public static void DeleteDirectory(string path)
     {
         // History refreshes run in the background. On Windows a finishing git process can
@@ -104,13 +120,23 @@ internal static class TestGit
                         IgnoreInaccessible = false
                     };
                     foreach (var file in Directory.EnumerateFiles(path, "*", enumeration))
-                        File.SetAttributes(file, FileAttributes.Normal);
+                    {
+                        try
+                        {
+                            var attributes = File.GetAttributes(file);
+                            if (attributes.HasFlag(FileAttributes.ReadOnly))
+                                File.SetAttributes(file, attributes & ~FileAttributes.ReadOnly);
+                        }
+                        catch (FileNotFoundException) { }
+                        catch (DirectoryNotFoundException) { }
+                    }
                 }
                 Directory.Delete(path, recursive: true);
                 return;
             }
-            catch (IOException ex) when (OperatingSystem.IsWindows() && attempt < 20 &&
-                (ex.HResult & 0xffff) is 32 or 33)
+            catch (DirectoryNotFoundException) when (!Directory.Exists(path)) { return; }
+            catch (Exception ex) when (OperatingSystem.IsWindows() && attempt < 50 &&
+                ex is IOException or UnauthorizedAccessException && (ex.HResult & 0xffff) is 5 or 32 or 33 or 145)
             {
                 Thread.Sleep(100);
             }

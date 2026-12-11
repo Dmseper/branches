@@ -194,7 +194,7 @@ public sealed class ProjectFilesUiTests : IDisposable
             window.MouseUp(point, MouseButton.Left);
             window.KeyTextInput("first line");
             var emptyFilePath = Path.Combine(repo, "empty.txt");
-            await Until(() => File.ReadAllText(emptyFilePath) == "first line");
+            await Until(() => TestGit.HasFileText(emptyFilePath, "first line"));
         }
         finally { window.Close(); }
     }

@@ -128,8 +128,10 @@ public sealed class TerminalUiTests : IDisposable
 
             var heading = panel.FindControl<TextBlock>("TerminalHeading")!;
             var tabs = panel.FindControl<ListBox>("TerminalTabs")!;
+            var tabsScroll = Assert.Single(tabs.GetVisualDescendants().OfType<ScrollViewer>());
             var first = Assert.IsType<ListBoxItem>(tabs.ContainerFromIndex(0));
-            Assert.InRange(Math.Abs(heading.TranslatePoint(default, panel)!.Value.X - first.TranslatePoint(default, panel)!.Value.X), 0, 1 / scale);
+            var firstTabContentX = first.TranslatePoint(default, panel)!.Value.X + tabsScroll.Offset.X;
+            Assert.InRange(Math.Abs(heading.TranslatePoint(default, panel)!.Value.X - firstTabContentX), 0, 1 / scale);
             var toolbar = panel.FindControl<WrapPanel>("TerminalToolbar")!;
             var buttons = toolbar.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible).ToArray();
             Assert.Equal(5, buttons.Length);

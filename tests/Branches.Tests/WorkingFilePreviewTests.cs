@@ -218,10 +218,10 @@ public sealed class WorkingFilePreviewTests : IDisposable
             window.KeyTextInput(" edited");
             await UntilAsync(() => diff.Document?.Hunks.SelectMany(hunk => hunk.Lines)
                 .Any(line => line is { Kind: DiffLineKind.Added, Text: "new edited" }) == true);
-            await UntilAsync(() => File.ReadAllText(path) == "new edited\r\nlast" && !diff.IsSaving);
+            await UntilAsync(() => !diff.IsSaving && TestGit.HasFileText(path, "new edited\r\nlast"));
 
             window.KeyTextInput(" twice");
-            await UntilAsync(() => File.ReadAllText(path) == "new edited twice\r\nlast" && !diff.IsSaving);
+            await UntilAsync(() => !diff.IsSaving && TestGit.HasFileText(path, "new edited twice\r\nlast"));
             Assert.Equal(encoding.GetPreamble().Concat(encoding.GetBytes("new edited twice\r\nlast")), File.ReadAllBytes(path));
             Assert.Equal("", TestGit.TryRun(_root, "diff", "--cached", "--", "live.txt").Stdout);
             Assert.True(viewModel.CommitPanel.AllFiles.Single().IsChecked);

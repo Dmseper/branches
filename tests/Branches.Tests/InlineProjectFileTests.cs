@@ -71,7 +71,7 @@ public sealed class InlineProjectFileTests : IDisposable
             Assert.True(list.IsEffectivelyVisible);
             Assert.Equal("1", model.Rows[0].NumberText);
             Assert.Contains(model.Rows[0].Runs, run => run.Text == "static" && run.Kind == Branches.App.Highlight.SpanKind.Keyword);
-            await Until(() => File.ReadAllText(file) == "static int a;\n");
+            await Until(() => TestGit.HasFileText(file, "static int a;\n"));
             Assert.Equal(new UTF8Encoding(true).GetPreamble(), File.ReadAllBytes(file)[..3]);
             DesignSnapshots.Save(target, "files", detached ? "direct-editor-detached.png" : "direct-editor-inline.png");
             if (detached)
