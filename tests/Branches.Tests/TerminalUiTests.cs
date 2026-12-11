@@ -162,6 +162,8 @@ public sealed class TerminalUiTests : IDisposable
             Assert.False(closePane.IsEffectivelyVisible);
 
             var close = Assert.IsType<ListBoxItem>(tabs.ContainerFromIndex(3)).GetVisualDescendants().OfType<Button>().Single();
+            close.BringIntoView();
+            DesignSystemTests.Settle(window);
             Click(close);
             Assert.Equal(3, vm.Terminal.Tabs.Count);
             Assert.DoesNotContain(selected, vm.Terminal.Tabs);

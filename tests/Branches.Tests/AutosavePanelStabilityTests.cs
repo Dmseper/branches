@@ -15,13 +15,13 @@ using Branches.App.Views.Controls;
 
 namespace Branches.Tests;
 
-public sealed class AutosavePanelStabilityTests : IDisposable
+public sealed class AutosavePanelStabilityTests : IAsyncDisposable
 {
     private const string EditedName = "item-080.txt";
     private const int EditedLine = 140;
     private readonly string _root = TestGit.NewRoot("branches-autosave-panel");
 
-    public void Dispose() => TestGit.DeleteDirectory(_root);
+    public ValueTask DisposeAsync() => new(Task.Run(() => TestGit.DeleteDirectory(_root)));
 
     [AvaloniaTheory]
     [InlineData(760, 480, false)]
@@ -212,7 +212,7 @@ public sealed class AutosavePanelStabilityTests : IDisposable
             DesignSystemTests.Settle(diff);
             var diffOffset = diffScroll.Offset.Y;
             DesignSnapshots.Save(diff, "autosave", $"{screenshot}-typing.png");
-            await Until(() => !viewModel.HasUnsavedEdits && !viewModel.IsSaving && File.ReadAllText(path) == expected);
+            await Until(() => !viewModel.HasUnsavedEdits && !viewModel.IsSaving && TestGit.HasFileText(path, expected));
             if (removeChange)
                 // A watcher refresh may supersede another request. Wait for the visible result of autosave.
                 await Until(() => model.CommitPanel.AllFiles.All(file => file.Change!.Path != EditedName));
