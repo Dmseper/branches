@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Branches.App.Localization;
 using Branches.App.Models;
 using Branches.App.Platform;
@@ -14,33 +15,46 @@ public sealed class NativeGitRunner : IGitRunner
     private static readonly string[] MacGitFolders = ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin"];
 
     public Task<GitResult> RunAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout, CancellationToken cancellationToken,
-        int? outputLimit = null)
-    {
-        var startInfo = ProcessRunner.CreateStartInfo("git", workingDirectory);
-        ProcessRunner.ApplyGitEnvironment(startInfo.Environment);
-        if (OsPlatform.IsMac) startInfo.Environment["PATH"] = ExtendPath(startInfo.Environment.TryGetValue("PATH", out var path) ? path : null, MacGitFolders);
-        foreach (var arg in args) startInfo.ArgumentList.Add(arg);
-        return ProcessRunner.RunAsync(startInfo, NotFoundMessage(), timeout, cancellationToken, outputLimit);
-    }
+        int? outputLimit = null, string? indexFile = null, IReadOnlySet<int>? outputLines = null) =>
+        ProcessRunner.RunAsync(CreateStartInfo(workingDirectory, args, indexFile), NotFoundMessage(), timeout, cancellationToken,
+            outputLimit, outputLines: outputLines);
 
     public Task<GitResult> RunWithInputAsync(string workingDirectory, IReadOnlyList<string> args, string input,
-        TimeSpan timeout, CancellationToken cancellationToken, int? outputLimit = null)
+        TimeSpan timeout, CancellationToken cancellationToken, int? outputLimit = null, string? indexFile = null) =>
+        ProcessRunner.RunAsync(CreateStartInfo(workingDirectory, args, indexFile), NotFoundMessage(), timeout, cancellationToken, outputLimit, input);
+
+    public Task<GitResult> RunPreparedReferenceTransactionAsync(string workingDirectory, string updates,
+        Func<CancellationToken, Task<bool>> canCommit, TimeSpan timeout, CancellationToken cancellationToken,
+        string? reflogMessage = null, bool createReflog = false) =>
+        ProcessRunner.RunPreparedReferenceTransactionAsync(CreateStartInfo(workingDirectory,
+            ReferenceTransactionArguments(reflogMessage, createReflog)),
+            NotFoundMessage(), updates, canCommit, timeout, cancellationToken);
+
+    internal static string[] ReferenceTransactionArguments(string? reflogMessage, bool createReflog)
     {
-        var info = ProcessRunner.CreateStartInfo("git", workingDirectory);
-        ProcessRunner.ApplyGitEnvironment(info.Environment);
-        if (OsPlatform.IsMac) info.Environment["PATH"] = ExtendPath(info.Environment.TryGetValue("PATH", out var path) ? path : null, MacGitFolders);
-        foreach (var arg in args) info.ArgumentList.Add(arg);
-        return ProcessRunner.RunAsync(info, NotFoundMessage(), timeout, cancellationToken, outputLimit, input);
+        var args = new List<string> { "update-ref", "--no-deref", "--stdin" };
+        if (createReflog) args.Add("--create-reflog");
+        if (reflogMessage is not null) args.AddRange(["-m", reflogMessage]);
+        return args.ToArray();
     }
 
     public Task<BinaryGitResult> RunBinaryAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout,
-        CancellationToken cancellationToken, int outputLimit)
+        CancellationToken cancellationToken, int outputLimit, string? indexFile = null) =>
+        ProcessRunner.RunBinaryAsync(CreateStartInfo(workingDirectory, args, indexFile), NotFoundMessage(), timeout, cancellationToken, outputLimit);
+
+    private static ProcessStartInfo CreateStartInfo(string? workingDirectory, IReadOnlyList<string> args, string? indexFile = null)
     {
         var startInfo = ProcessRunner.CreateStartInfo("git", workingDirectory);
         ProcessRunner.ApplyGitEnvironment(startInfo.Environment);
+        if (indexFile is not null)
+        {
+            startInfo.Environment["GIT_INDEX_FILE"] = indexFile;
+            startInfo.ArgumentList.Add("-c");
+            startInfo.ArgumentList.Add("core.splitIndex=false");
+        }
         if (OsPlatform.IsMac) startInfo.Environment["PATH"] = ExtendPath(startInfo.Environment.TryGetValue("PATH", out var path) ? path : null, MacGitFolders);
         foreach (var arg in args) startInfo.ArgumentList.Add(arg);
-        return ProcessRunner.RunBinaryAsync(startInfo, NotFoundMessage(), timeout, cancellationToken, outputLimit);
+        return startInfo;
     }
 
     /// <summary>Appends missing directories to PATH, preserving the user's existing search order.</summary>

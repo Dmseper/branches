@@ -82,7 +82,7 @@ public sealed class RepositoryWatcher : IRepositoryWatcher
         {
             var commonFile = Path.Combine(gitDir, "commondir");
             if (!File.Exists(commonFile)) return;
-            var common = File.ReadAllText(commonFile).Trim();
+            var common = File.ReadAllText(commonFile).TrimEnd('\r', '\n');
             if (common.Length == 0) return;
             var location = RepositoryLocation.Parse(gitDir);
             var commonDir = location.IsWsl && common.StartsWith('/')

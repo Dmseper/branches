@@ -1,10 +1,18 @@
 using Branches.App.Git;
+using Branches.App.Platform;
 
 namespace Branches.Tests;
 
 /// <summary>Unresponsive WSL: after a failure, commands for the distribution immediately return a clear error instead of each waiting for a timeout.</summary>
-public sealed class WslHealthTests
+[Collection(nameof(PlatformCollection))]
+public sealed class WslHealthTests : IDisposable
 {
+    private readonly OsPlatform.Kind? _previousPlatform = OsPlatform.Override;
+
+    public WslHealthTests() => OsPlatform.Override = OsPlatform.Kind.Windows;
+
+    public void Dispose() => OsPlatform.Override = _previousPlatform;
+
     [Fact]
     public void ServiceFailure_IsRecognised_EvenInUtf16Output()
     {
@@ -36,7 +44,7 @@ public sealed class WslHealthTests
         }
     }
 
-    [WindowsFact]
+    [Fact]
     public async Task Runner_FailsFast_WhileTheDistributionIsUnavailable()
     {
         var distro = "Test-" + Guid.NewGuid().ToString("N");
@@ -50,6 +58,71 @@ public sealed class WslHealthTests
         Assert.Contains("wsl --shutdown", error.Message);
         Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(2));
         WslHealth.MarkAvailable(distro);
+    }
+
+    [Fact]
+    public async Task Runner_CancellationTakesPrecedenceOverDistributionCooldown()
+    {
+        var distro = "Test-" + Guid.NewGuid().ToString("N");
+        WslHealth.MarkUnavailable(distro);
+        try
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                new WslGitRunner().RunAsync($@"\\wsl.localhost\{distro}\home\user\repo", ["status"],
+                    TimeSpan.FromSeconds(30), new CancellationToken(canceled: true)));
+        }
+        finally
+        {
+            WslHealth.MarkAvailable(distro);
+        }
+    }
+
+    [Fact]
+    public async Task CanceledGitResult_DoesNotStartADistributionCooldown()
+    {
+        var distro = "Test-" + Guid.NewGuid().ToString("N");
+        var path = $@"\\wsl.localhost\{distro}\home\user\repo";
+        using var cancellation = new CancellationTokenSource();
+        try
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                WslGitRunner.RunInDistributionAsync(path, ["status"], TimeSpan.FromSeconds(30), cancellation.Token, _ =>
+                {
+                    cancellation.Cancel();
+                    return Task.FromResult((false, false, "Error code: Wsl/Service/CreateInstance/0x80070422"));
+                }));
+
+            Assert.False(WslHealth.IsUnavailable(distro));
+        }
+        finally
+        {
+            WslHealth.MarkAvailable(distro);
+        }
+    }
+
+    [Fact]
+    public async Task OlderGitResult_DoesNotClearANewerDistributionOutage()
+    {
+        var distro = "Test-" + Guid.NewGuid().ToString("N");
+        var path = $@"\\wsl.localhost\{distro}\home\user\repo";
+        var pending = new TaskCompletionSource<(bool, bool, string)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var timeout = TimeSpan.FromSeconds(30);
+        try
+        {
+            var older = WslGitRunner.RunInDistributionAsync(path, ["status"], timeout, CancellationToken.None, _ => pending.Task);
+            await Assert.ThrowsAsync<WslUnavailableException>(() =>
+                WslGitRunner.RunInDistributionAsync(path, ["status"], timeout, CancellationToken.None,
+                    _ => Task.FromResult((false, false, "Error code: Wsl/Service/CreateInstance/0x80070422"))));
+
+            pending.SetResult((true, false, ""));
+            Assert.True(await older);
+            Assert.True(WslHealth.IsUnavailable(distro));
+        }
+        finally
+        {
+            pending.TrySetCanceled();
+            WslHealth.MarkAvailable(distro);
+        }
     }
 
     [Fact]

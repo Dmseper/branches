@@ -2,6 +2,30 @@ namespace Branches.Tests;
 
 public sealed class TestGitCleanupTests
 {
+    [Fact]
+    public void CleanupDoesNotTraverseDirectoryLinks()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var fixture = Directory.CreateTempSubdirectory("branches-test-cleanup-");
+        try
+        {
+            var root = fixture.CreateSubdirectory("root").FullName;
+            var outside = fixture.CreateSubdirectory("outside").FullName;
+            var protectedFile = Path.Combine(outside, "read-only.txt");
+            File.WriteAllText(protectedFile, "keep");
+            File.SetUnixFileMode(protectedFile, UnixFileMode.UserRead);
+            Directory.CreateSymbolicLink(Path.Combine(root, "outside"), outside);
+            Directory.CreateSymbolicLink(Path.Combine(root, "loop"), root);
+
+            TestGit.DeleteDirectory(root);
+
+            Assert.False(Directory.Exists(root));
+            Assert.Equal("keep", File.ReadAllText(protectedFile));
+            Assert.Equal(UnixFileMode.UserRead, File.GetUnixFileMode(protectedFile));
+        }
+        finally { fixture.Delete(recursive: true); }
+    }
+
     [WindowsFact]
     public async Task CleanupWaitsForTransientFileLocks()
     {

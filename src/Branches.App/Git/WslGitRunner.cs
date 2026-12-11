@@ -12,39 +12,51 @@ public sealed class WslGitRunner : IGitRunner
     private const int TimeoutKilledExitCode = 137;
 
     public async Task<GitResult> RunAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout, CancellationToken cancellationToken,
-        int? outputLimit = null)
-        => await RunTextAsync(workingDirectory, args, timeout, cancellationToken, outputLimit, null);
+        int? outputLimit = null, string? indexFile = null, IReadOnlySet<int>? outputLines = null)
+        => await RunTextAsync(workingDirectory, args, timeout, cancellationToken, outputLimit, null, indexFile, outputLines);
 
     public Task<GitResult> RunWithInputAsync(string workingDirectory, IReadOnlyList<string> args, string input,
-        TimeSpan timeout, CancellationToken cancellationToken, int? outputLimit = null) =>
-        RunTextAsync(workingDirectory, args, timeout, cancellationToken, outputLimit, input);
+        TimeSpan timeout, CancellationToken cancellationToken, int? outputLimit = null, string? indexFile = null) =>
+        RunTextAsync(workingDirectory, args, timeout, cancellationToken, outputLimit, input, indexFile);
 
-    private Task<GitResult> RunTextAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout,
-        CancellationToken cancellationToken, int? outputLimit, string? input) =>
-        RunInDistributionAsync<GitResult>(workingDirectory, args, timeout, cancellationToken, async startInfo =>
+    public Task<GitResult> RunPreparedReferenceTransactionAsync(string workingDirectory, string updates,
+        Func<CancellationToken, Task<bool>> canCommit, TimeSpan timeout, CancellationToken cancellationToken,
+        string? reflogMessage = null, bool createReflog = false) =>
+        RunInDistributionAsync<GitResult>(workingDirectory, NativeGitRunner.ReferenceTransactionArguments(reflogMessage, createReflog), timeout, cancellationToken, async startInfo =>
         {
-            var result = await ProcessRunner.RunAsync(startInfo, L.T("git.failedStartWslExe"), timeout, cancellationToken, outputLimit, input);
+            var result = await ProcessRunner.RunPreparedReferenceTransactionAsync(startInfo, L.T("git.failedStartWslExe"),
+                updates, canCommit, timeout, cancellationToken);
             if (IsRemoteTimeout(result.Success, result.TimedOut, result.ExitCode)) result = result with { TimedOut = true };
             return (result, result.TimedOut, result.StandardError);
         });
 
+    private Task<GitResult> RunTextAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout,
+        CancellationToken cancellationToken, int? outputLimit, string? input, string? indexFile, IReadOnlySet<int>? outputLines = null) =>
+        RunInDistributionAsync<GitResult>(workingDirectory, args, timeout, cancellationToken, async startInfo =>
+        {
+            var result = await ProcessRunner.RunAsync(startInfo, L.T("git.failedStartWslExe"), timeout, cancellationToken, outputLimit, input, outputLines);
+            if (IsRemoteTimeout(result.Success, result.TimedOut, result.ExitCode)) result = result with { TimedOut = true };
+            return (result, result.TimedOut, result.StandardError);
+        }, indexFile);
+
     public Task<BinaryGitResult> RunBinaryAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout,
-        CancellationToken cancellationToken, int outputLimit) =>
+        CancellationToken cancellationToken, int outputLimit, string? indexFile = null) =>
         RunInDistributionAsync<BinaryGitResult>(workingDirectory, args, timeout, cancellationToken, async startInfo =>
         {
             var result = await ProcessRunner.RunBinaryAsync(startInfo, L.T("git.failedStartWslExe"), timeout, cancellationToken, outputLimit);
             if (IsRemoteTimeout(result.Success, result.TimedOut, result.ExitCode)) result = result with { TimedOut = true };
             return (result, result.TimedOut, result.StandardError);
-        });
+        }, indexFile);
 
     // Linux timeout can expire before the host timeout (SIGTERM or --kill-after).
     private static bool IsRemoteTimeout(bool success, bool timedOut, int exitCode) =>
         !success && !timedOut && exitCode is TimeoutExitCode or TimeoutKilledExitCode;
 
-    private static async Task<TResult> RunInDistributionAsync<TResult>(
+    internal static async Task<TResult> RunInDistributionAsync<TResult>(
         string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout, CancellationToken cancellationToken,
-        Func<System.Diagnostics.ProcessStartInfo, Task<(TResult Result, bool TimedOut, string StandardError)>> run)
+        Func<System.Diagnostics.ProcessStartInfo, Task<(TResult Result, bool TimedOut, string StandardError)>> run, string? indexFile = null)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var location = RepositoryLocation.Parse(workingDirectory ?? "");
         if (!location.IsWsl) throw new InvalidOperationException(L.T("git.pathNotWslPath", workingDirectory));
         var distro = location.Distro!;
@@ -55,16 +67,19 @@ public sealed class WslGitRunner : IGitRunner
         try
         {
             // Another command may have discovered an outage while this command was waiting.
+            cancellationToken.ThrowIfCancellationRequested();
             if (WslHealth.IsUnavailable(distro)) throw new WslUnavailableException(L.T("git.wslNotResponding", distro));
-            var (result, timedOut, error) = await run(CreateStartInfo(location, args, timeout));
+            var (result, timedOut, error) = await run(CreateStartInfo(location, args, timeout, indexFile));
+            cancellationToken.ThrowIfCancellationRequested();
             // A Git timeout can also be caused by a lock. Probe the distribution before marking it unavailable.
-            if (WslHealth.IsServiceFailure(error) ||
-                (timedOut && timeout <= WslHealth.ShortCommandLimit && !await RespondsAsync(distro, cancellationToken)))
+            var unavailable = WslHealth.IsServiceFailure(error) ||
+                (timedOut && timeout <= WslHealth.ShortCommandLimit && !await RespondsAsync(distro, cancellationToken));
+            cancellationToken.ThrowIfCancellationRequested();
+            if (unavailable)
             {
                 WslHealth.MarkUnavailable(distro);
                 throw new WslUnavailableException(L.T("git.wslNotResponding", distro));
             }
-            WslHealth.MarkAvailable(distro);
             return result;
         }
         finally { gate.Release(); }
@@ -86,7 +101,7 @@ public sealed class WslGitRunner : IGitRunner
         }
     }
 
-    private static System.Diagnostics.ProcessStartInfo CreateStartInfo(RepositoryLocation location, IReadOnlyList<string> args, TimeSpan timeout)
+    private static System.Diagnostics.ProcessStartInfo CreateStartInfo(RepositoryLocation location, IReadOnlyList<string> args, TimeSpan timeout, string? indexFile)
     {
 
         var startInfo = ProcessRunner.CreateStartInfo("wsl.exe", null);
@@ -110,7 +125,17 @@ public sealed class WslGitRunner : IGitRunner
         startInfo.ArgumentList.Add("timeout");
         startInfo.ArgumentList.Add("--kill-after=3");
         startInfo.ArgumentList.Add($"{(int)Math.Ceiling(timeout.TotalSeconds) + 3}s");
+        if (indexFile is not null)
+        {
+            startInfo.ArgumentList.Add("env");
+            startInfo.ArgumentList.Add("GIT_INDEX_FILE=" + indexFile);
+        }
         startInfo.ArgumentList.Add("git");
+        if (indexFile is not null)
+        {
+            startInfo.ArgumentList.Add("-c");
+            startInfo.ArgumentList.Add("core.splitIndex=false");
+        }
         foreach (var arg in args) startInfo.ArgumentList.Add(arg);
         return startInfo;
     }

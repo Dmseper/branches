@@ -11,10 +11,12 @@ public sealed record RepositoryLocation(string WindowsPath, string? Distro, stri
 
     public bool IsWsl => Distro is not null;
 
-    public static RepositoryLocation Parse(string path)
+    public static RepositoryLocation Parse(string path) =>
+        (Platform.OsPlatform.IsWindows ? ParseWsl(path) : null) ?? new RepositoryLocation(path, null, null);
+
+    internal static RepositoryLocation? ParseWsl(string path)
     {
-        // WSL paths exist only on Windows; on macOS and Linux, "\" is an ordinary filename character.
-        if (!Platform.OsPlatform.IsWindows) return new RepositoryLocation(path, null, null);
+        if (path.Length < 2 || path[0] is not ('/' or '\\') || path[1] is not ('/' or '\\')) return null;
         var normalized = path.Replace('/', '\\');
         foreach (var prefix in Prefixes)
         {
@@ -26,14 +28,14 @@ public sealed record RepositoryLocation(string WindowsPath, string? Distro, stri
             var linux = slash < 0 ? "/" : "/" + rest[(slash + 1)..].Replace('\\', '/');
             return new RepositoryLocation(path, distro, linux);
         }
-        return new RepositoryLocation(path, null, null);
+        return null;
     }
 
     /// <summary>Converts an absolute Linux path from git output to a Windows network path in the same distribution.</summary>
     public string FromLinuxPath(string linuxPath)
     {
         if (Distro is null) throw new InvalidOperationException(L.T("git.repositoryNotWsl"));
-        var trimmed = linuxPath.Trim().TrimStart('/');
-        return $@"\\wsl.localhost\{Distro}" + (trimmed.Length == 0 ? @"\" : @"\" + trimmed.Replace('/', '\\'));
+        var relative = linuxPath.TrimStart('/');
+        return $@"\\wsl.localhost\{Distro}\" + relative.Replace('/', '\\');
     }
 }

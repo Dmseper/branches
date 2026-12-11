@@ -28,8 +28,16 @@ public static class WslHealth
 
     public static SemaphoreSlim Gate(string distro) => Gates.GetOrAdd(distro, _ => new SemaphoreSlim(MaxConcurrent, MaxConcurrent));
 
-    public static bool IsUnavailable(string distro) =>
-        UnavailableUntil.TryGetValue(distro, out var until) && Clock() < until;
+    public static bool IsUnavailable(string distro)
+    {
+        while (UnavailableUntil.TryGetValue(distro, out var until))
+        {
+            if (Clock() < until) return true;
+            // Expire only the cooldown we observed. Another command may have recorded a new outage.
+            if (UnavailableUntil.TryRemove(new KeyValuePair<string, DateTime>(distro, until))) return false;
+        }
+        return false;
+    }
 
     public static void MarkUnavailable(string distro) => UnavailableUntil[distro] = Clock() + Cooldown;
 

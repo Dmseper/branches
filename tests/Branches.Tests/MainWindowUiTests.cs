@@ -205,16 +205,16 @@ public sealed class MainWindowUiTests
         internal Task? RefreshGate { get; set; }
 
         public async Task<GitResult> RunAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout,
-            CancellationToken cancellationToken, int? outputLimit = null)
+            CancellationToken cancellationToken, int? outputLimit = null, string? indexFile = null, IReadOnlySet<int>? outputLines = null)
         {
             if (args[0] == "for-each-ref" && RefreshGate is { } gate)
                 await gate.WaitAsync(cancellationToken);
-            return await _git.RunAsync(workingDirectory, args, timeout, cancellationToken, outputLimit);
+            return await _git.RunAsync(workingDirectory, args, timeout, cancellationToken, outputLimit, indexFile, outputLines);
         }
 
         public Task<BinaryGitResult> RunBinaryAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout,
-            CancellationToken cancellationToken, int outputLimit) =>
-            _git.RunBinaryAsync(workingDirectory, args, timeout, cancellationToken, outputLimit);
+            CancellationToken cancellationToken, int outputLimit, string? indexFile = null) =>
+            _git.RunBinaryAsync(workingDirectory, args, timeout, cancellationToken, outputLimit, indexFile);
     }
 
     [AvaloniaFact]

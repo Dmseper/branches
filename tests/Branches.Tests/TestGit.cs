@@ -90,8 +90,17 @@ internal static class TestGit
             if (!Directory.Exists(path)) return;
             try
             {
-                foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
-                    File.SetAttributes(file, FileAttributes.Normal);
+                if (OperatingSystem.IsWindows() && !File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+                {
+                    var enumeration = new EnumerationOptions
+                    {
+                        RecurseSubdirectories = true,
+                        AttributesToSkip = FileAttributes.ReparsePoint,
+                        IgnoreInaccessible = false
+                    };
+                    foreach (var file in Directory.EnumerateFiles(path, "*", enumeration))
+                        File.SetAttributes(file, FileAttributes.Normal);
+                }
                 Directory.Delete(path, recursive: true);
                 return;
             }
@@ -110,17 +119,21 @@ internal sealed class CountingRunner(IGitRunner inner) : IGitRunner
     public List<string> Commands { get; } = [];
 
     public Task<BinaryGitResult> RunBinaryAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout,
-        CancellationToken cancellationToken, int outputLimit)
+        CancellationToken cancellationToken, int outputLimit, string? indexFile = null)
     {
         lock (Commands) Commands.Add(args[0]);
-        return inner.RunBinaryAsync(workingDirectory, args, timeout, cancellationToken, outputLimit);
+        return inner.RunBinaryAsync(workingDirectory, args, timeout, cancellationToken, outputLimit, indexFile);
     }
 
 
     public Task<GitResult> RunAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout, CancellationToken cancellationToken,
-        int? outputLimit = null)
+        int? outputLimit = null, string? indexFile = null, IReadOnlySet<int>? outputLines = null)
     {
         lock (Commands) Commands.Add(args[0]);
-        return inner.RunAsync(workingDirectory, args, timeout, cancellationToken, outputLimit);
+        return inner.RunAsync(workingDirectory, args, timeout, cancellationToken, outputLimit, indexFile, outputLines);
     }
+
+    public Task<GitResult> RunWithInputAsync(string workingDirectory, IReadOnlyList<string> args, string input, TimeSpan timeout,
+        CancellationToken cancellationToken, int? outputLimit = null, string? indexFile = null) =>
+        inner.RunWithInputAsync(workingDirectory, args, input, timeout, cancellationToken, outputLimit, indexFile);
 }

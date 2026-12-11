@@ -7,8 +7,17 @@ namespace Branches.App.Git;
 /// <summary>Shared process runner with a timeout: terminates an unresponsive process and its children.</summary>
 internal static class ProcessRunner
 {
+    private static readonly string[] RepositoryVariables =
+    [
+        "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX",
+        "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_SHALLOW_FILE", "GIT_GRAFT_FILE", "GIT_REPLACE_REF_BASE",
+        "GIT_NAMESPACE", "GIT_QUARANTINE_PATH", "GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"
+    ];
+
     public static void ApplyGitEnvironment(IDictionary<string, string?> environment)
     {
+        // Branches selects the repository through its working directory, even when launched from a Git hook.
+        foreach (var variable in RepositoryVariables) environment.Remove(variable);
         // Disable interactive prompts: without a console, they would wait indefinitely.
         environment["GIT_TERMINAL_PROMPT"] = "0";
         environment["GCM_INTERACTIVE"] = "never";
@@ -47,13 +56,18 @@ internal static class ProcessRunner
     /// and sets <see cref="GitResult.OutputTruncated"/> on the result, preventing git show of a large file from consuming gigabytes of memory.
     /// </param>
     public static async Task<GitResult> RunAsync(ProcessStartInfo startInfo, string notFoundMessage, TimeSpan timeout, CancellationToken cancellationToken,
-        int? outputLimit = null, string? standardInput = null)
+        int? outputLimit = null, string? standardInput = null, IReadOnlySet<int>? outputLines = null)
     {
-        using var process = StartProcess(startInfo, notFoundMessage);
+        cancellationToken.ThrowIfCancellationRequested();
+        using var group = LinuxGitProcessGroup.TryCreate(startInfo);
+        using var process = StartProcess(startInfo, group, notFoundMessage, out var invocation);
 
         if (standardInput is null) process.StandardInput.Close();
         using var limitSource = new CancellationTokenSource();
-        var stdout = new BoundedReader(process.StandardOutput, outputLimit ?? int.MaxValue, limitSource.Cancel);
+        // A requested file line can start with a UTF-8 BOM. It is part of the Git blob's text, not pipe metadata.
+        using var fileOutput = outputLines is null ? null : new StreamReader(process.StandardOutput.BaseStream, new UTF8Encoding(false),
+            detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+        var stdout = new BoundedReader(fileOutput ?? process.StandardOutput, outputLimit ?? int.MaxValue, limitSource.Cancel, outputLines);
         var stderr = new BoundedReader(process.StandardError, MaxErrorCharacters, null);
 
         using var timeoutSource = new CancellationTokenSource(timeout);
@@ -61,27 +75,73 @@ internal static class ProcessRunner
         async Task WriteInputAsync()
         {
             if (standardInput is null) return;
-            try { await process.StandardInput.WriteAsync(standardInput.AsMemory(), linked.Token); }
+            try
+            {
+                using var input = process.StandardInput;
+                await input.WriteAsync(standardInput.AsMemory(), linked.Token);
+            }
             catch (IOException) { /* Git can exit early, for example on an invalid repository. */ }
-            finally { process.StandardInput.Close(); }
         }
         try
         {
-            await Task.WhenAll(process.WaitForExitAsync(linked.Token), WriteInputAsync());
+            await WaitForCommandAsync(process, group, invocation, Task.WhenAll(WriteInputAsync(), stdout.Completion, stderr.Completion), linked.Token);
         }
         catch (OperationCanceledException)
         {
-            Kill(process);
-            await WaitForExitAfterKillAsync(process);
-            await DrainAsync(stdout, stderr);
             if (cancellationToken.IsCancellationRequested) throw;
             if (stdout.Truncated) return new GitResult(false, stdout.Text, stderr.Text, -1, OutputTruncated: true);
             return new GitResult(false, stdout.Text, stderr.Text, -1, TimedOut: true);
         }
 
-        await DrainAsync(stdout, stderr);
+        cancellationToken.ThrowIfCancellationRequested();
         if (stdout.Truncated) return new GitResult(false, stdout.Text, stderr.Text, -1, OutputTruncated: true);
         return new GitResult(process.ExitCode == 0, stdout.Text, stderr.Text, process.ExitCode);
+    }
+
+    internal static async Task<GitResult> RunPreparedReferenceTransactionAsync(ProcessStartInfo startInfo, string notFoundMessage,
+        string updates, Func<CancellationToken, Task<bool>> canCommit, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var group = LinuxGitProcessGroup.TryCreate(startInfo);
+        using var process = StartProcess(startInfo, group, notFoundMessage, out var invocation);
+        using var timeoutSource = new CancellationTokenSource(timeout);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
+        var stderr = new BoundedReader(process.StandardError, MaxErrorCharacters, null);
+        var response = ExchangeAsync();
+        try { await WaitForCommandAsync(process, group, invocation, Task.WhenAll(response, stderr.Completion), linked.Token); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new GitResult(false, "", stderr.Text, -1, TimedOut: true);
+        }
+
+        var status = await response;
+        return new GitResult(process.ExitCode == 0 && status is not null, status ?? "", stderr.Text, process.ExitCode);
+
+        async Task<string?> ExchangeAsync()
+        {
+            // Git aborts an explicit transaction when stdin closes before commit.
+            using var input = process.StandardInput;
+            if (!await SendAsync("start\n" + updates + "prepare\n") ||
+                await process.StandardOutput.ReadLineAsync(linked.Token) != "start: ok" ||
+                await process.StandardOutput.ReadLineAsync(linked.Token) != "prepare: ok") return null;
+
+            var command = await canCommit(linked.Token) ? "commit" : "abort";
+            linked.Token.ThrowIfCancellationRequested();
+            if (!await SendAsync(command + "\n")) return null;
+            var expected = command + ": ok";
+            return await process.StandardOutput.ReadLineAsync(linked.Token) == expected ? expected : null;
+
+            async Task<bool> SendAsync(string line)
+            {
+                try
+                {
+                    await input.WriteAsync(line.AsMemory(), linked.Token);
+                    await input.FlushAsync(linked.Token);
+                    return true;
+                }
+                catch (IOException) { return false; }
+            }
+        }
     }
 
     /// <summary>Bounded raw stdout; never pass image bytes through a text decoder.</summary>
@@ -90,11 +150,13 @@ internal static class ProcessRunner
     {
         ArgumentOutOfRangeException.ThrowIfNegative(outputLimit);
         cancellationToken.ThrowIfCancellationRequested();
-        using var process = StartProcess(startInfo, notFoundMessage);
+        using var group = LinuxGitProcessGroup.TryCreate(startInfo);
+        using var process = StartProcess(startInfo, group, notFoundMessage, out var invocation);
         process.StandardInput.Close();
         using var limitSource = new CancellationTokenSource();
         using var output = new MemoryStream();
         var truncated = false;
+        var reading = true;
         async Task ReadBytesAsync()
         {
             var buffer = new byte[8192];
@@ -103,10 +165,14 @@ internal static class ProcessRunner
                 int count;
                 while ((count = await process.StandardOutput.BaseStream.ReadAsync(buffer)) > 0)
                 {
-                    var room = outputLimit - (int)output.Length;
-                    output.Write(buffer, 0, Math.Min(count, room));
-                    if (count <= room) continue;
-                    truncated = true;
+                    lock (output)
+                    {
+                        if (!reading) return;
+                        var room = outputLimit - (int)output.Length;
+                        output.Write(buffer, 0, Math.Min(count, room));
+                        if (count <= room) continue;
+                        truncated = true;
+                    }
                     limitSource.Cancel();
                     return;
                 }
@@ -118,32 +184,31 @@ internal static class ProcessRunner
         using var timeoutSource = new CancellationTokenSource(timeout);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token, limitSource.Token);
         var timedOut = false;
-        try { await process.WaitForExitAsync(linked.Token); }
+        try { await WaitForCommandAsync(process, group, invocation, Task.WhenAll(stdout, stderr.Completion), linked.Token); }
         catch (OperationCanceledException)
         {
-            Kill(process);
-            await WaitForExitAfterKillAsync(process);
             timedOut = timeoutSource.IsCancellationRequested;
-        }
-        // Close inherited pipes after a bounded grace period before disposing the byte buffer.
-        try { await Task.WhenAll(stdout, stderr.Completion).WaitAsync(Grace); }
-        catch (TimeoutException)
-        {
-            process.StandardOutput.Close();
-            process.StandardError.Close();
-            await stdout;
         }
         cancellationToken.ThrowIfCancellationRequested();
         var exit = process.HasExited ? process.ExitCode : -1;
-        return new BinaryGitResult(!truncated && !timedOut && exit == 0, output.ToArray(), stderr.Text,
-            exit, timedOut, truncated);
+        lock (output)
+        {
+            reading = false;
+            return new BinaryGitResult(!truncated && !timedOut && exit == 0, output.ToArray(), stderr.Text,
+                exit, timedOut, truncated);
+        }
     }
 
-    private static Process StartProcess(ProcessStartInfo startInfo, string notFoundMessage)
+    private static Process StartProcess(ProcessStartInfo original, LinuxGitProcessGroup? group, string notFoundMessage, out string? invocation)
     {
+        invocation = LinuxGitCommandChildren.NewInvocation(original.FileName);
+        var startInfo = group?.StartInfo ?? original;
         var process = new Process { StartInfo = startInfo };
+        string? previous = null;
+        var hadPrevious = invocation is not null && startInfo.Environment.TryGetValue(LinuxGitCommandChildren.Variable, out previous);
         try
         {
+            if (invocation is not null) startInfo.Environment[LinuxGitCommandChildren.Variable] = invocation;
             process.Start();
             return process;
         }
@@ -154,20 +219,50 @@ internal static class ProcessRunner
                 throw new InvalidOperationException(notFoundMessage, ex);
             throw;
         }
+        finally
+        {
+            if (invocation is not null)
+            {
+                if (hadPrevious) startInfo.Environment[LinuxGitCommandChildren.Variable] = previous;
+                else startInfo.Environment.Remove(LinuxGitCommandChildren.Variable);
+            }
+        }
     }
 
-    private static async Task WaitForExitAfterKillAsync(Process process)
+    private static async Task WaitForCommandAsync(Process process, LinuxGitProcessGroup? group, string? invocation, Task streams, CancellationToken token)
     {
-        using var grace = new CancellationTokenSource(Grace);
-        try { await process.WaitForExitAsync(grace.Token); }
-        catch (OperationCanceledException) { }
-    }
+        var completion = Task.WhenAll(process.WaitForExitAsync(), FinishStreamsAsync());
+        try
+        {
+            await completion.WaitAsync(token);
+            group?.Complete();
+        }
+        catch (OperationCanceledException)
+        {
+            if (group is null) Kill(process);
+            else group.Cancel();
+            if (group?.UsesSupervisor != true)
+                LinuxGitCommandChildren.Terminate(process, invocation, matchForegroundPipes: group is null);
+            try { await completion.WaitAsync(Grace); }
+            catch (TimeoutException)
+            {
+                Kill(process);
+                if (group?.UsesSupervisor == true)
+                    LinuxGitCommandChildren.Terminate(process, invocation, matchForegroundPipes: false);
+            }
+            catch (OperationCanceledException) { }
+            throw;
+        }
 
-    private static async Task DrainAsync(BoundedReader stdout, BoundedReader stderr)
-    {
-        using var grace = new CancellationTokenSource(Grace);
-        try { await Task.WhenAll(stdout.Completion, stderr.Completion).WaitAsync(grace.Token); }
-        catch (OperationCanceledException) { }
+        async Task FinishStreamsAsync()
+        {
+            try { await streams; }
+            finally
+            {
+                if (token.IsCancellationRequested) group?.Cancel();
+                else group?.OutputDrained();
+            }
+        }
     }
 
     private static void Kill(Process process)
@@ -186,8 +281,10 @@ internal static class ProcessRunner
         private readonly StringBuilder _text = new();
         private readonly object _gate = new();
         private volatile bool _truncated;
+        private int _line = 1;
 
-        public BoundedReader(StreamReader reader, int limit, Action? onLimit) => Completion = ReadAsync(reader, limit, onLimit);
+        public BoundedReader(StreamReader reader, int limit, Action? onLimit, IReadOnlySet<int>? outputLines = null) =>
+            Completion = ReadAsync(reader, limit, onLimit, outputLines);
 
         public Task Completion { get; }
 
@@ -198,7 +295,7 @@ internal static class ProcessRunner
             get { lock (_gate) return _text.ToString(); }
         }
 
-        private async Task ReadAsync(StreamReader reader, int limit, Action? onLimit)
+        private async Task ReadAsync(StreamReader reader, int limit, Action? onLimit, IReadOnlySet<int>? outputLines)
         {
             var buffer = new char[8192];
             try
@@ -209,12 +306,10 @@ internal static class ProcessRunner
                     if (_truncated) continue;
                     lock (_gate)
                     {
-                        var room = limit - _text.Length;
-                        _text.Append(buffer, 0, Math.Min(count, room));
-                        if (count <= room) continue;
-                        _truncated = true;
+                        if (outputLines is null) AppendBounded(buffer.AsSpan(0, count), limit);
+                        else AppendSelectedLines(buffer.AsSpan(0, count), limit, outputLines);
                     }
-                    if (onLimit is null) continue;
+                    if (!_truncated || onLimit is null) continue;
                     onLimit();
                     return;
                 }
@@ -222,6 +317,25 @@ internal static class ProcessRunner
             catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
             {
                 // The process was terminated or the stream closed; retain the data already read.
+            }
+        }
+
+        private void AppendBounded(ReadOnlySpan<char> text, int limit)
+        {
+            var room = limit - _text.Length;
+            _text.Append(text[..Math.Min(text.Length, room)]);
+            _truncated = text.Length > room;
+        }
+
+        private void AppendSelectedLines(ReadOnlySpan<char> text, int limit, IReadOnlySet<int> outputLines)
+        {
+            while (!text.IsEmpty && !_truncated)
+            {
+                var newline = text.IndexOf('\n');
+                var count = newline < 0 ? text.Length : newline + 1;
+                if (outputLines.Contains(_line)) AppendBounded(text[..count], limit);
+                if (newline >= 0) _line++;
+                text = text[count..];
             }
         }
     }
