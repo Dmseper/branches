@@ -59,8 +59,9 @@ Todas las capturas muestran la interfaz en inglés y utilizan datos ficticios.
 - Operaciones sincronizadas con ramas, Update, Fetch y Push en los repositorios del proyecto, con un informe del resultado de cada repositorio.
 - Integración con los IDE de la familia IntelliJ, VS Code, Cursor, Visual Studio, Notepad++ y comandos personalizados. La configuración se puede definir globalmente y para cada repositorio.
 - Trabajo con repositorios WSL mediante Git dentro de la distribución; apertura en VS Code mediante WSL Remote.
-- Terminal integrado con pestañas y paneles divididos; apertura del repositorio en el terminal del sistema o en el gestor de archivos.
-- Panel Archivos con árbol del proyecto que se carga al expandirlo (carpetas primero y orden por nombre), búsqueda ordenada y opción para mostrar archivos ignorados. Los textos e imágenes se muestran en modo de solo lectura en el área principal en lugar del gráfico de commits; el botón de vista previa o el menú contextual permite abrir una ventana independiente. Doble clic o Enter abre el archivo; Ctrl/Cmd+F enfoca la búsqueda.
+- Las pestañas nuevas del terminal integrado se abren en la raíz del proyecto seleccionado. La flecha junto a `+` permite elegir un repositorio anidado. La pestaña muestra el shell y la carpeta, por ejemplo `bash-robert`. Para cerrar un panel dividido, selecciónalo y pulsa la `×` junto a los botones de división. También puedes abrir el repositorio en el terminal del sistema o en el gestor de archivos.
+- Selecciona código en las diferencias de un commit, las de la copia de trabajo o el panel de archivos y añádelo a las notas. Las listas conservan las rutas de los archivos y los números de línea. Puedes cambiar su nombre, archivarlas, eliminarlas y copiarlas o guardarlas en Markdown.
+- Panel Archivos con árbol del proyecto que se carga al expandirlo (carpetas primero y orden por nombre), búsqueda ordenada y opción para mostrar archivos ignorados. Doble clic o Enter abre el archivo y Ctrl/Cmd+F enfoca la búsqueda. El botón de vista previa o el menú contextual permite abrir una ventana independiente. Ctrl/Cmd+C copia el texto seleccionado. Puedes editar la copia de trabajo directamente en el archivo o en la comparación. La comparación se actualiza mientras escribes y los cambios se guardan tras una pausa de 200 ms.
 - Tema oscuro, seis colores de acento, densidad compacta y configuración de animaciones.
 - Interfaz en ruso, inglés, alemán, español y chino; atajos de teclado personalizables.
 - En Windows: funcionamiento en la bandeja del sistema, restauración de la ventana al volver a ejecutar la aplicación e inicio minimizado mediante `Branches.exe --tray`.
@@ -107,6 +108,8 @@ Para los repositorios locales se necesita **Git en `PATH`**. Las rutas WSL del t
 | Lista rápida de ramas | <code>Ctrl+Shift+&#96;</code> |
 | Crear una rama | `Ctrl+Shift+N` |
 | Mostrar u ocultar el terminal | `Alt+F12` |
+| Abrir una pestaña nueva del terminal | `Ctrl+Shift+T` |
+| Cerrar el panel de terminal activo | `Ctrl+Shift+W` |
 | Cambio siguiente / anterior en la vista de diferencias | `F7` / `Shift+F7` |
 
 En macOS, los comandos con `Ctrl` utilizan `Cmd`. Los atajos se configuran en la sección `KeyBindings` del archivo `settings.json`, que se puede abrir desde la configuración de la aplicación. Una cadena vacía desactiva el comando; los errores y los atajos duplicados se muestran en la configuración.
@@ -114,6 +117,7 @@ En macOS, los comandos con `Ctrl` utilizan `Cmd`. Los atajos se configuran en la
 ## Desarrollo
 
 Se requieren Git y el **SDK de .NET 10**. La versión del SDK está fijada en [global.json](global.json).
+La compilación nativa en Linux, incluido WSL, también requiere un compilador de C (`cc`) capaz de enlazar estáticamente el supervisor de procesos de Git.
 
 ```sh
 dotnet restore Branches.sln

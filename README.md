@@ -59,8 +59,9 @@ Windows · macOS · Linux &nbsp; | &nbsp; C# · .NET 10 · Avalonia
 - Coordinated branch operations, Update, Fetch, and Push across project repositories, with a result for each repository.
 - Integration with IntelliJ-family IDEs, VS Code, Cursor, Visual Studio, Notepad++, and custom commands. Configure defaults globally or per repository.
 - WSL repository support through Git inside the distribution, with VS Code opening files through WSL Remote.
-- A built-in terminal with tabs and split panes; open repositories in an external terminal or file manager.
-- A Files panel with a lazy project folder tree (folders first, then names), sorted filename search, and an ignored-files toggle. Text and images open read-only in the main workspace instead of the commit graph; use the preview button or file context menu to open a separate window. Double-click or Enter previews a file; Ctrl/Cmd+F focuses search.
+- The built-in terminal opens new tabs in the selected project root. Use the arrow next to `+` to choose a nested repository. Tabs show the shell and folder name, for example `bash-robert`. When the terminal is split, select a pane and use the `×` next to the split buttons to close it. Repositories can also open in an external terminal or file manager.
+- Select code in a commit diff, working-copy diff, or the Files panel and add it to Notes. Lists preserve file paths and line numbers. Rename, archive, or delete lists in the Notes panel, or copy or save them as Markdown.
+- The Files panel shows a project tree with folders first, filename search, and a toggle for ignored files. Double-click or press Enter to open a file in the workspace. The preview button and file context menu can open a separate window. Ctrl/Cmd+F focuses search and Ctrl/Cmd+C copies selected text. Click in a working-copy text file or its working side in the diff to edit it in place. The diff updates while you type and edits are saved to disk after a 200 ms pause.
 - A dark theme, six accent colors, compact density, and motion settings.
 - English, Russian, German, Spanish, and Chinese interfaces, with configurable keyboard shortcuts.
 - On Windows, a system tray icon, activation of the existing window on a second launch, and minimized startup through `Branches.exe --tray`.
@@ -107,6 +108,8 @@ Local repositories require **Git in `PATH`**. WSL paths such as `\\wsl.localhost
 | Quick branch picker | <code>Ctrl+Shift+&#96;</code> |
 | Create a branch | `Ctrl+Shift+N` |
 | Show or hide the terminal | `Alt+F12` |
+| Create a terminal tab | `Ctrl+Shift+T` |
+| Close the active terminal pane | `Ctrl+Shift+W` |
 | Next / previous change in a diff | `F7` / `Shift+F7` |
 
 On macOS, shortcuts listed with `Ctrl` use `Cmd`. Customize shortcuts in the `KeyBindings` section of `settings.json`, available from the application settings. An empty string disables a command; invalid or duplicate shortcuts are reported in settings.
@@ -114,6 +117,7 @@ On macOS, shortcuts listed with `Ctrl` use `Cmd`. Customize shortcuts in the `Ke
 ## Development
 
 Requires Git and the **.NET 10 SDK**. The SDK version is pinned in [global.json](global.json).
+Native Linux builds, including WSL, also need a C compiler (`cc`) with static linking support for the Git process supervisor.
 
 ```sh
 dotnet restore Branches.sln

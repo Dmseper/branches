@@ -59,8 +59,9 @@ Alle Screenshots zeigen die englische Benutzeroberfläche und verwenden fiktive 
 - Gemeinsame Branch-Operationen sowie Update, Fetch und Push für die Repositorys eines Projekts mit Ergebnisbericht für jedes Repository.
 - Integration mit IDEs der IntelliJ-Familie, VS Code, Cursor, Visual Studio, Notepad++ und benutzerdefinierten Befehlen. Einstellungen sind global und für einzelne Repositorys verfügbar.
 - Arbeit mit WSL-Repositorys über Git innerhalb der Distribution; Öffnen in VS Code über WSL Remote.
-- Integriertes Terminal mit Tabs und geteilter Ansicht; Öffnen des Repositorys im Systemterminal oder Dateimanager.
-- Dateibereich mit bedarfsgeladenem Projektbaum (Ordner zuerst, dann nach Namen), sortierter Dateinamensuche und Umschalter für ignorierte Dateien. Texte und Bilder erscheinen schreibgeschützt im Hauptbereich anstelle des Commit-Graphen; die Vorschau-Schaltfläche oder das Dateikontextmenü öffnet ein separates Fenster. Doppelklick oder Enter zeigt die Vorschau; Ctrl/Cmd+F fokussiert die Suche.
+- Neue Tabs im integrierten Terminal starten im Stammordner des ausgewählten Projekts. Über den Pfeil neben `+` lässt sich ein untergeordnetes Repository auswählen. Tabs zeigen Shell und Ordnername, zum Beispiel `bash-robert`. Zum Schließen eines geteilten Bereichs den Bereich auswählen und auf `×` neben den Schaltflächen zum Teilen klicken. Repositorys lassen sich auch im Systemterminal oder Dateimanager öffnen.
+- Code im Commit-Diff, im Diff der Arbeitskopie oder in der Dateiansicht auswählen und zu den Notizen hinzufügen. Die Listen enthalten Dateipfade und Zeilennummern. Sie lassen sich umbenennen, archivieren und löschen sowie als Markdown kopieren oder speichern.
+- Dateibereich mit bedarfsgeladenem Projektbaum (Ordner zuerst, dann nach Namen), sortierter Dateinamensuche und Umschalter für ignorierte Dateien. Doppelklick oder Enter öffnet die Datei, Ctrl/Cmd+F fokussiert die Suche. Die Vorschau-Schaltfläche oder das Dateikontextmenü öffnet ein separates Fenster. Ctrl/Cmd+C kopiert den markierten Text. Textdateien der Arbeitskopie lassen sich direkt im Dateifenster oder im Diff bearbeiten. Der Diff wird während der Eingabe aktualisiert und Änderungen werden nach einer Pause von 200 ms gespeichert.
 - Dunkles Design, sechs Akzentfarben, kompakte Darstellung und konfigurierbare Animationen.
 - Benutzeroberfläche auf Russisch, Englisch, Deutsch, Spanisch und Chinesisch; anpassbare Tastenkombinationen.
 - Unter Windows: Infobereich-Symbol, Wiederherstellung des Fensters beim erneuten Start und minimierter Start über `Branches.exe --tray`.
@@ -107,6 +108,8 @@ Für lokale Repositorys muss **Git im `PATH`** verfügbar sein. Für WSL-Pfade w
 | Schnelle Branch-Auswahl | <code>Ctrl+Shift+&#96;</code> |
 | Branch erstellen | `Ctrl+Shift+N` |
 | Terminal ein- oder ausblenden | `Alt+F12` |
+| Neuen Terminal-Tab öffnen | `Ctrl+Shift+T` |
+| Aktiven Terminalbereich schließen | `Ctrl+Shift+W` |
 | Nächste / vorherige Änderung im Diff | `F7` / `Shift+F7` |
 
 Unter macOS wird bei Befehlen mit `Ctrl` stattdessen `Cmd` verwendet. Die Tastenkombinationen lassen sich im Abschnitt `KeyBindings` der Datei `settings.json` anpassen; die Datei kann über die Anwendungseinstellungen geöffnet werden. Eine leere Zeichenfolge deaktiviert den Befehl. Fehler und doppelt belegte Tastenkombinationen werden in den Einstellungen angezeigt.
@@ -114,6 +117,7 @@ Unter macOS wird bei Befehlen mit `Ctrl` stattdessen `Cmd` verwendet. Die Tasten
 ## Entwicklung
 
 Git und das **.NET 10 SDK** werden benötigt. Die SDK-Version ist in [global.json](global.json) festgelegt.
+Native Linux-Builds, auch unter WSL, benötigen zudem einen C-Compiler (`cc`), der den Git-Prozesswächter statisch linken kann.
 
 ```sh
 dotnet restore Branches.sln
