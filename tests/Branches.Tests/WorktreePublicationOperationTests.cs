@@ -147,6 +147,7 @@ public sealed class WorktreePublicationOperationTests : IDisposable
             TestGit.Run(repo, "reset", "--hard", "HEAD");
         }
         var index = ReadIndex(repo);
+        var originalOther = await File.ReadAllBytesAsync(other);
         var writer = new WriteAfterCommand(snapshot ? ["stash", "apply"] : ["apply", "--3way"], file);
         var git = new GitService(runnerFor: _ => writer);
 
@@ -154,7 +155,7 @@ public sealed class WorktreePublicationOperationTests : IDisposable
 
         Assert.True(writer.Wrote);
         Assert.Equal(Draft, await File.ReadAllTextAsync(file));
-        Assert.Equal("original other\n", await File.ReadAllTextAsync(other));
+        Assert.Equal(originalOther, await File.ReadAllBytesAsync(other));
         Assert.Equal(index, ReadIndex(repo));
         Assert.True(Directory.Exists(Path.Combine(repo, ".git", "branches-shelf", id)));
     }

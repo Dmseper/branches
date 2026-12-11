@@ -67,7 +67,7 @@ public sealed class BranchRepositoryPickerTests
             Dispatcher.UIThread.RunJobs();
             if (fromBranch) DesignSnapshots.Save(dialog, "settings", "new-branch-duplicate-repositories.png");
             dialog.FindControl<Button>("AcceptButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await create.WaitAsync(timeout.Token);
+            await create.WaitAsync(TimeSpan.FromSeconds(30));
 
             Assert.Equal(0, TestGit.TryRun(paths[1], "show-ref", "--verify", "--quiet", "refs/heads/new-branch").Exit);
             Assert.Equal(1, TestGit.TryRun(paths[0], "show-ref", "--verify", "--quiet", "refs/heads/new-branch").Exit);
