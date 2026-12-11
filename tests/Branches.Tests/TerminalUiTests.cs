@@ -118,7 +118,10 @@ public sealed class TerminalUiTests : IDisposable
             Assert.Contains(camel, nested.Description);
 
             await vm.SelectRepositoryAsync(vm.Repositories.Single(repo => repo.Path == robert));
+            Assert.Equal(robert, vm.SelectedRepository?.Path);
+            DesignSystemTests.Settle(window);
             Click(plus);
+            Assert.Equal(4, vm.Terminal.Tabs.Count);
             var selected = vm.Terminal.SelectedTab!;
             var keptPane = selected.ActivePane;
             Assert.Equal($"{shell}-robert", selected.Title);
