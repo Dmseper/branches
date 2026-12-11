@@ -260,14 +260,17 @@ public sealed class RecursiveCheckoutPreparationTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public async Task ReconnectRestoresTheOriginalWorktreeWhenTheParentRejectsTheReferenceUpdate(bool removeDirectory, bool useDirectoryAlias)
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    public async Task ReconnectRestoresTheOriginalWorktreeWhenTheParentRejectsTheReferenceUpdate(
+        bool removeDirectory, bool useDirectoryAlias, bool convertLineEndings)
     {
         Assert.SkipUnless(!useDirectoryAlias || !OperatingSystem.IsWindows(), "The alias fixture uses a Unix directory symlink.");
         var (parent, module, before, after) = CreateFixture();
+        if (convertLineEndings) TestGit.Run(parent, "config", "core.autocrlf", "true");
         if (useDirectoryAlias)
         {
             var aliases = Directory.CreateDirectory(Path.Combine(_root, "aliases")).FullName;
@@ -281,6 +284,8 @@ public sealed class RecursiveCheckoutPreparationTests : IDisposable
         var gitDirectory = Output(module, "rev-parse", "--absolute-git-dir");
         var parentIndex = File.ReadAllBytes(Path.Combine(parent, ".git", "index"));
         var childIndex = File.ReadAllBytes(Path.Combine(gitDirectory, "index"));
+        var registration = Path.Combine(parent, ".gitmodules");
+        var originalRegistration = File.ReadAllBytes(registration);
         if (removeDirectory) Directory.Delete(module, recursive: true);
         else
         {
@@ -309,6 +314,7 @@ public sealed class RecursiveCheckoutPreparationTests : IDisposable
         Assert.Equal(before, Output(gitDirectory, "--work-tree=.", "rev-parse", "HEAD"));
         Assert.Equal(parentIndex, File.ReadAllBytes(Path.Combine(parent, ".git", "index")));
         Assert.Equal(childIndex, File.ReadAllBytes(Path.Combine(gitDirectory, "index")));
+        Assert.Equal(originalRegistration, File.ReadAllBytes(registration));
         Assert.False(File.Exists(Path.Combine(module, ".git")));
         Assert.Equal(!removeDirectory, Directory.Exists(module));
         if (!removeDirectory)

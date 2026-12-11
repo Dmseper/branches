@@ -271,9 +271,10 @@ public sealed partial class GitService
             verifyChildren.Add(descendants.VerifyAsync);
         }
 
-        var registration = removesModules ? new RecursiveCheckoutRegistration(modulesFile, savedModules, ValidatePreparedRegistrationAsync) : null;
-        return new(participants, paths.ToHashSet(StringComparer.Ordinal), VerifyAsync,
-            removesModules ? VerifyParentConfigAsync : VerifyParentMetadataAsync, registration);
+        // A force update can rewrite an unchanged registration using the worktree's line endings.
+        // After publication, verify the prepared registration and the captured repository config.
+        var registration = new RecursiveCheckoutRegistration(modulesFile, savedModules, ValidatePreparedRegistrationAsync);
+        return new(participants, paths.ToHashSet(StringComparer.Ordinal), VerifyAsync, VerifyParentConfigAsync, registration);
 
         bool RegisterGitDirectory(string directory)
         {
