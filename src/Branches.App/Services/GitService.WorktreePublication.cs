@@ -70,6 +70,7 @@ public sealed partial class GitService
     {
         var comparer = CheckoutPathComparer(root);
         var paths = new HashSet<string>(comparer);
+        var aliases = new HashSet<string>(comparer);
         Directory.CreateDirectory(shadow);
         foreach (var candidate in candidates)
         {
@@ -85,6 +86,7 @@ public sealed partial class GitService
                 path = parent;
                 break;
             }
+            if (paths.TryGetValue(path, out var previous) && previous != path) aliases.Add(path);
             paths.Add(path);
         }
 
@@ -93,9 +95,11 @@ public sealed partial class GitService
         {
             token.ThrowIfCancellationRequested();
             RequireShelfDirectoryParents(root, path);
-            var original = ProjectFilesService.FullPath(root, path);
-            var prepared = ProjectFilesService.FullPath(shadow, path);
-            publication.Add(new(path, path, await InspectCheckoutPathAsync(original, prepared)));
+            var trackSpelling = aliases.Contains(path);
+            var spelling = trackSpelling ? CheckoutSpelling(root, path) : path;
+            var original = ProjectFilesService.FullPath(root, spelling);
+            var prepared = ProjectFilesService.FullPath(shadow, spelling);
+            publication.Add(new(spelling, spelling, await InspectCheckoutPathAsync(original, prepared), TrackSpelling: trackSpelling));
         }
 
         foreach (var directory in publication.SelectMany(item => ParentPaths(item.OriginalPath)).Append("").Distinct(comparer))
@@ -117,14 +121,27 @@ public sealed partial class GitService
         var changes = new List<CheckoutWorktreePath>();
         foreach (var item in captured)
         {
-            var prepared = await InspectCheckoutPathAsync(ProjectFilesService.FullPath(shadow, item.ResultPath), null);
-            if (item.Original.Count == prepared.Count && item.Original.Zip(prepared).All(pair =>
+            var resultPath = item.TrackSpelling ? CheckoutSpelling(shadow, item.ResultPath) : item.ResultPath;
+            var prepared = await InspectCheckoutPathAsync(ProjectFilesService.FullPath(shadow, resultPath), null);
+            if (item.OriginalPath == resultPath && item.Original.Count == prepared.Count && item.Original.Zip(prepared).All(pair =>
                     pair.First.Path == pair.Second.Path && pair.First.Content == pair.Second.Content &&
                     pair.First.Attributes == pair.Second.Attributes && pair.First.Identity?.Mode == pair.Second.Identity?.Mode))
                 continue;
-            changes.Add(item);
+            changes.Add(item with { ResultPath = resultPath });
         }
         await PublishCheckoutWorktreeAsync(root, shadow, head, changes, publishState, privateBackups, deferredCleanup, referenceDirectory);
+    }
+
+    private static string CheckoutSpelling(string root, string relative)
+    {
+        RequireShelfDirectoryParents(root, relative);
+        var full = ProjectFilesService.FullPath(root, relative);
+        var directory = Path.GetDirectoryName(full)!;
+        if (!Directory.Exists(directory)) return relative;
+        var name = Path.GetFileName(full);
+        var spelling = Directory.EnumerateFileSystemEntries(directory).Select(Path.GetFileName)
+            .FirstOrDefault(entry => string.Equals(entry, name, StringComparison.OrdinalIgnoreCase));
+        return spelling is null ? relative : relative[..^name.Length] + spelling;
     }
 
     private async Task PublishRecursiveWorktreesAsync(string root, RecursiveCheckoutPlan plan, Func<Task> publishRoot,

@@ -10,7 +10,8 @@ public sealed partial class GitService
     private sealed record CheckoutPathState(string Path, FileAttributes Attributes, string? Content,
         DateTime Modified, WorkingTreeFile.FileIdentity? Identity);
 
-    private sealed record CheckoutWorktreePath(string OriginalPath, string ResultPath, List<CheckoutPathState> Original, bool RemoveOnly = false)
+    private sealed record CheckoutWorktreePath(string OriginalPath, string ResultPath, List<CheckoutPathState> Original,
+        bool RemoveOnly = false, bool TrackSpelling = false)
     {
         public string? Prepared { get; set; }
         public string? Backup { get; set; }
