@@ -356,6 +356,22 @@ public sealed class EditorServiceTests
         Assert.Equal("{file}", fixture.Settings.CustomArguments);
     }
 
+    [Fact]
+    public void CustomCommand_PreservesPlaceholderTextInFilePaths()
+    {
+        const string fileName = "My {line} {column} {repo}.cs";
+        var repo = Path.Combine(Path.GetTempPath(), "literal {column} repo");
+        var fixture = new Fixture();
+        fixture.Service.SetDefault(EditorSettings.CustomId);
+        fixture.Service.SetCustom("example-editor", "--goto \"{file}:{line}:{column}\" {relative} {unknown}");
+
+        fixture.Service.OpenFile(repo, fileName, 7, 3);
+
+        var (executable, arguments) = Assert.Single(fixture.Starter.Started);
+        Assert.Equal("example-editor", executable);
+        Assert.Equal(["--goto", Path.Combine(repo, fileName) + ":7:3", fileName, "{unknown}"], arguments);
+    }
+
     [WindowsFact]
     public void SelectedEditorThatDisappeared_ActsAsNothingSelected()
     {

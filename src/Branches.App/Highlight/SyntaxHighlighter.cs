@@ -120,19 +120,16 @@ public static class SyntaxHighlighter
         var result = new List<IReadOnlyList<Token>>(lines.Count);
         var inBlockComment = false;
         foreach (var line in lines)
-        {
-            result.Add(language is null || line.Length == 0
-                ? PlainLine(line)
-                : HighlightLine(line, language, ref inBlockComment));
-        }
+            result.Add(HighlightLine(line, language, ref inBlockComment));
         return result;
     }
 
     private static IReadOnlyList<Token> PlainLine(string line) =>
         line.Length == 0 ? [] : [new Token(0, line.Length, SpanKind.Plain)];
 
-    private static IReadOnlyList<Token> HighlightLine(string line, Language language, ref bool inBlockComment)
+    internal static IReadOnlyList<Token> HighlightLine(string line, Language? language, ref bool inBlockComment)
     {
+        if (language is null || line.Length == 0) return PlainLine(line);
         var tokens = new List<Token>();
         var plainStart = -1;
         var i = 0;

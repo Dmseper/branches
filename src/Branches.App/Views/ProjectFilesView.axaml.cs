@@ -17,12 +17,55 @@ public partial class ProjectFilesView : UserControl
     public event Action<ProjectFileNodeViewModel>? OpenInNewWindowRequested;
     public event Action<ProjectFileNodeViewModel>? AnnotateRequested;
     private ProjectFilesViewModel? Model => DataContext as ProjectFilesViewModel;
+    private ProjectFilesViewModel? _viewportSource;
+    private ItemsViewport? _viewportBeforeRefresh;
 
     public ProjectFilesView()
     {
         InitializeComponent();
+        DataContextChanged += (_, _) => TrackViewportSource();
+        TrackViewportSource();
         AddHandler(KeyDownEvent, Panel_KeyDown, RoutingStrategies.Tunnel);
         ProjectFilesList.AddHandler(KeyDownEvent, Files_KeyDown, RoutingStrategies.Tunnel);
+    }
+
+    private void TrackViewportSource()
+    {
+        if (ReferenceEquals(_viewportSource, Model)) return;
+        if (_viewportSource is { } previous)
+        {
+            previous.RowsChanging -= SaveViewport;
+            previous.RowsChanged -= RestoreViewport;
+        }
+        _viewportSource = Model;
+        if (_viewportSource is { } current)
+        {
+            current.RowsChanging += SaveViewport;
+            current.RowsChanged += RestoreViewport;
+        }
+    }
+
+    private void SaveViewport(object? sender, EventArgs e)
+    {
+        _viewportBeforeRefresh = ItemsViewport.Capture(ProjectFilesList, ProjectFilesList.GetVisualDescendants().OfType<ListBoxItem>(),
+            item => (item.DataContext as ProjectFileNodeViewModel)?.Entry.RelativePath);
+    }
+
+    private void RestoreViewport(object? sender, EventArgs e)
+    {
+        var viewport = _viewportBeforeRefresh;
+        _viewportBeforeRefresh = null;
+        viewport?.Restore(ProjectFilesList, FindAnchor);
+    }
+
+    private Control? FindAnchor(string path)
+    {
+        if (Model is not { } model || model.Rows.FirstOrDefault(node => node.Entry.RelativePath == path) is not { } row) return null;
+        var index = model.Rows.IndexOf(row);
+        if (ProjectFilesList.ContainerFromIndex(index) is { } realized) return realized;
+        ProjectFilesList.ScrollIntoView(index);
+        ProjectFilesList.UpdateLayout();
+        return ProjectFilesList.ContainerFromIndex(index);
     }
 
     public void FocusSearch() { FilesSearchBox.Focus(); FilesSearchBox.SelectAll(); }

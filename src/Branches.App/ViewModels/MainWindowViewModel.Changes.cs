@@ -209,6 +209,7 @@ public partial class MainWindowViewModel
         return new DiffViewModel(_git, member.Path, request, L.T("changes.workingCopy", member.Name), (f, line) => OpenFileInIde(member.Path, f.Path, line))
         {
             AllowWorkingFileEdit = true,
+            WorkingFileSaved = () => RefreshAfterWorkingFileSaveAsync(change.Path),
             GoToProjectFile = goToProjectFile is null ? null : line => goToProjectFile(member.Path, change.Path, line),
             Selection = selectable
                 ? new HunkSelection(CommitPanel.PartialOf(file) ?? (file.IsChecked == false ? [] : null),

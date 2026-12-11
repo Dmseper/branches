@@ -70,11 +70,11 @@ public partial class MainWindowViewModel
         }
     }
 
-    public void SetLanguage(string code)
+    /// <summary>Persists the next launch's language and returns an error message if the save fails.</summary>
+    public Task<string?> SaveLanguageAsync(string code)
     {
-        if (_settings.Language == code) return;
         _settings.Language = code;
-        _ = SaveSettingsAsync();
+        return SaveSettingsAsync();
     }
 
     /// <summary>Synchronized branch control: a branch action runs in every project repository containing the branch.</summary>
@@ -447,6 +447,7 @@ public partial class MainWindowViewModel
                 $"{title} · {file.Path}", (f, line) => OpenFileInIde(path, f.Path, line))
             {
                 AllowWorkingFileEdit = true,
+                WorkingFileSaved = () => RefreshAfterWorkingFileSaveAsync(file.Path),
                 GoToProjectFile = goToProjectFile is null ? null : line => goToProjectFile(path, file.Path, line)
             },
             showCommits: false);

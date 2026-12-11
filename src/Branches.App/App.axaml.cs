@@ -79,7 +79,10 @@ public partial class App : Application
         var open = new NativeMenuItem(L.T("tray.open")) { Icon = openIcon };
         open.Click += (_, _) => Show();
         var exit = new NativeMenuItem(L.T("tray.exit")) { Icon = exitIcon };
-        exit.Click += (_, _) => Quit();
+        exit.Click += async (_, _) => await window.GuardAsync(async () =>
+        {
+            if (await window.TryLeaveWorkingFileAsync()) Quit();
+        });
         var tray = new TrayIcon
         {
             Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Branches.App/Assets/app.png"))),

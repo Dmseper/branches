@@ -51,15 +51,13 @@ public sealed partial class FileViewViewModel
         {
             var annotations = await source.Git.GetWorkingFileBlameAsync(source.RepositoryPath, source.Path, request.Token);
             if (!_blameLoading.IsCurrent(request)) return;
-            if (annotations is not null && (annotations.Count != _lines.Count ||
-                annotations.Where((line, i) => _lines[i] != (i == 0 && line.Text.StartsWith('\uFEFF') ? line.Text[1..] : line.Text)).Any()))
+            if (annotations is not null && !BlameMatches(annotations, _lines))
             {
                 BlameError = L.T("fileView.blameFileChanged");
                 return;
             }
             _blameLines = annotations ?? [];
-            if (annotations is not null)
-                for (var i = 0; i < Rows.Count; i++) Rows[i].Blame = annotations[i];
+            if (annotations is not null) RebuildRows(updateInPlace: true);
             ShowBlame = true;
         }
         catch (OperationCanceledException) { }
@@ -72,6 +70,10 @@ public sealed partial class FileViewViewModel
             if (_blameLoading.Complete(request)) IsBlameLoading = false;
         }
     }
+
+    private static bool BlameMatches(IReadOnlyList<FileBlameLine> annotations, IReadOnlyList<string> lines) =>
+        annotations.Count == lines.Count && !annotations.Where((line, i) =>
+            lines[i] != (i == 0 && line.Text.StartsWith('\uFEFF') ? line.Text[1..] : line.Text)).Any();
 
     private void CancelBlame()
     {

@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
@@ -11,6 +12,7 @@ using Branches.App.Models;
 using Branches.App.Services;
 using Branches.App.ViewModels;
 using Branches.App.Views;
+using Branches.App.Views.Controls;
 
 namespace Branches.Tests;
 
@@ -182,8 +184,17 @@ public sealed class ProjectFilesUiTests : IDisposable
             Assert.Empty(MarkedLines("git-deleted-after"));
 
             await OpenFromTree("empty.txt");
-            Assert.Empty(vm.WorkingFile!.Rows);
+            var blank = Assert.Single(vm.WorkingFile!.Rows);
+            Assert.Equal((1, ""), (blank.Number, blank.Text));
             Assert.Single(Markers(preview, "git-deletion-marker"));
+
+            var code = Assert.Single(preview.GetVisualDescendants().OfType<CodeText>(), item => item.IsEffectivelyVisible);
+            var point = code.TranslatePoint(new Point(4, code.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            window.KeyTextInput("first line");
+            var emptyFilePath = Path.Combine(repo, "empty.txt");
+            await Until(() => File.ReadAllText(emptyFilePath) == "first line");
         }
         finally { window.Close(); }
     }

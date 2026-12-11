@@ -72,27 +72,54 @@ public sealed partial class SettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(NeedsRestart))]
     private UiLanguage? selectedLanguage;
 
-    private Action<string>? _languageChanged;
-    private Action? _restart;
+    private Func<string, Task<string?>>? _saveLanguage;
+    private Task<string?>? _languageSave;
+    private Func<Task>? _restart;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLanguageSaveError))]
+    private string? languageSaveError;
+
+    public bool HasLanguageSaveError => LanguageSaveError is not null;
 
     /// <summary>The selected language differs from the running application's language: a restart is required.</summary>
     public bool NeedsRestart => SelectedLanguage is { } language && L.Resolve(language.Code) != L.Language;
 
     /// <summary>Connects language selection: current value from settings, persistence, and application restart.</summary>
-    public void AttachLanguage(string? current, Action<string> changed, Action restart)
+    public void AttachLanguage(string? current, Func<string, Task<string?>> saveLanguage, Func<Task> restart)
     {
+        _saveLanguage = null;
         SelectedLanguage = LanguageChoices.FirstOrDefault(l => l.Code == (current ?? L.Auto)) ?? LanguageChoices[0];
-        _languageChanged = changed;
+        _languageSave = null;
+        _saveLanguage = saveLanguage;
         _restart = restart;
     }
 
     partial void OnSelectedLanguageChanged(UiLanguage? value)
     {
-        if (value is not null) _languageChanged?.Invoke(value.Code);
+        LanguageSaveError = null;
+        _languageSave = value is null ? null : _saveLanguage?.Invoke(value.Code);
     }
 
     [RelayCommand]
-    private void Restart() => _restart?.Invoke();
+    private async Task RestartAsync()
+    {
+        if (!NeedsRestart || SelectedLanguage is not { } language || _saveLanguage is null || _restart is null) return;
+        LanguageSaveError = null;
+        var save = _languageSave;
+        // A previously failed selection can be saved again on the next restart attempt.
+        if (save is null || save.IsCompletedSuccessfully && save.Result is not null)
+            _languageSave = save = _saveLanguage(language.Code);
+
+        var error = await save;
+        if (SelectedLanguage != language) return;
+        if (error is not null)
+        {
+            LanguageSaveError = $"{L.T("main.failedSaveSettings")}. {error}";
+            return;
+        }
+        await _restart();
+    }
 
     public FileViewingSettings? FileViewing { get; private set; }
     public bool HasFileViewing => FileViewing is not null;

@@ -1,5 +1,10 @@
-using Branches.App.Services;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Branches.App.Localization;
+using Branches.App.Services;
 using Branches.App.ViewModels;
 
 namespace Branches.App.Views;
@@ -28,12 +33,87 @@ public partial class MainWindow
             ShellLauncher.OpenFolder(ProjectFilesService.FullPath(root, entry.RelativePath));
             return;
         }
-        if (!_viewModel.IsFilesShown) _viewModel.ToggleLeftPanel(LeftPanelMode.Files);
-        await _viewModel.OpenProjectFileAsync(new(entry));
+        if (await _viewModel.OpenProjectFileAsync(new(entry)) && !_viewModel.IsFilesShown)
+            _viewModel.ToggleLeftPanel(LeftPanelMode.Files);
+    }
+
+    private async Task<bool> ConfirmWorkingFileNavigationAsync(FileViewViewModel file)
+    {
+        var owner = OwnedWindows.FirstOrDefault(window => window is SettingsWindow && window.IsVisible) ?? this;
+        var message = L.T("fileView.unsavedEditsMessage");
+        if (file.ActionError is { } saveError) message = $"{saveError}\n\n{message}";
+        var choice = await new ChoiceDialog(L.T("fileView.unsavedEditsTitle"), message,
+            [L.T("diff.saveWorkingFile"), L.T("diff.discardWorkingEditsButton")], details: file.Title, wrapDetails: true).ChooseAsync(owner);
+        if (choice == 0)
+        {
+            if (await file.SaveWorkingEditAsync()) return true;
+            if (!_viewModel.IsFilesShown) _viewModel.ToggleLeftPanel(LeftPanelMode.Files);
+            if (!ReferenceEquals(owner, this) && file.ActionError is { } error)
+                await new ChoiceDialog(L.T("fileView.unsavedEditsTitle"), error, [], cancelText: L.T("common.close")).ChooseAsync(owner);
+            return false;
+        }
+        if (choice != 1) return false;
+        file.EndWorkingEdit();
+        return true;
+    }
+
+    internal Task<bool> TryLeaveWorkingFileAsync() =>
+        TryFinishWorkingEditorsAsync(includeInline: true, OwnedWorkingEditors(this).Where(HasPendingWorkingEdit).ToArray());
+
+    private async Task<bool> TryFinishWorkingEditorsAsync(bool includeInline, IReadOnlyList<Window> windows)
+    {
+        if (!IsVisible && ((includeInline && _viewModel.WorkingFile is { HasUnsavedEdits: true }) || windows.Count != 0)) ShowFromTray();
+        if (includeInline && !await _viewModel.TryLeaveWorkingFileAsync()) return false;
+        foreach (var window in windows)
+        {
+            var finished = window switch
+            {
+                FileViewWindow file => await file.TryFinishWorkingEditAsync(),
+                DiffWindow diff => await diff.TryFinishWorkingEditAsync(),
+                _ => true
+            };
+            if (!finished) return false;
+        }
+        return true;
+    }
+
+    private static IEnumerable<Window> OwnedWorkingEditors(Window owner)
+    {
+        foreach (var window in owner.OwnedWindows)
+        {
+            if (window is FileViewWindow or DiffWindow) yield return window;
+            foreach (var child in OwnedWorkingEditors(window)) yield return child;
+        }
+    }
+
+    private static bool HasPendingWorkingEdit(Window window) => window switch
+    {
+        FileViewWindow file => file.HasPendingWorkingEdit,
+        DiffWindow diff => diff.HasPendingWorkingEdit,
+        _ => false
+    };
+
+    private void OnClosingWithWorkingFile(object? sender, WindowClosingEventArgs e)
+    {
+        if (e.Cancel || (_viewModel.WorkingFile is not ({ HasUnsavedEdits: true } or { IsSaving: true })
+            && !OwnedWorkingEditors(this).Any(HasPendingWorkingEdit))) return;
+        e.Cancel = true;
+        Dispatcher.UIThread.Post(async () => await GuardAsync(async () =>
+        {
+            if (!await TryLeaveWorkingFileAsync()) return;
+            if (e.CloseReason is WindowCloseReason.ApplicationShutdown or WindowCloseReason.OSShutdown
+                && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+                desktop.TryShutdown();
+            else
+                Close();
+        }));
     }
 
     private void WireProjectFiles()
     {
+        _viewModel.ConfirmWorkingFileNavigationAsync = ConfirmWorkingFileNavigationAsync;
+        _viewModel.FinishDetachedWorkingEditsAsync = () =>
+            TryFinishWorkingEditorsAsync(includeInline: false, OwnedWorkingEditors(this).Where(HasPendingWorkingEdit).ToArray());
         ProjectFilesView.OpenRequested += async node => await GuardAsync(() => _viewModel.OpenProjectFileAsync(node));
         ProjectFilesView.AnnotateRequested += async node => await GuardAsync(() => _viewModel.AnnotateProjectFileAsync(node));
         ProjectFilesView.OpenInNewWindowRequested += node => Guard(() =>
@@ -44,6 +124,12 @@ public partial class MainWindow
         {
             if (_viewModel.CreateDetachedWorkingFile() is { } file) _filePreviews.OpenFile(file, forceNewWindow: true);
         });
-        Closed += (_, _) => _viewModel.CloseProjectFiles();
+        Closing += OnClosingWithWorkingFile;
+        Closed += (_, _) =>
+        {
+            _viewModel.ConfirmWorkingFileNavigationAsync = null;
+            _viewModel.FinishDetachedWorkingEditsAsync = null;
+            _viewModel.CloseProjectFiles();
+        };
     }
 }

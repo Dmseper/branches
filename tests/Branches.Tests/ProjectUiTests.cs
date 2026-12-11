@@ -38,7 +38,7 @@ public sealed class ProjectUiTests : IDisposable
         {
             try
             {
-                TestGit.DeleteDirectory(Path.GetDirectoryName(_root)!);
+                TestGit.DeleteDirectory(_root);
                 return;
             }
             catch (IOException) when (attempt < 40)

@@ -7,12 +7,31 @@ using Branches.App.Localization;
 
 namespace Branches.App.ViewModels;
 
-public sealed partial class CodeLineRow(int number, IReadOnlyList<TextRun> runs) : ObservableObject
+public sealed partial class CodeLineRow(int number, string content, IReadOnlyList<TextRun> highlighted) : ObservableObject
 {
     public int Number { get; } = number;
-    public IReadOnlyList<TextRun> Runs { get; } = runs;
+    private string _text = content;
+    private IReadOnlyList<TextRun> _runs = highlighted;
+    private FileLineChange? _change;
+    public string Text { get => _text; private set => SetProperty(ref _text, value); }
+    public IReadOnlyList<TextRun> Runs { get => _runs; private set => SetProperty(ref _runs, value); }
     public string NumberText => Number.ToString();
-    internal FileLineChange? Change { get; init; }
+    internal FileLineChange? Change
+    {
+        get => _change;
+        set
+        {
+            if (!SetProperty(ref _change, value)) return;
+            OnPropertyChanged(nameof(TextChange));
+            OnPropertyChanged(nameof(DeletionBefore));
+            OnPropertyChanged(nameof(DeletionAfter));
+            OnPropertyChanged(nameof(IsAdded));
+            OnPropertyChanged(nameof(IsModified));
+            OnPropertyChanged(nameof(HasChangedText));
+            OnPropertyChanged(nameof(HasDeletionBefore));
+            OnPropertyChanged(nameof(HasDeletionAfter));
+        }
+    }
     public DiffHunk? TextChange => Change?.Text;
     public DiffHunk? DeletionBefore => Change?.Before;
     public DiffHunk? DeletionAfter => Change?.After;
@@ -26,12 +45,24 @@ public sealed partial class CodeLineRow(int number, IReadOnlyList<TextRun> runs)
     [NotifyPropertyChangedFor(nameof(BlameLabel), nameof(HasBlameCommit))]
     private FileBlameLine? blame;
 
+    [ObservableProperty]
+    private bool showBlameEntry = true;
+
     public bool HasBlameCommit => Blame?.Hash is not null;
     public string BlameLabel => Blame is { Hash: not null } line
         ? $"{line.Date.ToLocalTime().ToString("d", CultureInfo.CurrentUICulture)}  {line.Author}" : L.T("fileView.blameUncommitted");
+
+    internal void Update(string line, IReadOnlyList<TextRun> runs, FileLineChange? change, FileBlameLine? blame, bool showBlameEntry)
+    {
+        Text = line;
+        if (!ReferenceEquals(Runs, runs) && !Runs.SequenceEqual(runs)) Runs = runs;
+        Change = change;
+        Blame = blame;
+        ShowBlameEntry = showBlameEntry;
+    }
 }
 
-/// <summary>Read-only file at the selected revision: Open repository version in a commit file's context menu.</summary>
+/// <summary>File at the selected revision or in the working copy.</summary>
 public sealed partial class FileViewViewModel : ObservableObject
 {
     private readonly IGitFilePreviewReader? _git;
@@ -44,6 +75,10 @@ public sealed partial class FileViewViewModel : ObservableObject
     private readonly int _parentIndex;
     private IReadOnlyList<string> _lines = [];
     private Dictionary<int, FileLineChange> _lineChanges = [];
+    private IReadOnlyList<string> _renderedLines = [];
+    private RenderedLine[] _rendered = [];
+    private Language? _renderedLanguage;
+    private bool _renderedWhitespace;
     private readonly PreviewLoadRequest _loading = new();
 
     private readonly Action<ChangedFile, int>? _openInIde;
@@ -83,7 +118,7 @@ public sealed partial class FileViewViewModel : ObservableObject
         Subtitle = (fromParent ? L.T("fileView.versionBeforeDeletion") : L.T("fileView.versionInCommit")) + commitTitle;
     }
 
-    /// <summary>Read-only preview of the current file on disk, including untracked files.</summary>
+    /// <summary>Preview of the current file on disk, including untracked files.</summary>
     public FileViewViewModel(IProjectFilesService files, string root, string relativePath,
         Action<ChangedFile, int>? openInIde = null, Func<CancellationToken, Task<DiffDocument>>? readWorkingDiff = null)
     {
@@ -108,16 +143,16 @@ public sealed partial class FileViewViewModel : ObservableObject
     private bool syntaxHighlighting = true;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Message))]
+    [NotifyPropertyChangedFor(nameof(Message), nameof(CanEditWorkingFile))]
     private bool isLoading;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasError))]
+    [NotifyPropertyChangedFor(nameof(HasError), nameof(ShowContent), nameof(CanEditWorkingFile))]
     [NotifyPropertyChangedFor(nameof(Message))]
     private string? error;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowContent))]
+    [NotifyPropertyChangedFor(nameof(ShowContent), nameof(CanEditWorkingFile))]
     [NotifyPropertyChangedFor(nameof(Message))]
     [NotifyPropertyChangedFor(nameof(LineCountText))]
     [NotifyPropertyChangedFor(nameof(HasDeletionInEmptyFile), nameof(EmptyFileDeletion), nameof(CanAnnotate))]
@@ -128,10 +163,18 @@ public sealed partial class FileViewViewModel : ObservableObject
     public bool HasError => Error is not null;
     public bool ShowContent => !IsImage && Content is { IsBinary: false, IsTooLarge: false } && Error is null;
     public DiffHunk? EmptyFileDeletion => Content is { Lines.Count: 0 } ? _lineChanges.GetValueOrDefault(0)?.After : null;
-    public bool HasDeletionInEmptyFile => EmptyFileDeletion is not null;
-    public string LineCountText => Content is { IsBinary: false, IsTooLarge: false } c ? $"{c.Lines.Count} {L.Plural("plural.line", c.Lines.Count)}" : "";
+    public bool HasDeletionInEmptyFile => (!IsEditing || WorkingText.Length == 0) && EmptyFileDeletion is not null;
+    public string LineCountText
+    {
+        get
+        {
+            if (Content is not { IsBinary: false, IsTooLarge: false } file) return "";
+            var count = IsEditing ? _draftLines.Count : file.Lines.Count;
+            return $"{count} {L.Plural("plural.line", count)}";
+        }
+    }
 
-    public string? Message => IsImage ? null : Error is not null ? null
+    public string? Message => IsEditing || IsImage ? null : Error is not null ? null
         : IsLoading && Content is null ? L.T("common.loading")
         : Content is null ? null
         : Content.IsBinary ? L.T("fileView.binaryFileContentsCannot")
@@ -153,18 +196,20 @@ public sealed partial class FileViewViewModel : ObservableObject
     public async Task LoadAsync()
     {
         using var request = _loading.Begin();
+        _savedMetadata.Cancel();
         CancelBlame();
         _blameLines = null;
         ShowBlame = false;
         BlameError = null;
         IsLoading = true;
         Error = null;
+        ActionError = null;
 
         try
         {
             if (IsImage)
             {
-                Content = null; _lines = []; Rows.ReplaceAll([]);
+                Content = null; _lines = []; ClearRows();
                 var image = _workingFiles is not null
                     ? await _workingFiles.ReadImageAsync(_repositoryPath, _file.Path, request.Token)
                     : await _git!.GetImageFileContentAsync(_repositoryPath, _hash, _file.Path, _fromParent, _parentIndex, request.Token);
@@ -176,11 +221,16 @@ public sealed partial class FileViewViewModel : ObservableObject
                 ? await _workingFiles.ReadTextAsync(_repositoryPath, _file.Path, request.Token)
                 : await _git!.GetFileContentAsync(_repositoryPath, _hash, _file.Path, _fromParent, _parentIndex, request.Token);
             if (!_loading.IsCurrent(request)) return;
+            var snapshot = await ReadEditableSnapshotAsync(result, request);
+            if (!_loading.IsCurrent(request)) return;
+            if (snapshot is not null)
+                result = new FileContent(false, false, WorkingTextLines.Split(snapshot.Text, includeTrailingLine: false, _lines));
             var lineChanges = await ReadLineChangesAsync(result, request.Token);
             if (!_loading.IsCurrent(request)) return;
             _lineChanges = lineChanges;
             _lines = result.Lines;
             Content = result;
+            SetWorkingSnapshot(snapshot);
             RebuildRows();
         }
         catch (OperationCanceledException)
@@ -191,7 +241,7 @@ public sealed partial class FileViewViewModel : ObservableObject
             if (!_loading.IsCurrent(request)) return;
             Error = ex is GitOperationException git ? GitErrorFormatter.Describe(git).Title : ex.Message;
             Content = null;
-            Rows.ReplaceAll([]);
+            ClearRows();
         }
         finally
         {
@@ -203,8 +253,10 @@ public sealed partial class FileViewViewModel : ObservableObject
     public void CancelLoading()
     {
         _loading.Cancel();
+        _savedMetadata.Cancel();
         CancelBlame();
         IsLoading = false;
+        IsOpeningEditor = false;
         Images.Clear();
     }
 
@@ -222,18 +274,89 @@ public sealed partial class FileViewViewModel : ObservableObject
         }
     }
 
-    private void RebuildRows()
+    private void RebuildRows(bool updateInPlace = false)
     {
-        if (Content is not { IsBinary: false, IsTooLarge: false }) return;
+        if (Content is not { IsBinary: false, IsTooLarge: false })
+        {
+            ClearRows();
+            return;
+        }
+        var lines = IsEditing ? _draftLines : _lines;
         var language = SyntaxHighlighting ? Languages.ForPath(_file.Path) : null;
-        var tokens = SyntaxHighlighter.HighlightLines(_lines, language);
-        var rows = new List<CodeLineRow>(_lines.Count);
-        for (var i = 0; i < _lines.Count; i++)
-            rows.Add(new CodeLineRow(i + 1, RunBuilder.Build(_lines[i], tokens[i], null, null, ShowWhitespace))
+        var whitespace = ShowWhitespace;
+        // The draft includes an editable row after a final newline. Git annotates the file's actual lines.
+        var fileLineCount = IsEditing && lines.Count > 0 && lines[^1].Length == 0 ? lines.Count - 1 : lines.Count;
+        var (savedPrefix, savedSuffix) = MatchingEdges(lines, fileLineCount, _lines);
+        var (renderedPrefix, renderedSuffix) = ReferenceEquals(language, _renderedLanguage) && whitespace == _renderedWhitespace
+            ? MatchingEdges(lines, lines.Count, _renderedLines) : (0, 0);
+        var rendered = _rendered.Length == lines.Count ? _rendered : new RenderedLine[lines.Count];
+        var inBlockComment = false;
+
+        var preserved = updateInPlace && Math.Abs(Rows.Count - lines.Count) < 50 ? Math.Min(Rows.Count, lines.Count) : 0;
+        var newRows = new List<CodeLineRow>(lines.Count - preserved);
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var previousLine = MatchingIndex(i, lines.Count, _rendered.Length, renderedPrefix, renderedSuffix);
+            if (previousLine >= 0 && _rendered[previousLine].StartsInComment == inBlockComment)
             {
-                Change = _lineChanges.GetValueOrDefault(i + 1),
-                Blame = _blameLines is { Count: > 0 } ? _blameLines[i] : null
-            });
-        Rows.ReplaceAll(rows);
+                rendered[i] = _rendered[previousLine];
+                inBlockComment = rendered[i].EndsInComment;
+            }
+            else
+            {
+                var startsInComment = inBlockComment;
+                var tokens = SyntaxHighlighter.HighlightLine(lines[i], language, ref inBlockComment);
+                var runs = RunBuilder.Build(lines[i], tokens, null, null, whitespace);
+                rendered[i] = new(runs, startsInComment, inBlockComment);
+            }
+
+            // A rendered line can stay the same while its working-copy annotations change after an edit or save.
+            var showBlameEntry = i < fileLineCount;
+            var sourceLine = showBlameEntry ? MatchingIndex(i, fileLineCount, _lines.Count, savedPrefix, savedSuffix) : -1;
+            var change = sourceLine >= 0 ? _lineChanges.GetValueOrDefault(sourceLine + 1) : null;
+            var blame = _blameLines is { } blames && sourceLine >= 0 && sourceLine < blames.Count ? blames[sourceLine] : null;
+            if (i < preserved)
+            {
+                var row = Rows[i];
+                row.Update(lines[i], rendered[i].Runs, change, blame, showBlameEntry);
+                rendered[i] = rendered[i] with { Runs = row.Runs };
+            }
+            else
+                newRows.Add(new CodeLineRow(i + 1, lines[i], rendered[i].Runs) { Change = change, Blame = blame, ShowBlameEntry = showBlameEntry });
+        }
+
+        _renderedLines = lines;
+        _rendered = rendered;
+        _renderedLanguage = language;
+        _renderedWhitespace = whitespace;
+        if (preserved == 0) Rows.ReplaceAll(newRows);
+        else
+        {
+            while (Rows.Count > lines.Count) Rows.RemoveAt(Rows.Count - 1);
+            Rows.AddRange(newRows);
+        }
     }
+
+    private void ClearRows()
+    {
+        _renderedLines = [];
+        _rendered = [];
+        if (Rows.Count > 0) Rows.ReplaceAll([]);
+    }
+
+    private static (int Prefix, int Suffix) MatchingEdges(IReadOnlyList<string> lines, int lineCount, IReadOnlyList<string> other)
+    {
+        if (ReferenceEquals(lines, other)) return (lineCount, 0);
+        var shared = Math.Min(lineCount, other.Count);
+        var prefix = 0;
+        while (prefix < shared && lines[prefix] == other[prefix]) prefix++;
+        var suffix = 0;
+        while (suffix < shared - prefix && lines[lineCount - suffix - 1] == other[^(suffix + 1)]) suffix++;
+        return (prefix, suffix);
+    }
+
+    private static int MatchingIndex(int index, int count, int previousCount, int prefix, int suffix) =>
+        index < prefix ? index : index >= count - suffix ? index + previousCount - count : -1;
+
+    private readonly record struct RenderedLine(IReadOnlyList<TextRun> Runs, bool StartsInComment, bool EndsInComment);
 }

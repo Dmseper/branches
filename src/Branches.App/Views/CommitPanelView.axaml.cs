@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Branches.App.Models;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Branches.App.Platform;
 using Branches.App.ViewModels;
 
@@ -45,6 +46,8 @@ public partial class CommitPanelView : UserControl
     private ICommitPanelHost? _host;
     private CommitPanelViewModel? _selectionSource;
     private (bool IsFile, string Key)[] _selectionBeforeRefresh = [];
+    private ItemsViewport? _viewportBeforeRefresh;
+    private bool _autoScrollBeforeRefresh;
 
     public CommitPanelView()
     {
@@ -95,16 +98,34 @@ public partial class CommitPanelView : UserControl
         }
     }
 
-    private void SaveRowSelection(object? sender, EventArgs e) =>
+    private void SaveRowSelection(object? sender, EventArgs e)
+    {
         _selectionBeforeRefresh = Selected().Select(n => (n.IsFile, n.Key)).ToArray();
+        _viewportBeforeRefresh = ItemsViewport.Capture(ChangesTree, ChangesTree.GetVisualDescendants().OfType<TreeViewItem>(),
+            item => (item.DataContext as ChangeNodeViewModel)?.Key);
+        _autoScrollBeforeRefresh = ChangesTree.AutoScrollToSelectedItem;
+        ChangesTree.SetCurrentValue(TreeView.AutoScrollToSelectedItemProperty, false);
+    }
 
     private void RestoreRowSelection(object? sender, EventArgs e)
     {
         var selected = _selectionBeforeRefresh.ToHashSet();
         _selectionBeforeRefresh = [];
-        ChangesTree.SelectedItems.Clear();
-        foreach (var node in AllNodes(Model?.Nodes ?? []).Where(n => selected.Contains((n.IsFile, n.Key))))
-            ChangesTree.SelectedItems.Add(node);
+        try
+        {
+            ChangesTree.SelectedItems.Clear();
+            var nodes = AllNodes(Model?.Nodes ?? []).ToList();
+            foreach (var node in nodes.Where(n => selected.Contains((n.IsFile, n.Key))))
+                ChangesTree.SelectedItems.Add(node);
+
+            _viewportBeforeRefresh?.Restore(ChangesTree, key => nodes.FirstOrDefault(node => node.Key == key) is { } row
+                ? ChangesTree.TreeContainerFromItem(row) : null);
+        }
+        finally
+        {
+            ChangesTree.SetCurrentValue(TreeView.AutoScrollToSelectedItemProperty, _autoScrollBeforeRefresh);
+            _viewportBeforeRefresh = null;
+        }
     }
 
     private static IEnumerable<ChangeNodeViewModel> AllNodes(IEnumerable<ChangeNodeViewModel> nodes) =>

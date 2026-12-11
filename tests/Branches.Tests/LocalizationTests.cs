@@ -241,7 +241,7 @@ public sealed class LanguageSwitchTests : IDisposable
     {
         var saved = new List<string>();
         var viewModel = new SettingsViewModel(new Branches.App.Ide.EditorService(() => new EditorSettings(), () => { }), new EditorSettings(), null);
-        viewModel.AttachLanguage("ru", saved.Add, () => { });
+        viewModel.AttachLanguage("ru", code => { saved.Add(code); return Task.FromResult<string?>(null); }, () => Task.CompletedTask);
 
         Assert.Equal(["auto", "ru", "en", "de", "es", "zh"], viewModel.LanguageChoices.Select(l => l.Code));
         Assert.False(viewModel.NeedsRestart);

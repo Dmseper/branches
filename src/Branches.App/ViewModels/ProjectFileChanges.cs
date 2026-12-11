@@ -38,26 +38,26 @@ internal sealed class ProjectFileChanges(string root)
                 };
                 // Later enum values win. A recreated, untracked file can share its path with a staged deletion.
                 if (status > _files.GetValueOrDefault(path)) _files[path] = status;
-                MarkPath(path, change is not { Index: 'D' } and not { WorkTree: 'D' });
+                if (change.IsUntracked || ChangesTreeEntry(change.Index) || ChangesTreeEntry(change.WorkTree))
+                    _paths[path] = change is not { Index: 'D' } and not { WorkTree: 'D' } || _paths.GetValueOrDefault(path);
+                MarkAncestors(path);
             }
             if (change.OldPath is { } old && (change.Index == 'R' || change.WorkTree == 'R')
                 && ProjectPath(repository, old) is { } oldPath)
-                MarkPath(oldPath, present: false);
+            {
+                _paths.TryAdd(oldPath, false);
+                MarkAncestors(oldPath);
+            }
         }
     }
 
-    private string? ProjectPath(string repository, string path)
-    {
-        var relative = Path.GetRelativePath(root, Path.Combine(repository, path.TrimEnd('/')))
-            .Replace(Path.DirectorySeparatorChar, '/');
-        if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith("../", StringComparison.Ordinal))
-            return null;
-        return relative == "." ? "" : relative;
-    }
+    private static bool ChangesTreeEntry(char status) => status is 'A' or 'D' or 'R' or 'C' or 'T';
 
-    private void MarkPath(string path, bool present)
+    private string? ProjectPath(string repository, string path) =>
+        PathUtil.RelativeWithin(root, PathUtil.Normalize(Path.Combine(repository, path.TrimEnd('/'))));
+
+    private void MarkAncestors(string path)
     {
-        _paths[path] = present || _paths.GetValueOrDefault(path);
         for (var slash = path.LastIndexOf('/'); slash >= 0; slash = path.LastIndexOf('/', slash - 1))
             _folders.Add(path[..slash]);
         _folders.Add("");
@@ -66,7 +66,7 @@ internal sealed class ProjectFileChanges(string root)
     internal ProjectFileStatus StatusOf(ProjectFileEntry entry)
     {
         if (!entry.IsDirectory) return _files.GetValueOrDefault(entry.RelativePath);
-        return _folders.Contains(entry.RelativePath) || _paths.ContainsKey(entry.RelativePath)
+        return _folders.Contains(entry.RelativePath) || _files.ContainsKey(entry.RelativePath) || _paths.ContainsKey(entry.RelativePath)
             ? ProjectFileStatus.Modified : ProjectFileStatus.None;
     }
 

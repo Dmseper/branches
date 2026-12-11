@@ -16,26 +16,57 @@ namespace Branches.App.Views;
 public partial class DiffWindow : Window
 {
     private DiffViewModel? _viewModel;
-    private CancellationTokenSource? _editorLoad;
-    private bool _confirmingDiscard;
+    private Task<bool>? _finishingEdit;
+    private bool _waitingToClose;
+    private bool _allowClose;
+    private readonly CodeSelection _splitSelection;
+    private readonly CodeSelection _unifiedSelection;
+    private readonly CodeEditorInput _editor;
 
     public DiffWindow() : this(null!) { }
 
     public DiffWindow(DiffViewModel viewModel)
     {
         InitializeComponent();
+        _splitSelection = CreateTextSelection(SplitList, (row, column) =>
+            row is DiffRow diff ? (column == 0 ? diff.Left : diff.Right)?.Text : null);
+        _unifiedSelection = CreateTextSelection(UnifiedList, (row, _) => (row as DiffRow)?.Line?.Text);
+        _editor = new CodeEditorInput(WorkingEditor,
+            () => _viewModel is { CanEditWorkingFile: true } model ? model.WorkingText : null,
+            () => _viewModel?.WorkingNewLine ?? "\n",
+            text => { if (_viewModel is { } model) model.WorkingText = text; },
+            () => _viewModel?.SaveWorkingEditAsync() ?? Task.FromResult(true));
+        _editor.Attach(_splitSelection, (row, column) => _viewModel?.EditableWorkingLine(row as DiffRow, split: true, column),
+            restrictToVisible: true, mappingReady: () => _viewModel?.CanMapWorkingRows == true);
+        _editor.Attach(_unifiedSelection, (row, column) => _viewModel?.EditableWorkingLine(row as DiffRow, split: false, column),
+            restrictToVisible: true, mappingReady: () => _viewModel?.CanMapWorkingRows == true);
         if (viewModel is not null) AttachViewModel(viewModel);
         Opened += async (_, _) => await LoadAsync();
         Closing += OnClosing;
         Closed += (_, _) => DetachViewModel();
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
-        AddHandler(PointerWheelChangedEvent, (_, e) => e.Handled |= _viewModel is { IsImage: false, ShowDiff: true } && HScroll.HandleWheel(e), RoutingStrategies.Tunnel);
+        AddHandler(PointerWheelChangedEvent, (_, e) => e.Handled |= _viewModel is { IsImage: false } && HScroll.HandleWheel(e), RoutingStrategies.Tunnel);
     }
 
-    internal bool CanReuse => _viewModel is not { IsEditing: true } and not { IsOpeningEditor: true }
-        and not { IsSaving: true } and not { IsGoingToProjectFile: true };
+    internal bool CanReuse => _viewModel is not { HasUnsavedEdits: true } and not { IsSaving: true } and not { IsGoingToProjectFile: true };
+    internal bool HasPendingWorkingEdit => _viewModel is { HasUnsavedEdits: true } or { IsSaving: true };
     public HorizontalScroll HScroll { get; } = new();
     private ListBox ActiveList => _viewModel?.SideBySide != false ? SplitList : UnifiedList;
+
+    private static CodeSelection CreateTextSelection(ListBox list, Func<object?, int, string?> readLine)
+    {
+        var selection = new CodeSelection(list, readLine);
+        var menu = new ContextMenu();
+        var copy = selection.CreateCopyMenuItem();
+        menu.Items.Add(copy);
+        menu.Opening += (_, e) =>
+        {
+            copy.IsVisible = selection.HasSelection;
+            e.Cancel = !selection.HasSelection;
+        };
+        list.ContextMenu = menu;
+        return selection;
+    }
 
     internal Task ReplaceFileAsync(DiffViewModel viewModel)
     {
@@ -51,36 +82,56 @@ public partial class DiffWindow : Window
     private void AttachViewModel(DiffViewModel viewModel)
     {
         _viewModel = viewModel;
+        viewModel.ReadActiveWorkingLine = () => _editor.ActiveWorkingLine;
         DataContext = viewModel;
         Title = L.T("diff.titleFor", viewModel.Title);
         viewModel.SplitRows.CollectionChanged += OnSplitRowsChanged;
         viewModel.UnifiedRows.CollectionChanged += OnUnifiedRowsChanged;
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        viewModel.RowNavigationRequested += NavigateToRow;
     }
 
     private void DetachViewModel()
     {
         if (_viewModel is not { } previous) return;
-        _editorLoad?.Cancel();
+        _editor.Reset();
+        previous.ReadActiveWorkingLine = null;
         previous.CancelLoading();
         previous.SplitRows.CollectionChanged -= OnSplitRowsChanged;
         previous.UnifiedRows.CollectionChanged -= OnUnifiedRowsChanged;
         previous.PropertyChanged -= OnViewModelPropertyChanged;
+        previous.RowNavigationRequested -= NavigateToRow;
         _viewModel = null;
     }
 
-    private void OnSplitRowsChanged(object? sender, NotifyCollectionChangedEventArgs e) => HScroll.Reset();
+    private void OnSplitRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (_viewModel?.EditingSnapshotReady != true) HScroll.Reset();
+    }
 
     private void OnUnifiedRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (e.Action == NotifyCollectionChangedAction.Reset) HScroll.Reset();
+        if (e.Action == NotifyCollectionChangedAction.Reset && _viewModel?.EditingSnapshotReady != true) HScroll.Reset();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(DiffViewModel.SideBySide)) HScroll.Reset();
-        if (e.PropertyName == nameof(DiffViewModel.CurrentRow) && _viewModel?.CurrentRow is { } row)
-            Dispatcher.UIThread.Post(() => { if (ReferenceEquals(sender, _viewModel)) ActiveList.ScrollIntoView(row); });
+        if (e.PropertyName == nameof(DiffViewModel.SideBySide))
+        {
+            _splitSelection.Clear();
+            _unifiedSelection.Clear();
+            HScroll.Reset();
+            _editor.Refresh();
+        }
+    }
+
+    private void NavigateToRow(DiffRow row)
+    {
+        var model = _viewModel;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(model, _viewModel) && Equals(model?.CurrentRow, row)) ActiveList.ScrollIntoView(row);
+        });
     }
 
     private async Task LoadAsync()
@@ -92,25 +143,22 @@ public partial class DiffWindow : Window
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (_viewModel is { IsEditing: true } editor)
+        if (_viewModel is { } editor && e.Key == Key.S && OsPlatform.IsCommand(e.KeyModifiers))
         {
-            if (e.Key == Key.S && OsPlatform.IsCommand(e.KeyModifiers))
-            {
-                _ = editor.SaveWorkingEditAsync();
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Escape)
-            {
-                _ = EndEditAsync();
-                e.Handled = true;
-            }
+            _ = editor.SaveWorkingEditAsync();
+            e.Handled = true;
             return;
         }
         if (e.Key == Key.F7 && _viewModel?.IsImage != true)
         {
-            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) _viewModel?.PreviousChange();
-            else _viewModel?.NextChange();
+            NavigateChange(previous: e.KeyModifiers.HasFlag(KeyModifiers.Shift));
             e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None
+            && (ReferenceEquals(e.Source, ActiveList) || e.Source is ListBoxItem item
+                && ReferenceEquals(ItemsControl.ItemsControlFromItemContainer(item), ActiveList)))
+        {
+            e.Handled = TryEditCurrentRow();
         }
         else if (e.Key == Key.Escape)
         {
@@ -119,75 +167,93 @@ public partial class DiffWindow : Window
         }
     }
 
-    private async void EditWorkingFile_Click(object? sender, RoutedEventArgs e)
+    private void NavigateChange(bool previous)
     {
-        if (_viewModel is not { CanEditWorkingFile: true } viewModel) return;
-        using var request = new CancellationTokenSource();
-        _editorLoad = request;
-        try
+        if (_viewModel is not { ChangeCount: > 0 } model) return;
+        var wasEditing = WorkingEditor.IsFocused;
+        if (previous) model.PreviousChange();
+        else model.NextChange();
+        if (wasEditing)
         {
-            await viewModel.BeginWorkingEditAsync(request.Token);
-            if (!ReferenceEquals(_viewModel, viewModel) || !viewModel.IsEditing) return;
-            WorkingEditor.Focus();
-            var caret = 0;
-            for (var line = 1; line < viewModel.EditStartLine; line++)
-            {
-                var next = viewModel.WorkingText.IndexOf('\n', caret);
-                if (next < 0) break;
-                caret = next + 1;
-            }
-            WorkingEditor.CaretIndex = caret;
+            if (TryEditCurrentRow()) return;
+            _editor.Deactivate();
+            ActiveList.Focus(NavigationMethod.Directional);
         }
-        finally
-        {
-            if (ReferenceEquals(_editorLoad, request)) _editorLoad = null;
-        }
+        if (model.CurrentRow is { } row) NavigateToRow(row);
     }
 
-    private async void SaveWorkingFile_Click(object? sender, RoutedEventArgs e)
+    private bool TryEditCurrentRow()
     {
-        if (_viewModel is { } viewModel) await viewModel.SaveWorkingEditAsync();
+        if (_viewModel is not { CanMapWorkingRows: true, CurrentRow: { } selected } model) return false;
+        var split = model.SideBySide;
+        var column = split ? 1 : 0;
+        var workingLine = model.EditableWorkingLine(selected, split, column);
+        if (workingLine is null && selected.IsChange)
+        {
+            // A change block can start with removed rows in the unified diff.
+            var rows = split ? model.SplitRows : model.UnifiedRows;
+            var index = rows.IndexOf(selected);
+            for (var next = index + 1; index >= 0 && next < rows.Count && rows[next].IsChange && workingLine is null; next++)
+                workingLine = model.EditableWorkingLine(rows[next], split, column);
+        }
+        if (workingLine is not { } line) return false;
+        _editor.MoveToLine(line);
+        return true;
     }
-
-    private async void CancelWorkingEdit_Click(object? sender, RoutedEventArgs e) => await EndEditAsync();
 
     private void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (_viewModel is { IsSaving: true }) e.Cancel = true;
-        if (_viewModel is not { HasUnsavedEdits: true }) return;
+        if (_allowClose || !HasPendingWorkingEdit) return;
         e.Cancel = true;
+        if (_waitingToClose) return;
+        _waitingToClose = true;
         Dispatcher.UIThread.Post(async () =>
         {
-            if (IsVisible && await EndEditAsync()) Close();
+            try
+            {
+                if (!IsVisible || !await TryFinishWorkingEditAsync()) return;
+                _allowClose = true;
+                Close();
+            }
+            finally { _waitingToClose = false; }
         });
     }
 
-    private async Task<bool> EndEditAsync()
+    internal Task<bool> TryFinishWorkingEditAsync()
     {
-        if (_viewModel is not { IsSaving: false } viewModel || _confirmingDiscard) return false;
-        if (viewModel.HasUnsavedEdits)
-        {
-            _confirmingDiscard = true;
-            try
-            {
-                var title = L.T("diff.discardWorkingEdits");
-                if (!await new ConfirmDialog(title, L.T("diff.discardWorkingEditsMessage"), danger: true,
-                    confirmText: L.T("diff.discardWorkingEditsButton")).ShowDialog<bool>(this)) return false;
-            }
-            finally { _confirmingDiscard = false; }
-        }
-        viewModel.EndWorkingEdit();
+        if (_finishingEdit is { IsCompleted: false } pending) return pending;
+        if (!HasPendingWorkingEdit || _viewModel is not { } model) return Task.FromResult(true);
+        return _finishingEdit = FinishWorkingEditAsync(model);
+    }
+
+    private async Task<bool> FinishWorkingEditAsync(DiffViewModel model)
+    {
+        if (await FlushAsync(model)) return true;
+        var choice = await new ChoiceDialog(L.T("fileView.unsavedEditsTitle"), L.T("fileView.unsavedEditsMessage"),
+            [L.T("diff.saveWorkingFile"), L.T("diff.discardWorkingEditsButton")], details: model.ActionError ?? model.Title,
+            wrapDetails: true).ChooseAsync(this);
+        if (choice == 0) return await FlushAsync(model);
+        if (choice != 1) return false;
+        _editor.Reset();
+        await model.DiscardWorkingEditAsync();
+        return true;
+    }
+
+    private static async Task<bool> FlushAsync(DiffViewModel viewModel)
+    {
+        while (viewModel.HasUnsavedEdits || viewModel.IsSaving)
+            if (!await viewModel.SaveWorkingEditAsync()) return false;
         return true;
     }
 
     private void OpenInIde_Click(object? sender, RoutedEventArgs e) => _viewModel?.OpenInIde();
     private async void GoToProjectFile_Click(object? sender, RoutedEventArgs e)
     {
-        if (_viewModel is not { } model || !await model.GoToProjectFileAsync() || !ReferenceEquals(_viewModel, model)) return;
+        if (_viewModel is not { } model || !await TryFinishWorkingEditAsync() || !await model.GoToProjectFileAsync() || !ReferenceEquals(_viewModel, model)) return;
         var owner = Owner;
         Close();
         owner?.Activate();
     }
-    private void NextChange_Click(object? sender, RoutedEventArgs e) => _viewModel?.NextChange();
-    private void PreviousChange_Click(object? sender, RoutedEventArgs e) => _viewModel?.PreviousChange();
+    private void NextChange_Click(object? sender, RoutedEventArgs e) => NavigateChange(previous: false);
+    private void PreviousChange_Click(object? sender, RoutedEventArgs e) => NavigateChange(previous: true);
 }

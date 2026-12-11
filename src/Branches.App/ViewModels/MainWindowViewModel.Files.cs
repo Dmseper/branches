@@ -10,15 +10,26 @@ public partial class MainWindowViewModel
     private ProjectFilesViewModel? _projectFiles;
     private ProjectFileNodeViewModel? _workingFileNode;
     private int _projectFileNavigation;
+    private bool _leavingWorkingFile;
+    private bool _leavingProject;
+    internal Func<FileViewViewModel, Task<bool>>? ConfirmWorkingFileNavigationAsync { get; set; }
+    internal Func<Task<bool>>? FinishDetachedWorkingEditsAsync { get; set; }
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasWorkingFile))]
     private FileViewViewModel? workingFile;
     public bool HasWorkingFile => WorkingFile is not null;
 
-    public async Task OpenProjectFileAsync(ProjectFileNodeViewModel node)
+    public Task<bool> OpenProjectFileAsync(ProjectFileNodeViewModel node) =>
+        OpenProjectFileAsync(node, ++_projectFileNavigation);
+
+    private async Task<bool> OpenProjectFileAsync(ProjectFileNodeViewModel node, int navigation)
     {
-        if (CreateProjectFilePreview(node) is not { } preview) return;
-        ++_projectFileNavigation;
+        if (CreateProjectFilePreview(node, allowWorkingEdit: true) is not { } preview) return false;
+        if (WorkingFile is { } current && (current.HasUnsavedEdits || current.IsOpeningEditor || current.IsSaving)
+            && _workingFileNode is { } currentNode && SelectedRepository is { } selected
+            && PathUtil.FileNameComparer(selected.Path).Equals(currentNode.Entry.RelativePath, node.Entry.RelativePath))
+            return true;
+        if (!await TryLeaveWorkingFileAsync() || navigation != _projectFileNavigation) return false;
         if (WorkingFile is { } previous)
         {
             preview.CopyDisplayOptionsFrom(previous);
@@ -27,6 +38,7 @@ public partial class MainWindowViewModel
         _workingFileNode = node;
         WorkingFile = preview;
         await preview.LoadAsync();
+        return ReferenceEquals(WorkingFile, preview);
     }
 
     internal async Task<bool> GoToProjectFileAsync(string repository, string path, int line)
@@ -42,11 +54,9 @@ public partial class MainWindowViewModel
         var node = await ProjectFiles.RevealFileAsync(relative);
         if (node is null || !IsFilesShown || navigation != _projectFileNavigation) return false;
 
+        if (!await OpenProjectFileAsync(node, navigation) || !IsFilesShown || WorkingFile is not { HasError: false } preview)
+            return false;
         ProjectFiles.SelectedRow = node;
-        var opening = OpenProjectFileAsync(node);
-        var preview = WorkingFile;
-        await opening;
-        if (!ReferenceEquals(WorkingFile, preview) || !IsFilesShown || preview is not { HasError: false }) return false;
         if (preview.Rows.Count > 0) preview.SelectedRow = preview.Rows[Math.Clamp(line, 1, preview.Rows.Count) - 1];
         return true;
     }
@@ -58,10 +68,34 @@ public partial class MainWindowViewModel
             if (!current.ShowBlame && !current.IsBlameLoading) await current.ToggleBlameAsync();
             return;
         }
-        var opening = OpenProjectFileAsync(node);
-        var preview = WorkingFile;
-        await opening;
-        if (ReferenceEquals(WorkingFile, preview) && preview is { CanAnnotate: true }) await preview.ToggleBlameAsync();
+        if (await OpenProjectFileAsync(node) && WorkingFile is { CanAnnotate: true } preview) await preview.ToggleBlameAsync();
+    }
+
+    internal async Task<bool> TryLeaveWorkingFileAsync()
+    {
+        if (_leavingWorkingFile) return false;
+        if (WorkingFile is not { } file) return true;
+        _leavingWorkingFile = true;
+        try
+        {
+            await file.WaitForWorkingSaveAsync();
+            if (!file.HasUnsavedEdits) return true;
+            if (await file.SaveWorkingEditAsync() && !file.HasUnsavedEdits) return true;
+            return ConfirmWorkingFileNavigationAsync is { } confirm && await confirm(file);
+        }
+        finally { _leavingWorkingFile = false; }
+    }
+
+    private async Task<bool> TryLeaveProjectAsync()
+    {
+        if (_leavingProject) return false;
+        _leavingProject = true;
+        try
+        {
+            if (!await TryLeaveWorkingFileAsync()) return false;
+            return FinishDetachedWorkingEditsAsync is not { } finish || await finish();
+        }
+        finally { _leavingProject = false; }
     }
 
     public FileViewViewModel? CreateDetachedWorkingFile() =>
@@ -123,7 +157,9 @@ public partial class MainWindowViewModel
         if (value != LeftPanelMode.Files) _projectFiles?.Suspend();
     }
 
-    public FileViewViewModel? CreateProjectFilePreview(ProjectFileNodeViewModel node)
+    public FileViewViewModel? CreateProjectFilePreview(ProjectFileNodeViewModel node) => CreateProjectFilePreview(node, allowWorkingEdit: true);
+
+    private FileViewViewModel? CreateProjectFilePreview(ProjectFileNodeViewModel node, bool allowWorkingEdit)
     {
         if (node.Entry.IsDirectory || SelectedRepository is not { } selected) return null;
         var root = selected.Path;
@@ -137,8 +173,25 @@ public partial class MainWindowViewModel
         return new(_projectFilesService, root, node.Entry.RelativePath, (_, line) => OpenFileInIde(editorRoot, editorPath, line),
             hasGit ? token => _git.GetWorkingFilePreviewDiffAsync(editorRoot, editorPath, token) : null)
         {
-            BlameSource = hasGit ? new(_git, editorRoot, editorPath) : null
+            BlameSource = hasGit ? new(_git, editorRoot, editorPath) : null,
+            AllowWorkingFileEdit = allowWorkingEdit && !node.Entry.IsLink,
+            WorkingFileSaved = allowWorkingEdit ? () => RefreshAfterWorkingFileSaveAsync(editorPath) : null
         };
+    }
+
+    private async Task RefreshAfterWorkingFileSaveAsync(string path)
+    {
+        try
+        {
+            var files = Path.GetFileName(path) == ".gitignore" ? _projectFiles?.RefreshAsync() : _projectFiles?.RefreshGitStatusAsync();
+            await Task.WhenAll(files ?? Task.CompletedTask,
+                _commitPanel?.RefreshAsync() ?? Task.CompletedTask);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or GitOperationException)
+        {
+            AppLog.Write(ex);
+        }
     }
 
     public void CloseProjectFiles()

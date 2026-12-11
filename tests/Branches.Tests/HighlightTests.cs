@@ -250,6 +250,23 @@ public sealed class IntraLineDiffTests
     }
 
     [Fact]
+    public void TokenDenseLongLinesUseTheSameRangesWithoutCopyingEachToken()
+    {
+        var suffix = string.Concat(Enumerable.Repeat("\"key\":0,", 20_000));
+        var oldText = "7," + suffix;
+        var newText = "8," + suffix;
+        IntraLineDiff.Compute(oldText, newText);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var (old, current) = IntraLineDiff.Compute(oldText, newText);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal([new CharRange(0, 1)], old);
+        Assert.Equal([new CharRange(0, 1)], current);
+        Assert.True(allocated < 262_144, $"Comparing the minified lines allocated {allocated:N0} bytes.");
+    }
+
+    [Fact]
     public void Ranges_StayInsideTheText()
     {
         const string oldText = "foo(bar, baz) // old comment";
@@ -267,6 +284,21 @@ public sealed class RunBuilderTests
     {
         var runs = RunBuilder.Build("abcdef", [new Token(0, 3, SpanKind.Plain), new Token(3, 3, SpanKind.Plain)], null, null, false);
         Assert.Equal([new TextRun("abcdef", SpanKind.Plain)], runs);
+    }
+
+    [Fact]
+    public void CoalescingALongLineDoesNotAllocateABoundaryForEveryToken()
+    {
+        var text = new string('x', 65_536);
+        var tokens = Enumerable.Range(0, text.Length).Select(i => new Token(i, 1, SpanKind.Keyword)).ToArray();
+        RunBuilder.Build(text, tokens, null, null, false);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var runs = RunBuilder.Build(text, tokens, null, null, false);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal([new TextRun(text, SpanKind.Keyword)], runs);
+        Assert.True(allocated < 262_144, $"Coalescing the line allocated {allocated:N0} bytes.");
     }
 
     [Fact]

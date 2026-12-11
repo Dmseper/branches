@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Branches.App.Models;
 
 namespace Branches.App.Services;
@@ -6,6 +7,7 @@ namespace Branches.App.Services;
 public sealed class JsonSettingsService : ISettingsService
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions LoadOptions = new() { Converters = { new StringDictionaryConverter() } };
     private readonly string _filePath;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
@@ -24,7 +26,8 @@ public sealed class JsonSettingsService : ISettingsService
         try
         {
             using var document = JsonDocument.Parse(File.ReadAllText(filePath ?? DefaultFilePath));
-            return document.RootElement.TryGetProperty(nameof(AppSettings.Language), out var value) && value.ValueKind == JsonValueKind.String
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                   document.RootElement.TryGetProperty(nameof(AppSettings.Language), out var value) && value.ValueKind == JsonValueKind.String
                 ? value.GetString() ?? "auto"
                 : "auto";
         }
@@ -40,7 +43,8 @@ public sealed class JsonSettingsService : ISettingsService
         try
         {
             using var document = JsonDocument.Parse(File.ReadAllText(filePath ?? DefaultFilePath));
-            return document.RootElement.TryGetProperty(nameof(AppSettings.Appearance), out var value) && value.ValueKind == JsonValueKind.Object
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                   document.RootElement.TryGetProperty(nameof(AppSettings.Appearance), out var value) && value.ValueKind == JsonValueKind.Object
                 ? value.Deserialize<AppearanceSettings>(Options) ?? new AppearanceSettings()
                 : new AppearanceSettings();
         }
@@ -56,7 +60,7 @@ public sealed class JsonSettingsService : ISettingsService
         try
         {
             await using var stream = File.OpenRead(_filePath);
-            var loaded = await JsonSerializer.DeserializeAsync<AppSettings>(stream, Options, cancellationToken);
+            var loaded = await JsonSerializer.DeserializeAsync<AppSettings>(stream, LoadOptions, cancellationToken);
             return Normalize(loaded);
         }
         catch (JsonException) { return new AppSettings(); }
@@ -99,8 +103,11 @@ public sealed class JsonSettingsService : ISettingsService
     {
         editor ??= new EditorSettings();
         if (string.IsNullOrWhiteSpace(editor.CustomArguments)) editor.CustomArguments = "{file}";
-        // JSON deserialization loses case-insensitive repository path comparison.
-        editor.RepositoryIdes = new Dictionary<string, string>(editor.RepositoryIdes ?? [], PathUtil.Comparer);
+        // If a hand-edited file repeats a repository, its last editor choice wins.
+        var repositoryIdes = new Dictionary<string, string>(PathUtil.Comparer);
+        foreach (var (repo, ide) in editor.RepositoryIdes ?? [])
+            repositoryIdes[repo] = ide;
+        editor.RepositoryIdes = repositoryIdes;
         return editor;
     }
 
@@ -153,12 +160,28 @@ public sealed class JsonSettingsService : ISettingsService
         return result;
     }
 
+    private static bool IsValidRepositoryPath(string? path)
+    {
+        if (path is null) return false;
+        try
+        {
+            _ = PathUtil.Normalize(path);
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
     private static AppSettings Normalize(AppSettings? loaded)
     {
+        var selectedRepository = loaded?.SelectedRepository;
         var result = new AppSettings
         {
-            Repositories = loaded?.Repositories ?? [],
-            SelectedRepository = loaded?.SelectedRepository,
+            Repositories = (loaded?.Repositories ?? []).Where(IsValidRepositoryPath).ToList(),
+            PinnedRepositories = (loaded?.PinnedRepositories ?? []).Where(IsValidRepositoryPath).ToList(),
+            SelectedRepository = IsValidRepositoryPath(selectedRepository) ? selectedRepository : null,
             Layout = NormalizeLayout(loaded?.Layout),
             Editor = NormalizeEditor(loaded?.Editor),
             FileViewing = loaded?.FileViewing ?? new FileViewingSettings(),
@@ -167,13 +190,16 @@ public sealed class JsonSettingsService : ISettingsService
             Language = string.IsNullOrWhiteSpace(loaded?.Language) ? "auto" : loaded.Language,
             Appearance = loaded?.Appearance ?? new AppearanceSettings(),
             CloseToTray = loaded?.CloseToTray ?? true,
-            Terminal = NormalizeTerminal(loaded?.Terminal),
-            ProjectExclusions = new Dictionary<string, HashSet<string>>(
-                (loaded?.ProjectExclusions ?? []).Where(p => p.Value is not null)
-                    .Select(p => KeyValuePair.Create(p.Key, new HashSet<string>(p.Value, PathUtil.Comparer))),
-                PathUtil.Comparer)
+            Terminal = NormalizeTerminal(loaded?.Terminal)
         };
-        // JSON deserialization loses case-insensitive key comparison.
+        // Merge equivalent repository keys while rebuilding dictionaries with platform path comparison.
+        foreach (var (project, exclusions) in loaded?.ProjectExclusions ?? [])
+        {
+            if (exclusions is null) continue;
+            if (!result.ProjectExclusions.TryGetValue(project, out var merged))
+                result.ProjectExclusions[project] = merged = new HashSet<string>(PathUtil.Comparer);
+            merged.UnionWith(exclusions);
+        }
         foreach (var (repo, set) in loaded?.Favorites ?? [])
         {
             if (!result.Favorites.TryGetValue(repo, out var merged))
@@ -181,5 +207,24 @@ public sealed class JsonSettingsService : ISettingsService
             merged.UnionWith(set ?? []);
         }
         return result;
+    }
+
+    private sealed class StringDictionaryConverter : JsonConverter<Dictionary<string, string>>
+    {
+        // Keep valid entries in hand-edited shortcut and editor dictionaries.
+        public override Dictionary<string, string> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            using var document = JsonDocument.ParseValue(ref reader);
+            var result = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return result;
+
+            foreach (var property in document.RootElement.EnumerateObject())
+                if (property.Value.ValueKind == JsonValueKind.String)
+                    result[property.Name] = property.Value.GetString()!;
+            return result;
+        }
+
+        public override void Write(Utf8JsonWriter writer, Dictionary<string, string> value, JsonSerializerOptions options) =>
+            throw new NotSupportedException();
     }
 }

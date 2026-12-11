@@ -19,7 +19,7 @@ public partial class FileContentView
 {
     private Flyout? _annotationFlyout;
 
-    private void BlameMenu_Opening(object? sender, CancelEventArgs e) => e.Cancel = _model?.CanAnnotate != true;
+    private void BlameMenu_Opening(object? sender, CancelEventArgs e) => e.Cancel = _model?.CanAnnotate != true && !_textSelection.HasSelection;
 
     private async void ToggleBlame_Click(object? sender, RoutedEventArgs e)
     {

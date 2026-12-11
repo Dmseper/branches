@@ -20,52 +20,81 @@ public static class IntraLineDiff
     {
         if (oldText.Length == 0 || newText.Length == 0 || oldText == newText) return ([], []);
 
+        if ((long)oldText.Length * newText.Length > MaxMatrixCells)
+        {
+            var oldCount = CountPieces(oldText, MaxMatrixCells);
+            var newLimit = MaxMatrixCells / oldCount;
+            if (newLimit == 0 || CountPieces(newText, newLimit) > newLimit)
+                return PrefixSuffix(oldText, newText);
+        }
+
         var a = Tokenize(oldText);
         var b = Tokenize(newText);
-        var (oldChanged, newChanged) = (long)a.Count * b.Count <= MaxMatrixCells
-            ? Lcs(a, b)
-            : PrefixSuffix(oldText, newText, a, b);
-
-        var oldRanges = ToRanges(a, oldChanged);
-        var newRanges = ToRanges(b, newChanged);
+        var (oldChanged, newChanged) = Lcs(oldText, newText, a, b);
+        var oldRanges = ToRanges(oldText, a, oldChanged);
+        var newRanges = ToRanges(newText, b, newChanged);
         if (Share(oldRanges, oldText.Length) > RewriteThreshold && Share(newRanges, newText.Length) > RewriteThreshold) return ([], []);
         return (oldRanges, newRanges);
     }
 
     private static double Share(List<CharRange> ranges, int length) => ranges.Sum(r => r.Length) / (double)Math.Max(1, length);
 
-    private readonly record struct Piece(int Start, int Length, string Text);
+    private readonly record struct Piece(int Start, int Length);
+
+    private enum PieceKind { Word, Whitespace, Punctuation }
+
+    private static PieceKind Kind(char c) => char.IsLetterOrDigit(c) || c == '_' ? PieceKind.Word
+        : char.IsWhiteSpace(c) ? PieceKind.Whitespace : PieceKind.Punctuation;
+
+    private static int PieceEnd(string text, int start)
+    {
+        var kind = Kind(text[start]);
+        var end = start + 1;
+        if (kind != PieceKind.Punctuation)
+            while (end < text.Length && Kind(text[end]) == kind) end++;
+        return end;
+    }
+
+    private static int PieceStart(string text, int end, int lowerBound)
+    {
+        var start = end - 1;
+        var kind = Kind(text[start]);
+        if (kind != PieceKind.Punctuation)
+            while (start > lowerBound && Kind(text[start - 1]) == kind) start--;
+        return start;
+    }
+
+    private static int CountPieces(string text, int limit)
+    {
+        var count = 0;
+        for (var start = 0; start < text.Length && count <= limit; count++) start = PieceEnd(text, start);
+        return count;
+    }
 
     private static List<Piece> Tokenize(string text)
     {
         var pieces = new List<Piece>();
-        var i = 0;
-        while (i < text.Length)
+        for (var start = 0; start < text.Length;)
         {
-            var start = i;
-            if (char.IsLetterOrDigit(text[i]) || text[i] == '_')
-                while (i < text.Length && (char.IsLetterOrDigit(text[i]) || text[i] == '_')) i++;
-            else if (char.IsWhiteSpace(text[i]))
-                while (i < text.Length && char.IsWhiteSpace(text[i])) i++;
-            else
-                i++;
-            pieces.Add(new Piece(start, i - start, text[start..i]));
+            var end = PieceEnd(text, start);
+            pieces.Add(new Piece(start, end - start));
+            start = end;
         }
         return pieces;
     }
 
-    private static (bool[] Old, bool[] New) Lcs(List<Piece> a, List<Piece> b)
+    private static (bool[] Old, bool[] New) Lcs(string oldText, string newText, List<Piece> a, List<Piece> b)
     {
         var lengths = new int[a.Count + 1, b.Count + 1];
         for (var i = a.Count - 1; i >= 0; i--)
             for (var j = b.Count - 1; j >= 0; j--)
-                lengths[i, j] = a[i].Text == b[j].Text ? lengths[i + 1, j + 1] + 1 : Math.Max(lengths[i + 1, j], lengths[i, j + 1]);
+                lengths[i, j] = Matches(a[i], b[j]) ? lengths[i + 1, j + 1] + 1 : Math.Max(lengths[i + 1, j], lengths[i, j + 1]);
 
         var oldChanged = Enumerable.Repeat(true, a.Count).ToArray();
         var newChanged = Enumerable.Repeat(true, b.Count).ToArray();
         for (int i = 0, j = 0; i < a.Count && j < b.Count;)
         {
-            if (a[i].Text == b[j].Text)
+            if (Matches(a[i], b[j]))
             {
                 oldChanged[i] = false;
                 newChanged[j] = false;
@@ -76,24 +105,41 @@ public static class IntraLineDiff
             else j++;
         }
         return (oldChanged, newChanged);
+
+        bool Matches(Piece left, Piece right) => left.Length == right.Length &&
+            oldText.AsSpan(left.Start, left.Length).SequenceEqual(newText.AsSpan(right.Start, right.Length));
     }
 
-    private static (bool[] Old, bool[] New) PrefixSuffix(string oldText, string newText, List<Piece> a, List<Piece> b)
+    private static (IReadOnlyList<CharRange> Old, IReadOnlyList<CharRange> New) PrefixSuffix(string oldText, string newText)
     {
-        var prefix = 0;
-        while (prefix < a.Count && prefix < b.Count && a[prefix].Text == b[prefix].Text) prefix++;
-        var suffix = 0;
-        while (suffix < a.Count - prefix && suffix < b.Count - prefix && a[^(suffix + 1)].Text == b[^(suffix + 1)].Text) suffix++;
-
-        var oldChanged = new bool[a.Count];
-        var newChanged = new bool[b.Count];
-        for (var i = prefix; i < a.Count - suffix; i++) oldChanged[i] = true;
-        for (var j = prefix; j < b.Count - suffix; j++) newChanged[j] = true;
-        return (oldChanged, newChanged);
+        var oldStart = 0;
+        var newStart = 0;
+        var oldEnd = oldText.Length;
+        var newEnd = newText.Length;
+        while (oldStart < oldEnd && newStart < newEnd)
+        {
+            var nextOld = PieceEnd(oldText, oldStart);
+            var nextNew = PieceEnd(newText, newStart);
+            if (!oldText.AsSpan(oldStart, nextOld - oldStart).SequenceEqual(newText.AsSpan(newStart, nextNew - newStart))) break;
+            oldStart = nextOld;
+            newStart = nextNew;
+        }
+        while (oldEnd > oldStart && newEnd > newStart)
+        {
+            var previousOld = PieceStart(oldText, oldEnd, oldStart);
+            var previousNew = PieceStart(newText, newEnd, newStart);
+            if (!oldText.AsSpan(previousOld, oldEnd - previousOld).SequenceEqual(newText.AsSpan(previousNew, newEnd - previousNew))) break;
+            oldEnd = previousOld;
+            newEnd = previousNew;
+        }
+        var oldLength = oldEnd - oldStart;
+        var newLength = newEnd - newStart;
+        if (oldLength / (double)oldText.Length > RewriteThreshold && newLength / (double)newText.Length > RewriteThreshold) return ([], []);
+        return (oldLength == 0 ? [] : [new CharRange(oldStart, oldLength)], newLength == 0 ? [] : [new CharRange(newStart, newLength)]);
     }
 
     /// <summary>Merges consecutive changed tokens; whitespace between two changed portions is also considered changed.</summary>
-    private static List<CharRange> ToRanges(List<Piece> pieces, bool[] changed)
+    private static List<CharRange> ToRanges(string text, List<Piece> pieces, bool[] changed)
     {
         var ranges = new List<CharRange>();
         var runStart = -1;
@@ -107,7 +153,7 @@ public static class IntraLineDiff
                 continue;
             }
 
-            var isGapWhitespace = string.IsNullOrWhiteSpace(pieces[i].Text);
+            var isGapWhitespace = char.IsWhiteSpace(text[pieces[i].Start]);
             var nextChanged = i + 1 < pieces.Count && changed[i + 1];
             if (runStart >= 0 && isGapWhitespace && nextChanged) continue;
 
@@ -127,39 +173,55 @@ public sealed record TextRun(string Text, SpanKind Kind, DiffLineKind? Change = 
 
 public static class RunBuilder
 {
-    private const int TabWidth = 4;
+    internal const int TabWidth = 4;
 
     /// <summary>Builds line segments using syntax token and changed-range boundaries. Merges adjacent identical segments.</summary>
     public static IReadOnlyList<TextRun> Build(string text, IReadOnlyList<Token>? tokens, IReadOnlyList<CharRange>? changed, DiffLineKind? changeKind, bool showWhitespace)
     {
         if (text.Length == 0) return [];
 
-        var cuts = new SortedSet<int> { 0, text.Length };
-        foreach (var token in tokens ?? []) { cuts.Add(Math.Clamp(token.Start, 0, text.Length)); cuts.Add(Math.Clamp(token.Start + token.Length, 0, text.Length)); }
-        foreach (var range in changed ?? []) { cuts.Add(Math.Clamp(range.Start, 0, text.Length)); cuts.Add(Math.Clamp(range.Start + range.Length, 0, text.Length)); }
-
+        var syntax = tokens ?? [];
+        var changes = changeKind is null ? [] : changed ?? [];
         var runs = new List<TextRun>();
-        var edges = cuts.ToArray();
         var tokenIndex = 0;
         var rangeIndex = 0;
         var runStart = 0;
         var runKind = SpanKind.Plain;
         DiffLineKind? runChange = null;
-        for (var k = 0; k + 1 < edges.Length; k++)
+        for (var start = 0; start < text.Length;)
         {
-            var start = edges[k];
-            // Tokens and ranges run from left to right; visit each only once.
-            while (tokens is not null && tokenIndex < tokens.Count && tokens[tokenIndex].Start + tokens[tokenIndex].Length <= start) tokenIndex++;
-            var kind = tokens is not null && tokenIndex < tokens.Count && tokens[tokenIndex].Start <= start
-                ? tokens[tokenIndex].Kind : SpanKind.Plain;
-            while (changed is not null && rangeIndex < changed.Count && changed[rangeIndex].Start + changed[rangeIndex].Length <= start) rangeIndex++;
-            var change = changed is not null && rangeIndex < changed.Count && changed[rangeIndex].Start <= start ? changeKind : null;
-            if (k == 0) { runKind = kind; runChange = change; }
-            if (kind == runKind && change == runChange) continue;
-            runs.Add(new TextRun(Visible(text[runStart..start], showWhitespace), runKind, runChange));
-            runStart = start;
-            runKind = kind;
-            runChange = change;
+            // Only the next boundary of each stream can change the current style.
+            var end = text.Length;
+            var kind = SpanKind.Plain;
+            while (tokenIndex < syntax.Count && syntax[tokenIndex].Start + syntax[tokenIndex].Length <= start) tokenIndex++;
+            if (tokenIndex < syntax.Count)
+            {
+                var token = syntax[tokenIndex];
+                var inside = token.Start <= start;
+                if (inside) kind = token.Kind;
+                var last = token.Start + token.Length;
+                end = Math.Min(end, inside ? last : Math.Min(token.Start, last));
+            }
+
+            DiffLineKind? change = null;
+            while (rangeIndex < changes.Count && changes[rangeIndex].Start + changes[rangeIndex].Length <= start) rangeIndex++;
+            if (rangeIndex < changes.Count)
+            {
+                var range = changes[rangeIndex];
+                var inside = range.Start <= start;
+                if (inside) change = changeKind;
+                var last = range.Start + range.Length;
+                end = Math.Min(end, inside ? last : Math.Min(range.Start, last));
+            }
+
+            if (kind != runKind || change != runChange)
+            {
+                if (start > runStart) runs.Add(new TextRun(Visible(text[runStart..start], showWhitespace), runKind, runChange));
+                runStart = start;
+                runKind = kind;
+                runChange = change;
+            }
+            start = end;
         }
         // Copy adjacent fragments with the same style directly into the result, avoiding repeated concatenation.
         runs.Add(new TextRun(Visible(text[runStart..], showWhitespace), runKind, runChange));
@@ -176,7 +238,11 @@ public static class RunBuilder
         var builder = new System.Text.StringBuilder(piece.Length + 8);
         foreach (var c in piece)
         {
-            if (c == '\t') builder.Append(showWhitespace ? "→" + new string(' ', TabWidth - 1) : new string(' ', TabWidth));
+            if (c == '\t')
+            {
+                if (showWhitespace) builder.Append('→');
+                builder.Append(' ', showWhitespace ? TabWidth - 1 : TabWidth);
+            }
             else if (c == ' ' && showWhitespace) builder.Append('·');
             else builder.Append(c);
         }

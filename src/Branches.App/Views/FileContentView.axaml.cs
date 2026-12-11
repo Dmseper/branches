@@ -8,7 +8,7 @@ using Branches.App.Views.Controls;
 
 namespace Branches.App.Views;
 
-/// <summary>The same read-only file surface in the main workspace and detached preview windows.</summary>
+/// <summary>Shared file preview with an inline editor for the working copy in the main workspace.</summary>
 public partial class FileContentView : UserControl
 {
     public static readonly StyledProperty<bool> CanOpenNewWindowProperty =
@@ -21,15 +21,18 @@ public partial class FileContentView : UserControl
     public FileContentView()
     {
         InitializeComponent();
+        InitializeTextSelection();
+        InitializeWorkingEditor();
         DataContextChanged += (_, _) =>
         {
             _annotationFlyout?.Hide();
+            _editorInput.Reset();
             if (_model is not null) _model.Rows.CollectionChanged -= RowsChanged;
             _model = DataContext as FileViewViewModel;
             if (_model is not null) _model.Rows.CollectionChanged += RowsChanged;
             ResetScroll();
         };
-        AddHandler(PointerWheelChangedEvent, (_, e) => e.Handled |= _model?.IsImage != true && HScroll.HandleWheel(e),
+        AddHandler(PointerWheelChangedEvent, (_, e) => e.Handled |= _model is { IsImage: false } && HScroll.HandleWheel(e),
             Avalonia.Interactivity.RoutingStrategies.Tunnel);
     }
 
@@ -39,7 +42,7 @@ public partial class FileContentView : UserControl
     {
         if (e.Action != NotifyCollectionChangedAction.Reset) return;
         _annotationFlyout?.Hide();
-        HScroll.Reset();
+        if (_model?.IsEditing != true) HScroll.Reset();
     }
     public void ResetScroll()
     {
@@ -49,6 +52,8 @@ public partial class FileContentView : UserControl
 
     internal void ScrollToSelectedLine()
     {
-        if (_model?.SelectedRow is { } row) LinesList.ScrollIntoView(row);
+        if (_model?.SelectedRow is not { } row) return;
+        LinesList.ScrollIntoView(row);
+        if (_model.CanEditWorkingFile) _editorInput.MoveToLine(row.Number);
     }
 }

@@ -256,14 +256,14 @@ public sealed class PlatformTests : IDisposable
         model.Repositories.Add(wsl);
         model.Repositories.Add(local);
 
-        model.SelectedRepository = wsl;
+        await model.SelectRepositoryAsync(wsl);
         await model.RefreshAsync();
 
         Assert.False(model.HasError, model.ErrorDetails);
         Assert.Equal("main", model.CurrentBranchName);
         Assert.Contains($"state:{wsl.Path}", git.Calls);
 
-        model.SelectedRepository = local;
+        await model.SelectRepositoryAsync(local);
         await model.RefreshAsync();
 
         Assert.True(model.HasError);

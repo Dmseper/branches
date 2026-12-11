@@ -109,14 +109,24 @@
               <StackPanel x:Name="RepoPanel" Classes="menu" x:DataType="vm:MainWindowViewModel" Width="{StaticResource RepositoryPopupWidth}">
                 <ListBox x:Name="RepositoryList" Classes="menuList" MaxHeight="300"
                          ItemsSource="{Binding Repositories}"
-                         SelectedItem="{Binding SelectedRepository, Mode=TwoWay}"
+                         SelectedItem="{Binding SelectedRepository, Mode=OneWay}"
                          SelectionChanged="RepositoryList_SelectionChanged">
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:RepositoryItemViewModel">
-                      <Grid RowDefinitions="Auto,Auto" ToolTip.Tip="{Binding Path}">
+                      <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" ToolTip.Tip="{Binding Path}">
                         <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                         <TextBlock Grid.Row="1" Text="{Binding Subtitle}"
                                    Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" TextTrimming="CharacterEllipsis" />
+                        <ToggleButton Grid.RowSpan="2" Grid.Column="1" Classes="flat icon" VerticalAlignment="Center"
+                                      Margin="{StaticResource GapLeftActions}" IsChecked="{Binding IsPinned, Mode=OneWay}"
+                                      ToolTip.Tip="{Binding PinActionLabel}" AutomationProperties.Name="{Binding PinActionLabel}"
+                                      Click="ToggleRepositoryPin_Click">
+                          <Viewbox Classes="iconFrame" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}">
+                            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                              <Path Classes="ico" Data="{StaticResource IconPin}" />
+                            </Canvas>
+                          </Viewbox>
+                        </ToggleButton>
                       </Grid>
                     </DataTemplate>
                   </ListBox.ItemTemplate>
@@ -130,7 +140,7 @@
                 <Button x:Name="OpenFolderButton" Classes="flat menu" Click="OpenInExplorer_Click" />
                 <Button Classes="flat menu" Content="{l:T main.openTerminal}" Click="OpenInTerminal_Click" />
                 <Button Classes="flat menu" Content="{l:T main.openExternalTerminal}" Click="OpenInExternalTerminal_Click" />
-                <Button Classes="flat menu" Content="{l:T main.removeList}" Command="{Binding RemoveRepositoryCommand}" />
+                <Button Classes="flat menu" Content="{l:T main.removeList}" Click="RemoveRepository_Click" Command="{Binding RemoveRepositoryCommand}" />
               </StackPanel>
             </Flyout>
           </Button.Flyout>

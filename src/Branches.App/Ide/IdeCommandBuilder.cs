@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Branches.App.Git;
 
 namespace Branches.App.Ide;
@@ -15,7 +16,7 @@ public sealed record IdeCommand(string Executable, IReadOnlyList<string> Argumen
 /// remain a single argument, and launch without a shell to prevent filenames from becoming commands.
 /// Supported placeholders: {file} {line} {column} {repo} {relative} {linuxFile} {linuxRepo} {distro}.
 /// </summary>
-public static class IdeCommandBuilder
+public static partial class IdeCommandBuilder
 {
     public static string DefaultTemplate(IdeKind kind, bool isRepository, bool isWsl) => (kind, isRepository) switch
     {
@@ -91,9 +92,9 @@ public static class IdeCommandBuilder
         };
     }
 
-    private static string Substitute(string token, Dictionary<string, string> values)
-    {
-        foreach (var (placeholder, value) in values) token = token.Replace(placeholder, value, StringComparison.Ordinal);
-        return token;
-    }
+    private static string Substitute(string token, Dictionary<string, string> values) =>
+        Placeholder().Replace(token, match => values.GetValueOrDefault(match.Value, match.Value));
+
+    [GeneratedRegex(@"\{[A-Za-z]+\}")]
+    private static partial Regex Placeholder();
 }

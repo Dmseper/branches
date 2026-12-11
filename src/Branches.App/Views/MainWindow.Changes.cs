@@ -53,7 +53,29 @@ public partial class MainWindow : ICommitPanelHost
 
     public async Task CommitAsync(bool push) => await GuardAsync(async () =>
     {
-        if (await _viewModel.CommitChangesAsync() && push) await PushBranchesAsync(_viewModel.CurrentBranches());
+        var selected = _viewModel.CommitPanel.AllFiles.Where(file => file.IsChecked != false && file.Change is not null)
+            .Select(file => (file.RepositoryPath, file.Change!.Path, file.Change.IsUntracked)).ToHashSet();
+        bool WasSelected(ChangeNodeViewModel file) => file.Change is { } change &&
+            selected.Contains((file.RepositoryPath, change.Path, change.IsUntracked));
+        bool Includes(string repository, string path) =>
+            selected.Contains((repository, path, false)) || selected.Contains((repository, path, true));
+        bool IncludesPreview(FileViewViewModel? file) => file?.BlameSource is { } source && Includes(source.RepositoryPath, source.Path);
+
+        var inline = _viewModel.WorkingFile;
+        var includeInline = (inline is { HasUnsavedEdits: true } or { IsSaving: true }) && IncludesPreview(inline);
+        var windows = OwnedWorkingEditors(this).Where(HasPendingWorkingEdit).Where(window => window.DataContext switch
+        {
+            DiffViewModel diff => Includes(diff.RepositoryPath, diff.Request.File.Path),
+            FileViewViewModel preview => IncludesPreview(preview),
+            _ => false
+        }).ToArray();
+        if (includeInline || windows.Length != 0)
+        {
+            if (!await TryFinishWorkingEditorsAsync(includeInline, windows)) return;
+            await _viewModel.CommitPanel.RefreshAsync();
+            if (_viewModel.CommitPanel.HasError) return;
+        }
+        if (await _viewModel.CommitChangesAsync(WasSelected) && push) await PushBranchesAsync(_viewModel.CurrentBranches());
     });
 
     public void ExcludeFromCommit(IReadOnlyList<ChangeNodeViewModel> files) => Guard(() =>

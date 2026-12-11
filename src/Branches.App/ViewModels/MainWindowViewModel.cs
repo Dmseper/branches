@@ -478,6 +478,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         root = PathUtil.Normalize(root);
         var existing = Repositories.FirstOrDefault(r => PathUtil.SameLocation(r.Path, root));
+        if (!ReferenceEquals(SelectedRepository, existing) && !await TryLeaveProjectAsync()) return;
         if (existing is null)
         {
             existing = new RepositoryItemViewModel(root);
@@ -763,7 +764,7 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanUseRepository))]
     private async Task RemoveRepositoryAsync()
     {
-        if (SelectedRepository is not { } item) return;
+        if (SelectedRepository is not { } item || !await TryLeaveProjectAsync() || !ReferenceEquals(SelectedRepository, item)) return;
         var index = Repositories.IndexOf(item);
         Repositories.Remove(item);
         _settings.Repositories = _settings.Repositories.Where(path => !PathUtil.Comparer.Equals(path, item.Path)).ToList();
@@ -772,6 +773,13 @@ public partial class MainWindowViewModel : ObservableObject
         SelectedRepository = Repositories.Count == 0 ? null : Repositories[Math.Min(index, Repositories.Count - 1)];
         _settings.SelectedRepository = SelectedRepository?.Path;
         await SaveSettingsAsync();
+    }
+
+    internal async Task SelectRepositoryAsync(RepositoryItemViewModel repository)
+    {
+        if (ReferenceEquals(SelectedRepository, repository) || !Repositories.Contains(repository)
+            || !await TryLeaveProjectAsync() || !Repositories.Contains(repository)) return;
+        SelectedRepository = repository;
     }
 
     private void ClearError() { ErrorTitle = null; ErrorDetails = null; }

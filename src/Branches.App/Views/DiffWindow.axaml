@@ -47,6 +47,11 @@
     <Style Selector="Border.hunk">
       <Setter Property="Background" Value="{StaticResource DiffHunkBrush}" />
     </Style>
+    <Style Selector="CheckBox.hunkToggle.placeholder">
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="IsEnabled" Value="False" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
     <Style Selector="ListBoxItem">
       <Setter Property="MinHeight" Value="{StaticResource CodeLineHeight}" />
       <Setter Property="Padding" Value="0" />
@@ -75,7 +80,7 @@
     </Border>
 
     <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" Padding="{StaticResource ToolbarPadding}"
-            BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}" IsVisible="{Binding ShowDiff}">
+            BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}">
       <WrapPanel Orientation="Horizontal">
         <WrapPanel IsVisible="{Binding !IsImage}">
         <ToggleButton Classes="flat" IsChecked="{Binding SideBySide, Mode=TwoWay}" ToolTip.Tip="{l:T diff.showOldNewVersions}" AutomationProperties.Name="{l:T diff.showOldNewVersions}">
@@ -136,17 +141,7 @@
             <TextBlock Text="{l:T common.openIde}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button x:Name="EditWorkingFileButton" Classes="flat" Click="EditWorkingFile_Click"
-                IsVisible="{Binding CanEditWorkingFile}" Content="{l:T diff.editWorkingFile}" />
       </WrapPanel>
-    </Border>
-    <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" Padding="{StaticResource ToolbarPadding}"
-            BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}" IsVisible="{Binding IsEditing}">
-      <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapActions}">
-        <Button x:Name="SaveWorkingFileButton" Classes="primary" Click="SaveWorkingFile_Click"
-                IsEnabled="{Binding CanSaveWorkingFile}" Content="{l:T diff.saveWorkingFile}" />
-        <Button Classes="flat" Click="CancelWorkingEdit_Click" IsEnabled="{Binding !IsSaving}" Content="{l:T common.cancel}" />
-      </StackPanel>
     </Border>
 
     <!-- Both halves share horizontal scrolling: long lines move together. -->
@@ -161,14 +156,15 @@
     <Grid Grid.Row="2">
       <!-- Side-by-side mode: old version on the left, new version on the right -->
       <ListBox x:Name="SplitList" IsVisible="{Binding ShowSplit}" Background="Transparent" Padding="0"
-               ItemsSource="{Binding SplitRows}" SelectedItem="{Binding CurrentRow, Mode=TwoWay}">
+               ItemsSource="{Binding SplitRows}" SelectedItem="{Binding CurrentRow, Mode=TwoWay}" AutoScrollToSelectedItem="False">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:DiffRow">
             <Grid ColumnDefinitions="52,*,2,52,*">
               <Border Grid.ColumnSpan="5" Classes="hunk" IsVisible="{Binding IsHunk}">
                 <StackPanel Orientation="Horizontal">
                   <!-- Block checkbox: include it in the commit (diff opened from the Commit window). -->
-                  <CheckBox IsVisible="{Binding HasToggle}" IsChecked="{Binding Toggle.IsIncluded, Mode=TwoWay, FallbackValue=False}"
+                  <CheckBox Classes="hunkToggle" Classes.placeholder="{Binding !HasToggle}" IsVisible="{Binding HasToggleSlot}"
+                            IsChecked="{Binding Toggle.IsIncluded, Mode=TwoWay, FallbackValue=False}"
                             Margin="{StaticResource GapLeftActions}" MinHeight="0" Padding="{StaticResource SegmentPadding}" ToolTip.Tip="{l:T changes.includeHunk}" />
                   <TextBlock Classes="code" Text="{Binding HunkText}" Foreground="{StaticResource SecondaryTextBrush}" Margin="{StaticResource InsetHorizontalGroup}" />
                 </StackPanel>
@@ -187,7 +183,7 @@
               </Border>
               <Border Grid.Column="4" Classes="cell" IsVisible="{Binding !IsHunk}" Classes.added="{Binding RightAdded}" Classes.empty="{Binding RightEmpty}">
                 <controls:ScrollClip Scroll="{Binding $parent[local:DiffWindow].HScroll}" Offset="{Binding $parent[local:DiffWindow].HScroll.Offset}">
-                  <controls:CodeText Classes="code" Runs="{Binding RightRuns}" />
+                  <controls:CodeText Classes="code" Runs="{Binding RightRuns}" SelectionColumn="1" />
                 </controls:ScrollClip>
               </Border>
             </Grid>
@@ -197,13 +193,14 @@
 
       <!-- Unified mode -->
       <ListBox x:Name="UnifiedList" IsVisible="{Binding ShowUnified}" Background="Transparent" Padding="0"
-               ItemsSource="{Binding UnifiedRows}" SelectedItem="{Binding CurrentRow, Mode=TwoWay}">
+               ItemsSource="{Binding UnifiedRows}" SelectedItem="{Binding CurrentRow, Mode=TwoWay}" AutoScrollToSelectedItem="False">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:DiffRow">
             <Grid ColumnDefinitions="52,52,*" MinHeight="{StaticResource CodeLineHeight}" Classes="line" Classes.added="{Binding IsAdded}" Classes.removed="{Binding IsRemoved}">
               <Border Grid.ColumnSpan="3" Classes="hunk" IsVisible="{Binding IsHunk}">
                 <StackPanel Orientation="Horizontal">
-                  <CheckBox IsVisible="{Binding HasToggle}" IsChecked="{Binding Toggle.IsIncluded, Mode=TwoWay, FallbackValue=False}"
+                  <CheckBox Classes="hunkToggle" Classes.placeholder="{Binding !HasToggle}" IsVisible="{Binding HasToggleSlot}"
+                            IsChecked="{Binding Toggle.IsIncluded, Mode=TwoWay, FallbackValue=False}"
                             Margin="{StaticResource GapLeftActions}" MinHeight="0" Padding="{StaticResource SegmentPadding}" ToolTip.Tip="{l:T changes.includeHunk}" />
                   <TextBlock Classes="code" Text="{Binding HunkText}" Foreground="{StaticResource SecondaryTextBrush}" Margin="{StaticResource InsetHorizontalGroup}" />
                 </StackPanel>
@@ -227,15 +224,11 @@
                  Foreground="{StaticResource SecondaryTextBrush}" Text="{Binding Message}" />
       <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="{StaticResource InsetWelcome}" MaxWidth="520"
                  Foreground="{StaticResource ErrorTextBrush}" IsVisible="{Binding HasError}" Text="{Binding Error}" />
-      <Grid IsVisible="{Binding IsEditing}" ColumnDefinitions="*,*" RowDefinitions="Auto,*">
-        <TextBlock Text="{l:T image.before}" Margin="{StaticResource ToolbarPadding}" />
-        <TextBlock Grid.Column="1" Text="{l:T image.workingCopy}" Margin="{StaticResource ToolbarPadding}" />
-        <TextBox Grid.Row="1" Classes="diffEditor" Text="{Binding BeforeText, Mode=OneWay}" IsReadOnly="True"
-                 AutomationProperties.Name="{l:T image.before}" />
-        <TextBox x:Name="WorkingEditor" Grid.Row="1" Grid.Column="1" Classes="diffEditor" Text="{Binding WorkingText, Mode=TwoWay}"
-                 AcceptsTab="True" IsReadOnly="{Binding IsSaving}" NewLine="{Binding WorkingNewLine}" AutomationProperties.Name="{l:T image.workingCopy}" />
-      </Grid>
-      <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsOpeningEditor}" />
+      <TextBox x:Name="WorkingEditor" Classes="diffEditor" Width="{StaticResource HairlineSize}" Height="{StaticResource HairlineSize}"
+               IsVisible="{Binding CanEditWorkingFile, FallbackValue=False}" MinWidth="0" MinHeight="0" Padding="0"
+               ScrollViewer.HorizontalScrollBarVisibility="Hidden" ScrollViewer.VerticalScrollBarVisibility="Hidden"
+               HorizontalAlignment="Left" VerticalAlignment="Top" Opacity="0" Focusable="True" IsTabStop="False" IsHitTestVisible="False"
+               AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap" AutomationProperties.Name="{l:T image.workingCopy}" />
       <Border VerticalAlignment="Top" Padding="{StaticResource BannerPadding}" IsVisible="{Binding HasActionError}"
               Background="{StaticResource ErrorBackgroundBrush}" BorderBrush="{StaticResource ErrorBorderBrush}" BorderThickness="{StaticResource BorderBottom}">
         <TextBlock Text="{Binding ActionError}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />

@@ -8,6 +8,7 @@
   <StreamGeometry x:Key="IconPlus">M12 5v14 M5 12h14</StreamGeometry>
   <StreamGeometry x:Key="IconX">M18 6L6 18 M6 6l12 12</StreamGeometry>
   <StreamGeometry x:Key="IconCheck">M20 6 9 17l-5-5</StreamGeometry>
+  <StreamGeometry x:Key="IconPin">M16 9V4l1-1V2H7v1l1 1v5a4 4 0 0 1-4 4v2h16v-2a4 4 0 0 1-4-4 M12 15v7</StreamGeometry>
   <StreamGeometry x:Key="IconStar">M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z</StreamGeometry>
   <StreamGeometry x:Key="IconFolder">M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z</StreamGeometry>
   <StreamGeometry x:Key="IconChevronDown">M6 9l6 6 6-6</StreamGeometry>

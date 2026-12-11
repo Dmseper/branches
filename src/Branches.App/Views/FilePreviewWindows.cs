@@ -31,7 +31,7 @@ public sealed class FilePreviewWindows(Window owner, Func<FileViewingSettings> p
 
     public FileViewWindow OpenFile(FileViewViewModel viewModel, bool forceNewWindow = false)
     {
-        if (!forceNewWindow && !preferences().OpenFilesInNewWindow && _file is { } existing)
+        if (!forceNewWindow && !preferences().OpenFilesInNewWindow && _file is { CanReuse: true } existing)
         {
             _ = existing.ReplaceFileAsync(viewModel);
             Reveal(existing);

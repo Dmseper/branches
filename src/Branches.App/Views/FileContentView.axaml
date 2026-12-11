@@ -92,7 +92,8 @@
           <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="{StaticResource FontTitle}" LineHeight="{StaticResource LineTitle}" TextTrimming="CharacterEllipsis" />
           <TextBlock Text="{Binding Subtitle}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" TextTrimming="CharacterEllipsis" />
         </StackPanel>
-        <TextBlock Grid.Column="1" Text="{Binding LineCountText}" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding LineCountText}" Foreground="{StaticResource SecondaryTextBrush}"
+                   VerticalAlignment="Center" />
       </Grid>
     </Border>
 
@@ -127,8 +128,8 @@
       <ScrollBar Grid.Column="2" Orientation="Horizontal" AllowAutoHide="False" Minimum="0" Maximum="{Binding $parent[local:FileContentView].HScroll.Maximum}" ViewportSize="{Binding $parent[local:FileContentView].HScroll.Viewport}" Value="{Binding $parent[local:FileContentView].HScroll.Offset, Mode=TwoWay}" IsVisible="{Binding $parent[local:FileContentView].HScroll.IsNeeded}" />
     </Grid>
 
-    <Grid Grid.Row="2">
-      <ListBox x:Name="LinesList" Background="Transparent" Padding="0" IsVisible="{Binding ShowContent}"
+    <Grid Grid.Row="2" RowDefinitions="Auto,*">
+      <ListBox Grid.Row="1" x:Name="LinesList" Background="Transparent" Padding="0" IsVisible="{Binding ShowContent}"
                ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}">
         <ListBox.ContextMenu>
           <ContextMenu Opening="BlameMenu_Opening">
@@ -141,7 +142,7 @@
               <Border Width="{StaticResource FileBlameGutterWidth}" BorderThickness="{StaticResource BorderRight}"
                       BorderBrush="{StaticResource BorderSubtleBrush}"
                       IsVisible="{Binding $parent[local:FileContentView].((vm:FileViewViewModel)DataContext).ShowBlame}">
-                <Button Classes="flat gutter-action blame-author" Click="BlameAuthor_Click" IsEnabled="{Binding HasBlameCommit}"
+                <Button Classes="flat gutter-action blame-author" Click="BlameAuthor_Click" IsEnabled="{Binding HasBlameCommit}" IsVisible="{Binding ShowBlameEntry}"
                         ToolTip.Tip="{Binding Blame.Subject}" AutomationProperties.Name="{Binding BlameLabel}">
                   <TextBlock Text="{Binding BlameLabel}" FontSize="{StaticResource FontCaption}" TextTrimming="CharacterEllipsis"
                              VerticalAlignment="Center" />
@@ -171,30 +172,35 @@
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-      <Grid ColumnDefinitions="56,*" IsVisible="{Binding HasDeletionInEmptyFile}">
+      <Grid Grid.Row="1" ColumnDefinitions="56,*" IsVisible="{Binding HasDeletionInEmptyFile}">
         <Button Classes="flat gutter-action change-marker deletion-marker" VerticalAlignment="Top"
                 Tag="{Binding EmptyFileDeletion}" Click="ChangeMarker_Click" ToolTip.Tip="{l:T fileView.showLineChange}"
                 AutomationProperties.Name="{l:T fileView.showLineChange}">
           <Border Classes="git-deletion-marker" VerticalAlignment="Top" />
         </Button>
       </Grid>
-      <Grid IsVisible="{Binding IsImage, FallbackValue=False}">
+      <Grid Grid.Row="1" IsVisible="{Binding IsImage, FallbackValue=False}">
         <controls:ImagePreviewView DataContext="{Binding Images}" />
       </Grid>
-      <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
-      <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsBlameLoading}" />
+      <ProgressBar Grid.Row="1" VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+      <ProgressBar Grid.Row="1" VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsBlameLoading}" />
+      <Border Grid.Row="1" VerticalAlignment="Top" Padding="{StaticResource BannerPadding}" IsVisible="{Binding HasBlameError}"
+              Background="{StaticResource ErrorBackgroundBrush}" BorderBrush="{StaticResource ErrorBorderBrush}" BorderThickness="{StaticResource BorderBottom}">
+        <TextBlock Text="{Binding BlameError}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
+      </Border>
+      <TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="{StaticResource InsetWelcome}" MaxWidth="{StaticResource FilePreviewMessageMaxWidth}"
+                 Foreground="{StaticResource SecondaryTextBrush}" Text="{Binding Message}" />
+      <TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="{StaticResource InsetWelcome}" MaxWidth="{StaticResource FilePreviewMessageMaxWidth}"
+                 Foreground="{StaticResource ErrorTextBrush}" IsVisible="{Binding HasError}" Text="{Binding Error}" />
+      <TextBox Grid.Row="1" x:Name="WorkingEditor" IsVisible="{Binding CanEditWorkingFile, FallbackValue=False}"
+               Opacity="0" IsHitTestVisible="False" IsTabStop="False" Width="0" Height="0" MinWidth="0" MinHeight="0"
+               ScrollViewer.HorizontalScrollBarVisibility="Hidden" ScrollViewer.VerticalScrollBarVisibility="Hidden"
+               HorizontalAlignment="Left" VerticalAlignment="Top" AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
+               AutomationProperties.Name="{l:T image.workingCopy}" />
       <Border VerticalAlignment="Top" Padding="{StaticResource BannerPadding}" IsVisible="{Binding HasActionError}"
               Background="{StaticResource ErrorBackgroundBrush}" BorderBrush="{StaticResource ErrorBorderBrush}" BorderThickness="{StaticResource BorderBottom}">
         <TextBlock Text="{Binding ActionError}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
       </Border>
-      <Border VerticalAlignment="Top" Padding="{StaticResource BannerPadding}" IsVisible="{Binding HasBlameError}"
-              Background="{StaticResource ErrorBackgroundBrush}" BorderBrush="{StaticResource ErrorBorderBrush}" BorderThickness="{StaticResource BorderBottom}">
-        <TextBlock Text="{Binding BlameError}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
-      </Border>
-      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="{StaticResource InsetWelcome}" MaxWidth="{StaticResource FilePreviewMessageMaxWidth}"
-                 Foreground="{StaticResource SecondaryTextBrush}" Text="{Binding Message}" />
-      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="{StaticResource InsetWelcome}" MaxWidth="{StaticResource FilePreviewMessageMaxWidth}"
-                 Foreground="{StaticResource ErrorTextBrush}" IsVisible="{Binding HasError}" Text="{Binding Error}" />
     </Grid>
   </Grid>
 </UserControl>

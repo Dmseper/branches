@@ -134,9 +134,10 @@ Arbitrary control dimensions are not allowed. Initial dimensions of individual w
 are listed explicitly in `geometry-exceptions.json`: element path, property, value, and reason. Removing or
 changing an exception requires updating its entry; whole-file exceptions are not allowed.
 
-Automated matrix: 23 views × 2 sizes × 2 densities; shared components × 6 accents × 2 densities × 4 scales;
-main window × 5 sizes × 5 languages × 2 densities × 3 left-panel modes. Screenshots complement geometry assertions.
-CI requires all **290** images in this matrix and stores them separately for each operating system.
+The automated matrix covers eligible views at 2 sizes and 2 densities, shared components at 6 accents,
+2 densities and 4 scales, and the main window at 5 sizes, 5 languages, 2 densities and 3 left-panel modes.
+Screenshots complement geometry assertions.
+CI verifies the matrix against the current view list with `scripts/check-ui-artifacts.py` and stores the screenshots separately for each operating system.
 
 `UiAlignmentTests` checks navigation axes, panel edges, splitters, dialog insets, focus geometry, and commit-message history.
 `TerminalUiTests` checks terminal alignment and split layout; `DesignMenuTests` and `ContextMenuInteractionTests`
@@ -184,6 +185,6 @@ tray menu on Windows uses the shared tokens.
 
 ## Files workspace
 
-The Files tool window replaces commit history with a read-only file preview in the main area. Opening a detached window is an explicit action. The shared file content surface is used in both hosts.
+The Files tool window replaces commit history with the shared file content surface. Working text files can be edited in place, and files from a revision are read-only. Opening a detached window is an explicit action.
 
 Virtualized file rows use `RowHeight` including padding: 28 DIP normally and 24 DIP in compact mode. Folder and file rows share a baseline; use 16 DIP icons, vector chevrons, a 24 DIP expander hit area, and `TreeIndent` for each level. Extra path/error lines align with the filename through `TreeMetadataInset`. Density changes update existing rows. Sort folders before files and names without regard to case; search ties use the relative path.

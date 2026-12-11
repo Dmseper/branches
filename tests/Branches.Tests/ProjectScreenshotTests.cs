@@ -24,7 +24,7 @@ public sealed class ProjectScreenshotTests : IDisposable
     public void Dispose()
     {
         Branches.App.Localization.L.SetLanguage("ru");
-        try { TestGit.DeleteDirectory(Path.GetDirectoryName(_root)!); }
+        try { TestGit.DeleteDirectory(_root); }
         catch (IOException) { }
     }
 

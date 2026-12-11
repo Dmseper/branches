@@ -17,16 +17,20 @@ public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel _viewModel;
     private readonly FilePreviewWindows _filePreviews;
+    private readonly Action<string> _restartProcess;
     private readonly DispatcherTimer _operationToastTimer = new();
     private bool _initialized;
 
     public MainWindow() : this(new MainWindowViewModel(new GitService(), new JsonSettingsService())) { }
 
-    public MainWindow(MainWindowViewModel viewModel)
+    public MainWindow(MainWindowViewModel viewModel) : this(viewModel, RestartProcess) { }
+
+    internal MainWindow(MainWindowViewModel viewModel, Action<string> restartProcess)
     {
         InitializeComponent();
         ExtendIntoTitleBar();
         _viewModel = viewModel;
+        _restartProcess = restartProcess;
         _filePreviews = new FilePreviewWindows(this, () => _viewModel.FileViewing);
         DataContext = viewModel;
         Opened += OnOpened;
@@ -77,8 +81,8 @@ public partial class MainWindow : Window
             _viewModel.CloseRepositoryWatchers();
         };
         Closing += OnClosingToTray;
-        WireTerminal();
         WireProjectFiles();
+        WireTerminal();
     }
 
     private void OnNotificationsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -186,11 +190,29 @@ public partial class MainWindow : Window
 
     private void RepositoryList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (e.AddedItems.Count > 0) RepoButton.Flyout?.Hide();
+        if (e.AddedItems is not [RepositoryItemViewModel repository] || ReferenceEquals(_viewModel.SelectedRepository, repository)) return;
+        RepoButton.Flyout?.Hide();
+        // The selection reorders the list, so let Avalonia finish applying the current selection first.
+        Dispatcher.UIThread.Post(async () => await GuardAsync(async () =>
+        {
+            await _viewModel.SelectRepositoryAsync(repository);
+            RepositoryList.SelectedItem = _viewModel.SelectedRepository;
+        }));
     }
+
+    private async void ToggleRepositoryPin_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
+    {
+        if (sender is not Control { DataContext: RepositoryItemViewModel repository }) return;
+        var saving = _viewModel.ToggleRepositoryPinAsync(repository);
+        RepositoryList.SelectedItem = _viewModel.SelectedRepository;
+        await saving;
+    });
+
+    private void RemoveRepository_Click(object? sender, RoutedEventArgs e) => RepoButton.Flyout?.Hide();
 
     private async void OnOpened(object? sender, EventArgs e)
     {
+        Opened -= OnOpened;
         await GuardAsync(_viewModel.InitializeAsync);
         ApplyKeyHints();
         ApplyLayout();
@@ -363,7 +385,8 @@ public partial class MainWindow : Window
         if (SingleCommit is not { } commit) return;
         var repository = CommitsRepository;
         var changes = await _viewModel.LoadWorkingTreeChangesAsync(commit.Hash, repository);
-        if (changes is { } c && _viewModel.CreateWorkingTreeView(commit.ShortHash, c.Files, c.Hash, repository) is { } view) new CompareWindow(view).Show(this);
+        if (changes is { } c && _viewModel.CreateWorkingTreeView(commit.ShortHash, c.Files, c.Hash, repository, GoToProjectFileAsync) is { } view)
+            new CompareWindow(view, _filePreviews).Show(this);
     });
 
     internal async void LogShowTree_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>
@@ -445,6 +468,10 @@ public partial class MainWindow : Window
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
+        if (InlineFilePreview.TryCopySelection(e)) return;
+        if (InlineFilePreview.IsKeyboardFocusWithin && _viewModel.WorkingFile is { IsEditing: true }
+            && (e.Key == Key.Escape || (Platform.OsPlatform.IsCommand(e.KeyModifiers)
+                && e.Key is Key.A or Key.C or Key.S or Key.V or Key.X or Key.Y or Key.Z))) return;
         if (TryRunKeyCommand(e))
         {
             e.Handled = true;
@@ -470,21 +497,27 @@ public partial class MainWindow : Window
             _viewModel.OperationSettings, _viewModel.SaveOperationSettings,
             _viewModel.Keys, () => Guard(() => ShellLauncher.OpenTextFile(JsonSettingsService.DefaultFilePath)),
             await _viewModel.ProjectRepositoriesAsync(), _viewModel.SetRepositoryExcludedAsync, _viewModel.RescanProjectAsync);
-        viewModel.AttachLanguage(_viewModel.Language, _viewModel.SetLanguage, RestartApplication);
+        var settings = new SettingsWindow(viewModel);
+        viewModel.AttachLanguage(_viewModel.Language, _viewModel.SaveLanguageAsync, () => RestartApplicationAsync(settings));
         viewModel.AttachAppearance(_viewModel.Appearance, _viewModel.SaveAppearance);
         viewModel.AttachFileViewing(_viewModel.FileViewing);
         if (HidesToTray) viewModel.AttachTray(_viewModel.CloseToTray, value => _viewModel.CloseToTray = value);
-        await new SettingsWindow(viewModel).ShowDialog(this);
+        await settings.ShowDialog(this);
     });
 
-    /// <summary>Restart after changing the language: launch this same executable and close the current window (settings are already saved).</summary>
-    private void RestartApplication() => Guard(() =>
+    /// <summary>Launches the same executable after the settings command saves the language and pending edits are resolved.</summary>
+    private Task RestartApplicationAsync(SettingsWindow settings) => GuardAsync(async () =>
     {
-        if (Environment.ProcessPath is not { } exe) return;
+        if (!settings.IsVisible || Environment.ProcessPath is not { } exe || !await TryLeaveWorkingFileAsync() || !settings.IsVisible) return;
+        _restartProcess(exe);
+    });
+
+    private static void RestartProcess(string exe)
+    {
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, Program.RestartArgument) { UseShellExecute = false })?.Dispose();
         if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
             desktop.Shutdown();
-    });
+    }
 
     private void OpenRepositoryInIde_Click(object? sender, RoutedEventArgs e)
     {

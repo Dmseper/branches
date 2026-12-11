@@ -1,8 +1,11 @@
 using Branches.App.Models;
+using Branches.App.Platform;
 using Branches.App.Services;
+using Branches.App.ViewModels;
 
 namespace Branches.Tests;
 
+[Collection(nameof(PlatformCollection))]
 public sealed class JsonSettingsServiceTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "Branches.Settings.Tests", Guid.NewGuid().ToString("N"));
@@ -55,6 +58,182 @@ public sealed class JsonSettingsServiceTests : IDisposable
         var loaded = await new JsonSettingsService(path).LoadAsync();
 
         Assert.Empty(loaded.Repositories);
+    }
+
+    [Fact]
+    public async Task InvalidShortcutValue_PreservesValidSettingsAcrossSave()
+    {
+        var service = await WriteSettingsAsync("""
+            {
+              "Repositories": ["C:/code/one", "C:/code/two"],
+              "PinnedRepositories": ["C:/code/two"],
+              "SelectedRepository": "C:/code/one",
+              "Language": "de",
+              "Layout": { "DetailsPanelWidth": 425 },
+              "KeyBindings": { "push": 42, "fetch": "F9", "refresh": "" }
+            }
+            """);
+
+        await service.SaveAsync(await service.LoadAsync());
+        var loaded = await new JsonSettingsService(Path.Combine(_root, "settings.json")).LoadAsync();
+
+        Assert.Equal(["C:/code/one", "C:/code/two"], loaded.Repositories);
+        Assert.Equal(["C:/code/two"], loaded.PinnedRepositories);
+        Assert.Equal("C:/code/one", loaded.SelectedRepository);
+        Assert.Equal("de", loaded.Language);
+        Assert.Equal(425, loaded.Layout.DetailsPanelWidth);
+        Assert.Equal(KeyCommand.Primary("Ctrl+Shift+K"), loaded.KeyBindings[KeyCommand.Push]);
+        Assert.Equal("F9", loaded.KeyBindings[KeyCommand.Fetch]);
+        Assert.Equal("", loaded.KeyBindings[KeyCommand.Refresh]);
+    }
+
+    [Fact]
+    public async Task Startup_IgnoresInvalidRepositoryPathsAndRestoresValidSelection()
+    {
+        var service = new JsonSettingsService(Path.Combine(_root, "settings.json"));
+        var selected = Path.Combine(_root, "selected");
+        var pinned = Path.Combine(_root, "pinned");
+        Directory.CreateDirectory(selected);
+        Directory.CreateDirectory(pinned);
+        await service.SaveAsync(new AppSettings
+        {
+            Repositories = ["", "\0", pinned, null!, selected],
+            PinnedRepositories = [" ", pinned],
+            SelectedRepository = selected
+        });
+        var viewModel = new MainWindowViewModel(new FakeGitService(), service);
+
+        await viewModel.InitializeAsync();
+
+        Assert.Equal(selected, viewModel.SelectedRepository?.Path);
+        Assert.Collection(viewModel.Repositories,
+            repository => { Assert.Equal(pinned, repository.Path); Assert.True(repository.IsPinned); },
+            repository => { Assert.Equal(selected, repository.Path); Assert.False(repository.IsPinned); });
+    }
+
+    [Fact]
+    public async Task Startup_IgnoresAnInvalidSavedSelection()
+    {
+        var service = new JsonSettingsService(Path.Combine(_root, "settings.json"));
+        Directory.CreateDirectory(_root);
+        await service.SaveAsync(new AppSettings { Repositories = [_root], SelectedRepository = "" });
+        var viewModel = new MainWindowViewModel(new FakeGitService(), service);
+
+        await viewModel.InitializeAsync();
+
+        Assert.Equal(_root, viewModel.SelectedRepository?.Path);
+    }
+
+    [Fact]
+    public async Task WindowsRepositoryEditors_UseTheLastValueForEquivalentPaths()
+    {
+        var service = await WriteSettingsAsync("""
+            { "Editor": { "RepositoryIdes": { "C:/Code/Repo": "idea", "c:/code/repo": "vscode" } } }
+            """);
+
+        try
+        {
+            OsPlatform.Override = OsPlatform.Kind.Windows;
+            var editors = (await service.LoadAsync()).Editor.RepositoryIdes;
+
+            Assert.Single(editors);
+            Assert.Equal("vscode", editors["C:/CODE/REPO"]);
+        }
+        finally { OsPlatform.Override = null; }
+    }
+
+    [Fact]
+    public async Task WslSettings_MergeAliasesWithoutMergingDifferentLinuxPaths()
+    {
+        var service = await WriteSettingsAsync("""
+            {
+              "Favorites": {
+                "//wsl.localhost/Ubuntu/work/Repo": ["main"],
+                "//wsl$/ubuntu/work/Repo": ["release"],
+                "//wsl$/Ubuntu/work/repo": ["develop"]
+              },
+              "Editor": { "RepositoryIdes": {
+                "//wsl.localhost/Ubuntu/work/Repo": "idea",
+                "//wsl$/ubuntu/work/Repo": "vscode",
+                "//wsl$/Ubuntu/work/repo": "fleet"
+              } },
+              "ProjectExclusions": {
+                "//wsl.localhost/Ubuntu/work": ["//wsl.localhost/Ubuntu/work/Repo"],
+                "//wsl$/ubuntu/work": ["//wsl$/Ubuntu/work/Repo", "//wsl$/Ubuntu/work/repo"]
+              }
+            }
+            """);
+
+        try
+        {
+            OsPlatform.Override = OsPlatform.Kind.Windows;
+            var settings = await service.LoadAsync();
+            await service.SaveAsync(settings);
+            settings = await service.LoadAsync();
+
+            Assert.Equal(2, settings.Favorites.Count);
+            Assert.Equal(["main", "release"], settings.Favorites[@"\\wsl$\UBUNTU\work\Repo"].Order(StringComparer.Ordinal));
+            Assert.Equal(["develop"], settings.Favorites[@"\\wsl.localhost\Ubuntu\work\repo"]);
+            Assert.Equal(2, settings.Editor.RepositoryIdes.Count);
+            Assert.Equal("vscode", settings.Editor.RepositoryIdes[@"\\wsl$\Ubuntu\work\Repo"]);
+            Assert.Equal("fleet", settings.Editor.RepositoryIdes[@"\\wsl.localhost\Ubuntu\work\repo"]);
+            var exclusions = Assert.Single(settings.ProjectExclusions).Value;
+            Assert.Equal(2, exclusions.Count);
+            Assert.Contains(@"\\wsl$\Ubuntu\work\Repo", exclusions);
+            Assert.Contains(@"\\wsl.localhost\Ubuntu\work\repo", exclusions);
+        }
+        finally { OsPlatform.Override = null; }
+    }
+
+    [Theory]
+    [InlineData(OsPlatform.Kind.Windows)]
+    [InlineData(OsPlatform.Kind.Linux)]
+    public async Task ProjectExclusions_FollowPlatformPathComparison(OsPlatform.Kind platform)
+    {
+        var service = await WriteSettingsAsync("""
+            {
+              "ProjectExclusions": {
+                "C:/Code": ["C:/Code/One", "C:/Code/Shared"],
+                "c:/code": ["c:/code/two", "c:/code/shared"]
+              }
+            }
+            """);
+
+        try
+        {
+            OsPlatform.Override = platform;
+            var exclusions = (await service.LoadAsync()).ProjectExclusions;
+
+            if (platform == OsPlatform.Kind.Windows)
+            {
+                Assert.Single(exclusions);
+                Assert.Equal(3, exclusions["C:/CODE"].Count);
+                Assert.Contains("C:/CODE/TWO", exclusions["C:/CODE"]);
+                Assert.Contains("c:/code/one", exclusions["C:/CODE"]);
+            }
+            else
+            {
+                Assert.Equal(2, exclusions.Count);
+                Assert.Equal(["C:/Code/One", "C:/Code/Shared"], exclusions["C:/Code"].Order(StringComparer.Ordinal));
+                Assert.Equal(["c:/code/shared", "c:/code/two"], exclusions["c:/code"].Order(StringComparer.Ordinal));
+            }
+        }
+        finally { OsPlatform.Override = null; }
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("null")]
+    [InlineData("42")]
+    public void StartupSettings_UseDefaultsForANonObjectRoot(string json)
+    {
+        Directory.CreateDirectory(_root);
+        var path = Path.Combine(_root, "settings.json");
+        File.WriteAllText(path, json);
+
+        Assert.Equal("auto", JsonSettingsService.ReadLanguage(path));
+        var appearance = JsonSettingsService.ReadAppearance(path);
+        Assert.Equivalent(new AppearanceSettings(), appearance);
     }
 
     [WindowsFact]
@@ -168,6 +347,14 @@ public sealed class JsonSettingsServiceTests : IDisposable
     }
 
     private static int Depth(TerminalNodeState node) => node.IsSplit ? 1 + node.Children.Max(Depth) : 0;
+
+    private async Task<JsonSettingsService> WriteSettingsAsync(string json)
+    {
+        Directory.CreateDirectory(_root);
+        var path = Path.Combine(_root, "settings.json");
+        await File.WriteAllTextAsync(path, json);
+        return new JsonSettingsService(path);
+    }
 
     public void Dispose()
     {

@@ -6,11 +6,15 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Avalonia.Input.Raw;
+using System.Reflection;
 using System.Text;
+using Branches.App.Highlight;
 using Branches.App.Models;
 using Branches.App.Services;
 using Branches.App.ViewModels;
 using Branches.App.Views;
+using Branches.App.Views.Controls;
 
 namespace Branches.Tests;
 
@@ -36,8 +40,137 @@ public sealed class WorkingFilePreviewTests : IDisposable
         Assert.Empty(vm.Rows);
     }
 
+    [Fact]
+    public async Task SingleCharacterEditDoesNotAllocateHighlightingForTheWholeFile()
+    {
+        Directory.CreateDirectory(_root);
+        var text = string.Concat(Enumerable.Range(0, 8_000).Select(i => $"static int value{i} = {i}; // unchanged sample text\n"));
+        File.WriteAllText(Path.Combine(_root, "large.cs"), text);
+        var vm = new FileViewViewModel(new ProjectFilesService(), _root, "large.cs") { AllowWorkingFileEdit = true };
+        await vm.LoadAsync();
+        Assert.True(vm.CanEditWorkingFile);
+        vm.WorkingText = text.Insert(11, "a");
+        var changed = text.Insert(11, "b");
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        vm.WorkingText = changed;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal("static int bvalue0 = 0; // unchanged sample text", vm.Rows[0].Text);
+        Assert.Equal("static int value7999 = 7999; // unchanged sample text", vm.Rows[^2].Text);
+        Assert.True(allocated < 2_000_000, $"Single-character edit allocated {allocated:N0} bytes.");
+    }
+
+    [Fact]
+    public async Task IncrementalEditsMatchFullHighlightingAcrossMixedEndingsAndCommentBoundaries()
+    {
+        Directory.CreateDirectory(_root);
+        const string text = "int before;\r\nint second;\n\rclosing */ int after;\r\nint tail;\n";
+        File.WriteAllText(Path.Combine(_root, "mixed.cs"), text);
+        var vm = new FileViewViewModel(new ProjectFilesService(), _root, "mixed.cs") { AllowWorkingFileEdit = true };
+        await vm.LoadAsync();
+        var trailingRuns = vm.Rows[^2].Runs;
+        var selectedRow = vm.Rows[1];
+        vm.SelectedRow = selectedRow;
+
+        vm.WorkingText = "/* open\r\nint second;\n\rclosing */ int after;\r\nint tail;\n";
+        CheckRows(["/* open", "int second;", "", "closing */ int after;", "int tail;", ""]);
+        Assert.Contains(vm.Rows[1].Runs, run => run.Kind == SpanKind.Comment);
+        Assert.Same(trailingRuns, vm.Rows[^2].Runs);
+        Assert.Same(selectedRow, vm.Rows[1]);
+
+        vm.WorkingText = "/* open\r\ninserted\rint second;\n\rclosing */ int after;\r\nint tail;";
+        CheckRows(["/* open", "inserted", "int second;", "", "closing */ int after;", "int tail;"]);
+
+        vm.ShowWhitespace = true;
+        vm.WorkingText = "int before;\r\n\rclosing */ int after;\r\nint tail;\r";
+        CheckRows(["int before;", "", "closing */ int after;", "int tail;", ""]);
+
+        vm.SyntaxHighlighting = false;
+        vm.WorkingText = "/* open\r\ntext";
+        CheckRows(["/* open", "text"]);
+        vm.WorkingText = "";
+        CheckRows([""]);
+
+        void CheckRows(string[] lines)
+        {
+            var tokens = SyntaxHighlighter.HighlightLines(lines, vm.SyntaxHighlighting ? Languages.ForPath("mixed.cs") : null);
+            Assert.Equal(lines, vm.Rows.Select(row => row.Text));
+            Assert.Equal(Enumerable.Range(1, lines.Length), vm.Rows.Select(row => row.Number));
+            for (var i = 0; i < lines.Length; i++)
+                Assert.Equal(RunBuilder.Build(lines[i], tokens[i], null, null, vm.ShowWhitespace), vm.Rows[i].Runs);
+        }
+    }
+
+    [Fact]
+    public async Task IncrementalEditsRemapSavedGitAnnotationsWhenLinesMove()
+    {
+        Directory.CreateDirectory(_root);
+        const string file = "annotated.cs";
+        const string saved = "int first;\nint changed;\nint last;\n";
+        var path = Path.Combine(_root, file);
+        TestGit.Run(_root, "init", "-b", "main");
+        TestGit.Commit(_root, "initial", "Tester", DateTime.Now, file, "int first;\nint middle;\nint last;\n");
+        File.WriteAllText(path, saved);
+        var git = new GitService();
+        var vm = new FileViewViewModel(new ProjectFilesService(), _root, file,
+            readWorkingDiff: token => git.GetWorkingFilePreviewDiffAsync(_root, file, token))
+        {
+            AllowWorkingFileEdit = true,
+            BlameSource = new(git, _root, file)
+        };
+        await vm.LoadAsync();
+        await vm.ToggleBlameAsync();
+
+        Assert.True(vm.Rows[0].HasBlameCommit);
+        Assert.True(vm.Rows[1].IsModified);
+        var middleRuns = vm.Rows[1].Runs;
+
+        vm.WorkingText = "int draftFirst;\nint changed;\nint draftLast;\n";
+        Assert.Same(middleRuns, vm.Rows[1].Runs);
+        Assert.False(vm.Rows[1].IsModified);
+        Assert.Null(vm.Rows[1].Blame);
+
+        vm.WorkingText = "int inserted;\n" + saved;
+        Assert.False(vm.Rows[0].HasBlameCommit);
+        Assert.True(vm.Rows[1].HasBlameCommit);
+        Assert.True(vm.Rows[2].IsModified);
+        Assert.Equal(3, vm.Rows[2].Number);
+    }
+
     [AvaloniaFact]
-    public async Task WorkingDiffEditsRightSide_AndSavesToDiskWithoutStaging()
+    public async Task SavingAnEmptyWorkingFileShowsItsDeletionMarker()
+    {
+        var repo = TestGit.CreateRepository(_root, "repo");
+        var git = new GitService();
+        var vm = new FileViewViewModel(new ProjectFilesService(), repo, "file.txt",
+            readWorkingDiff: token => git.GetWorkingFilePreviewDiffAsync(repo, "file.txt", token))
+        {
+            AllowWorkingFileEdit = true
+        };
+        await vm.LoadAsync();
+        var view = new FileContentView { DataContext = vm };
+        var window = new Window { Width = 640, Height = 400, Content = view };
+        window.Show();
+        try
+        {
+            Assert.False(vm.HasDeletionInEmptyFile);
+            vm.WorkingText = "";
+            Assert.True(await vm.SaveWorkingEditAsync());
+            await UntilAsync(() => vm.HasDeletionInEmptyFile);
+            window.UpdateLayout();
+
+            var marker = Assert.Single(view.GetVisualDescendants().OfType<Button>(),
+                button => button.IsEffectivelyVisible && button.Classes.Contains("deletion-marker"));
+            Assert.Same(vm.EmptyFileDeletion, marker.Tag);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WorkingDiffEditsInPlace_AndAutosavesWithoutStaging(bool split)
     {
         Directory.CreateDirectory(_root);
         TestGit.Run(_root, "init", "-b", "main");
@@ -67,23 +200,226 @@ public sealed class WorkingFilePreviewTests : IDisposable
             owner.OpenWorkingDiff(Assert.Single(viewModel.CommitPanel.AllFiles));
             var window = Assert.Single(owner.OwnedWindows.OfType<DiffWindow>());
             var diff = Assert.IsType<DiffViewModel>(window.DataContext);
-            var edit = window.FindControl<Button>("EditWorkingFileButton")!;
-            await UntilAsync(() => edit.IsVisible);
-            edit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var editor = window.FindControl<TextBox>("WorkingEditor")!;
-            await UntilAsync(() => diff.IsEditing && editor.Text == "new\r\nlast");
+            diff.SideBySide = split;
+            await UntilAsync(() => diff.CanEditWorkingFile);
+            window.UpdateLayout();
+            Assert.True(viewModel.CommitPanel.AllFiles.Single().IsChecked);
+            var list = window.FindControl<ListBox>(split ? "SplitList" : "UnifiedList")!;
+            ClickCode("old", 0);
+            window.KeyTextInput("ignored");
+            Assert.False(editor.IsFocused);
+
+            ClickCode("new", split ? 1 : 0);
+            Assert.True(editor.IsFocused);
+            Assert.True(list.IsEffectivelyVisible);
             Assert.Equal("\r\n", editor.NewLine);
-            Assert.Contains("old", diff.BeforeText);
-            editor.Text = "edited\r\nlast";
-            var save = window.FindControl<Button>("SaveWorkingFileButton")!;
-            Assert.True(save.IsEnabled);
-            save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await UntilAsync(() => !diff.IsEditing && !diff.IsSaving);
-            Assert.Equal(encoding.GetPreamble().Concat(encoding.GetBytes("edited\r\nlast")), File.ReadAllBytes(path));
+            window.KeyPress(Key.End, RawInputModifiers.None, PhysicalKey.End, null);
+            window.KeyTextInput(" edited");
+            await UntilAsync(() => diff.Document?.Hunks.SelectMany(hunk => hunk.Lines)
+                .Any(line => line is { Kind: DiffLineKind.Added, Text: "new edited" }) == true);
+            await UntilAsync(() => File.ReadAllText(path) == "new edited\r\nlast" && !diff.IsSaving);
+
+            window.KeyTextInput(" twice");
+            await UntilAsync(() => File.ReadAllText(path) == "new edited twice\r\nlast" && !diff.IsSaving);
+            Assert.Equal(encoding.GetPreamble().Concat(encoding.GetBytes("new edited twice\r\nlast")), File.ReadAllBytes(path));
             Assert.Equal("", TestGit.TryRun(_root, "diff", "--cached", "--", "live.txt").Stdout);
+            Assert.True(viewModel.CommitPanel.AllFiles.Single().IsChecked);
+            Assert.All(diff.Selection!.Toggles, toggle => Assert.True(toggle.IsIncluded));
             Assert.Contains(diff.Document!.Hunks.SelectMany(h => h.Lines), line => line.Kind == DiffLineKind.Added && line.Text.Contains("edited"));
+            Assert.True(editor.IsFocused);
+            DesignSnapshots.Save(window, "files", split ? "direct-diff-editor-split.png" : "direct-diff-editor-unified.png");
+
+            window.KeyTextInput(" before close");
+            window.Close();
+            await UntilAsync(() => !window.IsVisible);
+            Assert.Equal("new edited twice before close\r\nlast", File.ReadAllText(path));
+
+            void ClickCode(string text, int column)
+            {
+                var code = Assert.Single(list.GetVisualDescendants().OfType<CodeText>(), code =>
+                    code.IsEffectivelyVisible && code.SelectionColumn == column && string.Concat(code.Runs!.Select(run => run.Text)).Contains(text));
+                var point = code.TranslatePoint(new Point(8, code.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+            }
         }
         finally { owner.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task WorkingDiff_FlushesBeforeCommit()
+    {
+        var repo = TestGit.CreateRepository(_root, "repo");
+        TestGit.Commit(repo, "independent file", "Dev", DateTime.Now, "independent.txt", "original");
+        var path = Path.Combine(repo, "file.txt");
+        File.WriteAllText(path, "replacement");
+        var model = new MainWindowViewModel(new GitService(), new MemorySettingsService(new AppSettings
+        {
+            Repositories = [repo], SelectedRepository = repo
+        }));
+        var owner = new MainWindow(model);
+        owner.Show();
+        try
+        {
+            await UntilAsync(() => model.BranchTree.Count > 0);
+            model.ShowCommitPanel();
+            await model.CommitPanel.RefreshAsync();
+            owner.OpenWorkingDiff(Assert.Single(model.CommitPanel.AllFiles));
+            var window = Assert.Single(owner.OwnedWindows.OfType<DiffWindow>());
+            var diff = Assert.IsType<DiffViewModel>(window.DataContext);
+            await UntilAsync(() => diff.CanEditWorkingFile);
+            window.UpdateLayout();
+            var code = Assert.Single(window.GetVisualDescendants().OfType<CodeText>(), cell =>
+                cell.IsEffectivelyVisible && string.Concat(cell.Runs!.Select(run => run.Text)) == "replacement");
+            var point = code.TranslatePoint(new Point(4, code.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            var editor = window.FindControl<TextBox>("WorkingEditor")!;
+            Assert.True(editor.IsFocused);
+            model.CommitPanel.Message = "Save latest working edit";
+            editor.SelectionStart = 0;
+            editor.SelectionEnd = "replacement".Length;
+            window.KeyTextInput("latest");
+            Assert.True(diff.HasUnsavedEdits);
+            Assert.Equal("replacement", File.ReadAllText(path));
+            // An edit to a different file has not appeared in the user's commit selection yet.
+            File.WriteAllText(Path.Combine(repo, "independent.txt"), "external edit");
+
+            await owner.CommitAsync(push: false);
+
+            Assert.Equal("latest", TestGit.TryRun(repo, "show", "HEAD:file.txt").Stdout);
+            Assert.Equal("original", TestGit.TryRun(repo, "show", "HEAD:independent.txt").Stdout);
+            Assert.Equal("independent.txt", Assert.Single(model.CommitPanel.AllFiles).Change?.Path);
+            Assert.Equal(" M independent.txt", TestGit.TryRun(repo, "status", "--porcelain").Stdout.TrimEnd());
+        }
+        finally { owner.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task WorkingDiff_SavingAFileThatMatchesHeadRefreshesTheCommitPanel()
+    {
+        var repo = TestGit.CreateRepository(_root, "repo");
+        var path = Path.Combine(repo, "file.txt");
+        File.WriteAllText(path, "replacement");
+        var model = new MainWindowViewModel(new GitService(), new MemorySettingsService(new AppSettings
+        {
+            Repositories = [repo], SelectedRepository = repo
+        }));
+        await model.InitializeAsync();
+        model.ShowCommitPanel();
+        await model.CommitPanel.RefreshAsync();
+        // Without a window, the main-window polling timer cannot refresh the panel for this test.
+        var diff = Assert.IsType<DiffViewModel>(model.CreateWorkingDiff(Assert.Single(model.CommitPanel.AllFiles)));
+        await diff.LoadAsync();
+        diff.WorkingText = "initial";
+
+        Assert.True(await diff.SaveWorkingEditAsync());
+
+        Assert.Equal("initial", File.ReadAllText(path));
+        await UntilAsync(() => !model.CommitPanel.AllFiles.Any());
+    }
+
+    [AvaloniaFact]
+    public async Task Commit_DoesNotRequireSavingAnExcludedDraft()
+    {
+        var repo = TestGit.CreateRepository(_root, "repo");
+        TestGit.Commit(repo, "second file", "Dev", DateTime.Now, "commit.txt", "before");
+        File.WriteAllText(Path.Combine(repo, "commit.txt"), "selected edit");
+        var excludedPath = Path.Combine(repo, "file.txt");
+        File.WriteAllText(excludedPath, "excluded edit");
+        var model = new MainWindowViewModel(new GitService(), new MemorySettingsService(new AppSettings
+        {
+            Repositories = [repo], SelectedRepository = repo
+        }));
+        var owner = new MainWindow(model);
+        owner.Show();
+        DiffViewModel? diff = null;
+        try
+        {
+            await UntilAsync(() => model.BranchTree.Count > 0);
+            model.ShowCommitPanel();
+            await model.CommitPanel.RefreshAsync();
+            var excluded = Assert.Single(model.CommitPanel.AllFiles, file => file.Change?.Path == "file.txt");
+            excluded.IsChecked = false;
+            owner.OpenWorkingDiff(excluded);
+            var window = Assert.Single(owner.OwnedWindows.OfType<DiffWindow>());
+            diff = Assert.IsType<DiffViewModel>(window.DataContext);
+            await UntilAsync(() => diff.CanEditWorkingFile);
+            diff.WorkingText = "draft";
+            File.WriteAllText(excludedPath, "external write");
+            model.CommitPanel.Message = "selected only";
+
+            var committing = owner.CommitAsync(push: false);
+            await UntilAsync(() => committing.IsCompleted || window.OwnedWindows.Any());
+            var prompt = window.OwnedWindows.FirstOrDefault();
+            prompt?.Close(false);
+            await committing;
+
+            Assert.Null(prompt);
+            Assert.Equal("selected edit", TestGit.TryRun(repo, "show", "HEAD:commit.txt").Stdout);
+            Assert.Equal("external write", File.ReadAllText(excludedPath));
+            Assert.Equal("draft", diff.WorkingText);
+            Assert.True(diff.HasUnsavedEdits);
+        }
+        finally
+        {
+            if (diff is { HasUnsavedEdits: true }) await diff.DiscardWorkingEditAsync();
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task WorkingDiff_ConcurrentSaveRequestsShareTheQueuedWrite()
+    {
+        var repo = TestGit.CreateRepository(_root, "repo");
+        var path = Path.Combine(repo, "file.txt");
+        File.WriteAllText(path, "changed");
+        var head = TestGit.TryRun(repo, "rev-parse", "HEAD").Stdout.Trim();
+        var model = new DiffViewModel(new GitService(), repo,
+            new DiffRequest(head, new ChangedFile(ChangeKind.Modified, "file.txt"), WorkingTree: true), "HEAD")
+        {
+            AllowWorkingFileEdit = true
+        };
+        await model.LoadAsync();
+        Assert.True(model.CanEditWorkingFile);
+
+        // Hold the writer so all callers reach the same in-flight save before it completes.
+        var gate = Assert.IsType<SemaphoreSlim>(typeof(WorkingFileEdit).GetField("SaveGate", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null));
+        await gate.WaitAsync(TestContext.Current.CancellationToken);
+        Task<bool>[] requests;
+        try
+        {
+            model.WorkingText = "first save";
+            var first = model.SaveWorkingEditAsync();
+            model.WorkingText = "queued save";
+            requests = [first, model.SaveWorkingEditAsync(), model.SaveWorkingEditAsync()];
+        }
+        finally { gate.Release(); }
+
+        Assert.All(await Task.WhenAll(requests), saved => Assert.True(saved));
+        Assert.Null(model.ActionError);
+        Assert.Equal("queued save", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void LiveDiffKeepsSeparatedHunksAndWorkingLineNumbers()
+    {
+        var before = Enumerable.Range(1, 28).Select(i => $"line {i}").ToArray();
+        var after = before.ToList();
+        after[1] = "replacement";
+        after.Insert(25, "inserted");
+        var request = new DiffRequest(DiffRequest.EmptyTree, new ChangedFile(ChangeKind.Modified, "live.txt"), WorkingTree: true);
+
+        var document = LiveWorkingDiff.Build(before, beforeEndsWithNewline: true, string.Join('\n', after) + "\n", request, default);
+
+        Assert.Equal(2, document.Hunks.Count);
+        var replacement = Assert.Single(document.Hunks[0].Lines, line => line.Kind == DiffLineKind.Added);
+        Assert.Equal((2, "replacement"), (replacement.NewNumber, replacement.Text));
+        var insertion = Assert.Single(document.Hunks[1].Lines, line => line.Kind == DiffLineKind.Added);
+        Assert.Equal((26, "inserted"), (insertion.NewNumber, insertion.Text));
+        Assert.Contains(document.Hunks[1].Lines, line => line is { OldNumber: 26, NewNumber: 27, Text: "line 26" });
+        Assert.Contains(document.Hunks[1].Lines, line => line is { OldNumber: null, NewNumber: 30, Text: "" });
     }
 
     [Fact]
@@ -123,6 +459,8 @@ public sealed class WorkingFilePreviewTests : IDisposable
         }), watchers: new FakeWatcherFactory());
         var owner = new MainWindow(model) { Width = 1024, Height = 700 };
         owner.Show();
+        TextBox? editor = null;
+        string? original = null;
         try
         {
             await UntilAsync(() => model.Log.Rows.Count > 0 && model.Members.Count == 2);
@@ -155,8 +493,37 @@ public sealed class WorkingFilePreviewTests : IDisposable
                 return list.GetVisualDescendants().OfType<ListBoxItem>().Any(row => row.IsSelected && row.DataContext == model.WorkingFile.SelectedRow);
             });
             DesignSnapshots.Save(owner, "files", "commit-diff-file-revealed.png");
+
+            var activeFile = model.WorkingFile;
+            var code = Assert.Single(list.GetRealizedContainers().OfType<ListBoxItem>().Single(row => row.IsSelected)
+                .GetVisualDescendants().OfType<CodeText>());
+            var codePoint = code.TranslatePoint(new Point(1, code.Bounds.Height / 2), owner)!.Value;
+            owner.MouseDown(codePoint, MouseButton.Left);
+            owner.MouseUp(codePoint, MouseButton.Left);
+            editor = Assert.IsType<TextBox>(preview.FindControl<TextBox>("WorkingEditor"));
+            await UntilAsync(() => editor.IsFocused);
+            original = editor.Text!;
+            var draft = original + editor.NewLine + "draft";
+            activeFile.WorkingText = draft;
+            editor.CaretIndex = 0;
+
+            owner.OpenWorkingDiff(target);
+            var secondDiff = Assert.Single(owner.OwnedWindows.OfType<DiffWindow>());
+            var secondModel = Assert.IsType<DiffViewModel>(secondDiff.DataContext);
+            await UntilAsync(() => secondModel.Document is not null);
+            secondModel.NextChange();
+            secondDiff.FindControl<Button>("GoToProjectFileButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await UntilAsync(() => !secondDiff.IsVisible);
+
+            Assert.Same(activeFile, model.WorkingFile);
+            Assert.Equal(draft, editor.Text);
+            Assert.Equal(draft.IndexOf("worker working change", StringComparison.Ordinal), editor.CaretIndex);
         }
-        finally { owner.Close(); }
+        finally
+        {
+            model.WorkingFile?.EndWorkingEdit();
+            owner.Close();
+        }
     }
 
     private static async Task UntilAsync(Func<bool> condition)

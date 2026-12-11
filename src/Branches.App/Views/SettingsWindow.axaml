@@ -75,10 +75,13 @@
       <StackPanel Spacing="{StaticResource GapActions}">
         <TextBlock Text="{l:T settings.language}" Classes="title" />
         <Grid ColumnDefinitions="*,Auto">
-          <ComboBox x:Name="LanguageBox" ItemsSource="{Binding LanguageChoices}" SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+          <ComboBox x:Name="LanguageBox" ItemsSource="{Binding LanguageChoices}" SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}"
+                    IsEnabled="{Binding !RestartCommand.IsRunning}" HorizontalAlignment="Stretch" />
           <Button Grid.Column="1" Margin="{StaticResource GapLeftActions}" Classes="primary" Content="{l:T settings.restart}" Command="{Binding RestartCommand}" IsVisible="{Binding NeedsRestart}" />
         </Grid>
         <TextBlock Text="{l:T settings.restartHint}" IsVisible="{Binding NeedsRestart}" Classes="secondary small" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding LanguageSaveError}" IsVisible="{Binding HasLanguageSaveError}" Classes="small"
+                   Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" />
       </StackPanel>
     </Border>
 

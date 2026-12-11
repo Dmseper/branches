@@ -45,11 +45,13 @@ public sealed class HunkSelection(IReadOnlyCollection<int>? initial, Action<Hunk
     internal void Reset(int count, string? fingerprint)
     {
         if (Toggles.Count == count && Fingerprint == fingerprint) return;
-        var outdated = Fingerprint is not null && Fingerprint != fingerprint;
         var previous = Toggles.Count > 0 ? Selected : Initial;
+        if (Toggles.Count > 0 && previous?.Count == Toggles.Count) previous = null;
+        var outdatedPartial = Fingerprint is not null && Fingerprint != fingerprint && previous is { Count: > 0 };
+        Initial = outdatedPartial ? [] : previous;
         Fingerprint = fingerprint;
-        Toggles = Enumerable.Range(0, count).Select(i => new HunkToggle(i, !outdated && (previous?.Contains(i) ?? true), OnToggleChanged)).ToList();
-        if (outdated) changed(this);
+        Toggles = Enumerable.Range(0, count).Select(i => new HunkToggle(i, Initial?.Contains(i) ?? true, OnToggleChanged)).ToList();
+        if (outdatedPartial) changed(this);
     }
 
     private void OnToggleChanged()
@@ -63,116 +65,18 @@ public sealed partial class DiffViewModel : ObservableObject
     private readonly IGitFilePreviewReader _git;
     private readonly string _repositoryPath;
     private readonly PreviewLoadRequest _loading = new();
+    private DiffRowBuilder.Projection? _rowProjection;
     private IReadOnlyList<int> _changeStarts = [];
     private int _currentChange = -1;
 
     private readonly Action<ChangedFile, int>? _openInIde;
-    private WorkingFileEdit? _workingFile;
-
     internal bool AllowWorkingFileEdit { get; init; }
-    public bool CanEditWorkingFile => AllowWorkingFileEdit && !IsImage && Request.File.Kind != ChangeKind.Deleted
-        && !IsLoading && !IsOpeningEditor && !IsEditing && !IsSaving && !IsGoingToProjectFile && Error is null
-        && Document is { IsBinary: false, IsTooLarge: false };
     internal Func<int, Task<bool>>? GoToProjectFile { get; init; }
     public bool HasProjectFile => GoToProjectFile is not null && Request.File.Kind != ChangeKind.Deleted;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanEditWorkingFile))]
     private bool isGoingToProjectFile;
-    public bool HasUnsavedEdits => _workingFile is { } file && WorkingText != file.Text;
-    public bool CanSaveWorkingFile => IsEditing && HasUnsavedEdits && !IsSaving;
-    public bool ShowDiff => !IsEditing;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanEditWorkingFile))]
-    private bool isOpeningEditor;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanEditWorkingFile))]
-    [NotifyPropertyChangedFor(nameof(CanSaveWorkingFile))]
-    [NotifyPropertyChangedFor(nameof(ShowDiff))]
-    [NotifyPropertyChangedFor(nameof(ShowSplit))]
-    [NotifyPropertyChangedFor(nameof(ShowUnified))]
-    [NotifyPropertyChangedFor(nameof(Message))]
-    private bool isEditing;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSaveWorkingFile))]
-    [NotifyPropertyChangedFor(nameof(CanEditWorkingFile))]
-    private bool isSaving;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSaveWorkingFile))]
-    private string workingText = "";
-
-    [ObservableProperty]
-    private string beforeText = "";
-
-    public string WorkingNewLine { get; private set; } = "\n";
-    internal int EditStartLine { get; private set; }
-
-    internal async Task BeginWorkingEditAsync(CancellationToken token)
-    {
-        if (!CanEditWorkingFile) return;
-        EditStartLine = TargetLine();
-        IsOpeningEditor = true;
-        ActionError = null;
-        try
-        {
-            var working = await WorkingFileEdit.OpenAsync(_repositoryPath, Request.File.Path, token);
-            var before = Request.Untracked || Request.File.Kind == ChangeKind.Added || Request.CommitHash == DiffRequest.EmptyTree
-                ? null : await _git.GetFileContentAsync(_repositoryPath, Request.CommitHash, Request.File.OldPath ?? Request.File.Path,
-                    cancellationToken: token);
-            token.ThrowIfCancellationRequested();
-            _workingFile = working;
-            WorkingText = working.Text;
-            var newline = working.Text.IndexOf('\n');
-            WorkingNewLine = newline > 0 && working.Text[newline - 1] == '\r' ? "\r\n" : "\n";
-            OnPropertyChanged(nameof(WorkingNewLine));
-            BeforeText = before switch
-            {
-                null => L.T("image.absent"),
-                { IsBinary: true } => L.T("fileView.binaryFileContentsCannot"),
-                { IsTooLarge: true } => L.T("fileView.fileTooLargeView"),
-                _ => string.Join('\n', before.Lines)
-            };
-            IsEditing = true;
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or GitOperationException or ArgumentException)
-        {
-            ActionError = ex is GitOperationException git ? GitErrorFormatter.Describe(git).Title : ex.Message;
-        }
-        finally { IsOpeningEditor = false; }
-    }
-
-    internal async Task SaveWorkingEditAsync()
-    {
-        if (!CanSaveWorkingFile || _workingFile is not { } file) return;
-        IsSaving = true;
-        ActionError = null;
-        try
-        {
-            await file.SaveAsync(WorkingText);
-            EndWorkingEdit();
-            await LoadAsync();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            ActionError = ex.Message;
-        }
-        finally { IsSaving = false; }
-    }
-
-    internal void EndWorkingEdit()
-    {
-        IsEditing = false;
-        _workingFile = null;
-        WorkingText = "";
-        BeforeText = "";
-        ActionError = null;
-    }
-
     public DiffViewModel(IGitFilePreviewReader git, string repositoryPath, DiffRequest request, string commitTitle, Action<ChangedFile, int>? openInIde = null)
     {
         _git = git;
@@ -204,7 +108,7 @@ public sealed partial class DiffViewModel : ObservableObject
 
     internal async Task<bool> GoToProjectFileAsync()
     {
-        if (!HasProjectFile || IsGoingToProjectFile || IsOpeningEditor || IsEditing || GoToProjectFile is not { } navigate) return false;
+        if (!HasProjectFile || IsGoingToProjectFile || GoToProjectFile is not { } navigate) return false;
         IsGoingToProjectFile = true;
         ActionError = null;
         try
@@ -240,12 +144,14 @@ public sealed partial class DiffViewModel : ObservableObject
     /// <summary>
     /// Block checkboxes appear in the normal diff view: Whole file and Ignore whitespace produce different blocks from those in the commit.
     /// </summary>
-    public bool CanSelectHunks => !IsImage && Selection is not null && !FullFile && !IgnoreWhitespace;
+    public bool CanSelectHunks => HasHunkSelectionLayout && !_showingDraftDiff;
+    private bool HasHunkSelectionLayout => !IsImage && Selection is not null && !FullFile && !IgnoreWhitespace;
     public string Title { get; }
     public string CommitTitle { get; }
 
     public BulkObservableCollection<DiffRow> UnifiedRows { get; } = new();
     public BulkObservableCollection<DiffRow> SplitRows { get; } = new();
+    internal event Action<DiffRow>? RowNavigationRequested;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowUnified))]
@@ -298,14 +204,14 @@ public sealed partial class DiffViewModel : ObservableObject
     public ImagePreviewViewModel Images { get; } = new();
     public bool HasError => Error is not null;
     public bool ShowContent => !IsImage && Document is { IsBinary: false, IsTooLarge: false, IsEmpty: false } && Error is null;
-    public bool ShowUnified => ShowDiff && ShowContent && !SideBySide;
-    public bool ShowSplit => ShowDiff && ShowContent && SideBySide;
+    public bool ShowUnified => ShowContent && !SideBySide;
+    public bool ShowSplit => ShowContent && SideBySide;
     public int ChangeCount => _changeStarts.Count;
 
     public string Summary => Document is { } d && !d.IsBinary && !d.IsTooLarge ? $"+{d.Added} −{d.Removed}" : "";
 
     /// <summary>Text replacing the diff: binary, too large, empty, or loading.</summary>
-    public string? Message => IsEditing || IsImage || Error is not null ? null
+    public string? Message => IsImage || Error is not null ? null
         : IsLoading && Document is null ? L.T("common.loading")
         : Document is null ? null
         : Document.IsBinary ? L.T("diff.binaryFileContentsCannot")
@@ -329,9 +235,9 @@ public sealed partial class DiffViewModel : ObservableObject
     }
 
     // Highlighting and whitespace display affect only row presentation; no new git query is needed.
-    partial void OnShowWhitespaceChanged(bool value) => RebuildRows();
+    partial void OnShowWhitespaceChanged(bool value) => RebuildRows(preservePosition: true);
 
-    partial void OnSyntaxHighlightingChanged(bool value) => RebuildRows();
+    partial void OnSyntaxHighlightingChanged(bool value) => RebuildRows(preservePosition: true);
 
     private bool _copyingDisplayOptions;
 
@@ -353,15 +259,22 @@ public sealed partial class DiffViewModel : ObservableObject
 
     public async Task LoadAsync()
     {
+        _closed = false;
         using var request = _loading.Begin();
         IsLoading = true;
         Error = null;
 
         try
         {
+            if (HasUnsavedEdits || IsSaving)
+            {
+                await RefreshDraftDiffAsync();
+                return;
+            }
             if (IsImage)
             {
                 Document = null;
+                _rowProjection = null;
                 UnifiedRows.ReplaceAll([]); SplitRows.ReplaceAll([]);
                 var images = await _git.GetImageDiffContentAsync(_repositoryPath, Request, request.Token);
                 if (!_loading.IsCurrent(request)) return;
@@ -371,8 +284,8 @@ public sealed partial class DiffViewModel : ObservableObject
             // A supplied diff (shelved changes) is not read from git; Whole file and Ignore whitespace are unavailable for it.
             var result = Preloaded ?? await _git.GetDiffAsync(_repositoryPath, Request, request.Token);
             if (!_loading.IsCurrent(request)) return;
-            Document = result;
-            RebuildRows();
+            await PrepareWorkingEditAsync(result, request.Token);
+            if (_loading.IsCurrent(request)) await PresentDiskDiffAsync(result, request.Token);
         }
         catch (OperationCanceledException)
         {
@@ -382,6 +295,7 @@ public sealed partial class DiffViewModel : ObservableObject
             if (!_loading.IsCurrent(request)) return;
             Error = ex is GitOperationException git ? GitErrorFormatter.Describe(git).Title : ex.Message;
             Document = null;
+            _rowProjection = null;
             UnifiedRows.ReplaceAll([]);
             SplitRows.ReplaceAll([]);
         }
@@ -395,57 +309,129 @@ public sealed partial class DiffViewModel : ObservableObject
     public void CancelLoading()
     {
         _loading.Cancel();
+        _draftDiffs.Cancel();
+        _rowProjection = null;
+        _closed = true;
         IsLoading = false;
         Images.Clear();
     }
 
-    /// <summary>Assigns checkboxes to block header rows in order.</summary>
-    private static IReadOnlyList<DiffRow> WithToggles(IReadOnlyList<DiffRow> rows, HunkSelection selection)
+    /// <summary>Assigns checkboxes to saved patch headers and reserves their space while a draft is displayed.</summary>
+    private static IReadOnlyList<DiffRow> WithToggles(IReadOnlyList<DiffRow> rows, HunkSelection? selection)
     {
         var index = 0;
-        return rows.Select(r => r.IsHunk && index < selection.Count ? r with { Toggle = selection.Toggles[index++] } : r).ToList();
+        return rows.Select(row =>
+        {
+            if (!row.IsHunk) return row;
+            if (selection is null) return row with { ReserveToggleSlot = true };
+            return index < selection.Count ? row with { Toggle = selection.Toggles[index++] } : row;
+        }).ToList();
     }
 
-    private void RebuildRows()
+    private DiffRenderOptions RenderOptions() => new(SyntaxHighlighting ? Languages.ForPath(Request.File.Path) : null, ShowWhitespace);
+
+    private void RebuildRows(int? workingLine = null, DiffRowBuilder.Projection? rendered = null, bool preservePosition = false)
     {
         if (Document is not { } result) return;
-        var options = new DiffRenderOptions(SyntaxHighlighting ? Languages.ForPath(Request.File.Path) : null, ShowWhitespace);
-        var (unified, split) = DiffRowBuilder.Both(result, options);
-        if (CanSelectHunks)
+        var activeWorkingLine = CanMapWorkingRows ? ReadActiveWorkingLine?.Invoke() : null;
+        var options = RenderOptions();
+        if (_workingFile is null) _rowProjection = null;
+        else _rowProjection = rendered?.Options == options ? rendered : DiffRowBuilder.Project(result, options, _rowProjection);
+        var (unified, split) = _rowProjection is { } projection ? (projection.Unified, projection.Split) : DiffRowBuilder.Both(result, options);
+        if (HasHunkSelectionLayout)
         {
-            Selection!.Reset(result.Hunks.Count, result.PatchFingerprint);
-            unified = WithToggles(unified, Selection);
-            split = WithToggles(split, Selection);
+            var selection = CanSelectHunks ? Selection : null;
+            selection?.Reset(result.Hunks.Count, result.PatchFingerprint);
+            unified = WithToggles(unified, selection);
+            split = WithToggles(split, selection);
+        }
+        if (RetainWorkingContext(result, activeWorkingLine) is { } context)
+        {
+            var (contextUnified, contextSplit) = DiffRowBuilder.Both(new DiffDocument(false, [context.Context]), options);
+            unified = InsertContextRows(unified, contextUnified, context.BeforeHunk);
+            split = InsertContextRows(split, contextSplit, context.BeforeHunk);
         }
         OnPropertyChanged(nameof(CanSelectHunks));
-        UnifiedRows.ReplaceAll(unified);
-        SplitRows.ReplaceAll(split);
-        ResetChangeNavigation(SideBySide ? split : unified);
+        var replacedUnified = PublishRows(UnifiedRows, unified, rendered is not null);
+        var replacedSplit = PublishRows(SplitRows, split, rendered is not null);
+        ResetChangeNavigation(SideBySide ? SplitRows : UnifiedRows, activeWorkingLine ?? workingLine,
+            preserveSelection: SideBySide ? replacedSplit : replacedUnified);
+        if (!preservePosition && CurrentRow is { } row) RowNavigationRequested?.Invoke(row);
+    }
+
+    private static bool PublishRows(BulkObservableCollection<DiffRow> displayed, IReadOnlyList<DiffRow> rows, bool draft)
+    {
+        if (draft && displayed.Count == rows.Count)
+        {
+            // Local character edits should keep the virtualized containers for the rest of the file.
+            // Use one reset for widespread changes, where individual notifications cost more.
+            Span<int> replacements = stackalloc int[8];
+            var count = 0;
+            var index = 0;
+            for (; index < rows.Count; index++)
+            {
+                if (SameRow(displayed[index], rows[index])) continue;
+                if (count == replacements.Length) break;
+                replacements[count++] = index;
+            }
+            if (index == rows.Count && count > 0)
+            {
+                foreach (var replacement in replacements[..count]) displayed[replacement] = rows[replacement];
+                return true;
+            }
+        }
+        // Also wake up the editor's row-to-text mapping when a draft has the same visible contents.
+        displayed.ReplaceAll(rows);
+        return false;
+    }
+
+    private static bool SameRow(DiffRow first, DiffRow second) => ReferenceEquals(first, second)
+        || (first.HunkHeader == second.HunkHeader && first.Line == second.Line && first.Toggle == second.Toggle
+            && first.ReserveToggleSlot == second.ReserveToggleSlot
+            && SameCell(first.Left, second.Left) && SameCell(first.Right, second.Right) && SameRuns(first.Runs, second.Runs));
+
+    private static bool SameCell(DiffCell? first, DiffCell? second) => ReferenceEquals(first, second)
+        || (first is not null && second is not null && first.Kind == second.Kind && first.Number == second.Number
+            && first.Text == second.Text && first.NoNewlineAtEnd == second.NoNewlineAtEnd && SameRuns(first.Runs, second.Runs));
+
+    private static bool SameRuns(IReadOnlyList<TextRun>? first, IReadOnlyList<TextRun>? second) => ReferenceEquals(first, second)
+        || (first is not null && second is not null && first.SequenceEqual(second));
+
+    private static IReadOnlyList<DiffRow> InsertContextRows(IReadOnlyList<DiffRow> rows, IReadOnlyList<DiffRow> context, int beforeHunk)
+    {
+        var index = 0;
+        for (; index < rows.Count; index++)
+            if (rows[index].IsHunk && beforeHunk-- == 0) break;
+        return [.. rows.Take(index), .. context.Skip(1), .. rows.Skip(index)];
     }
 
     partial void OnSideBySideChanged(bool value)
     {
         // The two modes have different row counts, so recalculate change blocks for the current mode.
         ResetChangeNavigation(value ? SplitRows : UnifiedRows);
+        if (CurrentRow is { } row) RowNavigationRequested?.Invoke(row);
     }
 
-    private void ResetChangeNavigation(IReadOnlyList<DiffRow> rows)
+    private void ResetChangeNavigation(IReadOnlyList<DiffRow> rows, int? workingLine = null, bool preserveSelection = false)
     {
+        var previousCount = _changeStarts.Count;
         _changeStarts = DiffRowBuilder.ChangeStarts(rows);
         _currentChange = -1;
-        CurrentRow = null;
-        if (InitialLine is { } line)
+        if (!preserveSelection) CurrentRow = null;
+        DiffRow? current = null;
+        if ((workingLine ?? InitialLine) is { } line)
         {
             for (var i = 0; i < rows.Count; i++)
             {
                 var row = rows[i];
                 if ((row.Right?.Number ?? row.Line?.NewNumber) != line) continue;
                 while (_currentChange + 1 < _changeStarts.Count && _changeStarts[_currentChange + 1] <= i) _currentChange++;
-                CurrentRow = row;
+                current = row;
                 break;
             }
         }
-        OnPropertyChanged(nameof(ChangeCount));
+        CurrentRow = current;
+        if (_changeStarts.Count != previousCount) OnPropertyChanged(nameof(ChangeCount));
     }
 
     /// <summary>F7: next change block, wrapping around.</summary>

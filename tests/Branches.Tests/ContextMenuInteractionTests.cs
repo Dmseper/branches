@@ -260,7 +260,8 @@ public sealed class ContextMenuInteractionTests
             await vm.CommitPanel.RefreshAsync(); DesignSystemTests.Settle(window);
             var restored = tree.SelectedItems.OfType<ChangeNodeViewModel>().ToArray();
             Assert.Equal(selected.Select(n => n.Key).Order(), restored.Select(n => n.Key).Order());
-            Assert.DoesNotContain(restored, n => selected.Contains(n)); // No detached, stale rows.
+            var currentRows = vm.CommitPanel.Nodes.SelectMany(node => new[] { node }.Concat(node.Children));
+            Assert.All(restored, row => Assert.Contains(row, currentRows));
             tree.RaiseEvent(new ContextRequestedEventArgs()); DesignSystemTests.Settle(window);
             Assert.True(panel.FindControl<ContextMenu>("ChangesMenu")!.IsOpen);
             Assert.True(panel.FindControl<MenuItem>("DeleteUntrackedItem")!.IsEnabled);
@@ -270,6 +271,7 @@ public sealed class ContextMenuInteractionTests
             await vm.CommitPanel.RefreshAsync(); DesignSystemTests.Settle(window);
             var remaining = tree.SelectedItems.OfType<ChangeNodeViewModel>().ToArray();
             Assert.DoesNotContain(remaining, n => n.Change?.Path == "new.txt");
+            Assert.All(remaining, row => Assert.Contains(row, currentRows));
             if (selection == "file") Assert.Empty(remaining);
             if (selection == "multiple") Assert.Equal("keep.txt", Assert.Single(remaining).Change!.Path);
         }

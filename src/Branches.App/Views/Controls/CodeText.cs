@@ -2,6 +2,7 @@ using Avalonia;
 using Branches.App.Styles;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Branches.App.Highlight;
@@ -12,6 +13,9 @@ namespace Branches.App.Views.Controls;
 /// <summary>Code text with syntax highlighting and highlighting of changed spans within a diff line.</summary>
 public sealed class CodeText : TextBlock
 {
+    private (int Start, int Length, bool LineBreak) _selection;
+    private int? _caret;
+
     public static readonly StyledProperty<IReadOnlyList<TextRun>?> RunsProperty =
         AvaloniaProperty.Register<CodeText, IReadOnlyList<TextRun>?>(nameof(Runs));
 
@@ -37,6 +41,63 @@ public sealed class CodeText : TextBlock
     {
         get => GetValue(RunsProperty);
         set => SetValue(RunsProperty, value);
+    }
+
+    public int SelectionColumn { get; set; }
+
+    internal void ShowSelection(int start, int length, bool lineBreak)
+    {
+        var selection = (start, length, lineBreak);
+        if (_selection == selection) return;
+        _selection = selection;
+        InvalidateVisual();
+    }
+
+    internal void ShowCaret(int? offset)
+    {
+        if (_caret == offset) return;
+        _caret = offset;
+        InvalidateVisual();
+    }
+
+    internal Rect GetCaretBounds(int offset)
+    {
+        var padding = UseLayoutRounding ? LayoutHelper.RoundLayoutThickness(Padding, LayoutHelper.GetLayoutScale(this)) : Padding;
+        var overflow = Math.Min(0, Bounds.Height - TextLayout.Height);
+        var top = VerticalAlignment switch
+        {
+            VerticalAlignment.Center => padding.Top + overflow / 2,
+            VerticalAlignment.Bottom => padding.Top + overflow,
+            _ => padding.Top,
+        };
+        return GetCaretBounds(offset, new Point(padding.Left, top));
+    }
+
+    protected override void RenderTextLayout(DrawingContext context, Point origin)
+    {
+        base.RenderTextLayout(context, origin);
+        var (start, length, lineBreak) = _selection;
+        if (length != 0 || lineBreak)
+        {
+            var brush = DesignResources.Get<IBrush>("AccentFillBrush");
+            using var opacity = context.PushOpacity(0.35);
+            foreach (var bounds in TextLayout.HitTestTextRange(start, length))
+                context.FillRectangle(brush, bounds.Translate((Vector)origin));
+            if (lineBreak)
+            {
+                var end = TextLayout.HitTestTextPosition(start + length);
+                context.FillRectangle(brush, new Rect(origin.X + end.X, origin.Y + end.Y, end.Height / 2, end.Height));
+            }
+        }
+        if (_caret is { } offset)
+            context.FillRectangle(DesignResources.Get<IBrush>("AccentTextBrush"), GetCaretBounds(offset, origin));
+    }
+
+    private Rect GetCaretBounds(int offset, Point origin)
+    {
+        var position = TextLayout.HitTestTextPosition(offset);
+        return new Rect(origin.X + position.X, origin.Y + position.Y,
+            DesignResources.Get<double>("HairlineSize"), position.Height);
     }
 
     private void Rebuild()

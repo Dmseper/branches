@@ -1,9 +1,11 @@
+using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
@@ -20,6 +22,182 @@ public sealed class DesignMenuTests
 {
     public static IEnumerable<object[]> Variants => new[] { "ru", "en", "de", "es", "zh" }
         .SelectMany(language => new[] { false, true }.Select(compact => new object[] { language, compact }));
+
+    [AvaloniaFact]
+    public async Task RepositoryPickerMovesClickedProjectsToTheTopAndRemembersTheirOrder()
+    {
+        var folder = Directory.CreateTempSubdirectory("branches-picker-");
+        var settingsPath = Path.Combine(folder.FullName, "settings.json");
+        var settings = new JsonSettingsService(settingsPath);
+        var airlife = Path.Combine(folder.FullName, "airlife");
+        var rfs = Path.Combine(folder.FullName, "rfs");
+        var robert = Path.Combine(folder.FullName, "robert");
+        var zoomed = Path.Combine(folder.FullName, "zoomed");
+        await settings.SaveAsync(new AppSettings
+        {
+            Repositories = [airlife, rfs, robert, zoomed],
+            SelectedRepository = airlife,
+            CloseToTray = false
+        });
+
+        var vm = new MainWindowViewModel(new FakeGitService(), settings);
+        var window = new MainWindow(vm) { Width = 1024, Height = 640 };
+        try
+        {
+            window.Show();
+            await WaitForProjectAsync(airlife);
+
+            var button = window.FindControl<Button>("RepoButton")!;
+            var list = window.FindControl<ListBox>("RepositoryList")!;
+            var flyout = button.Flyout!;
+            flyout.ShowAt(button);
+            DesignSystemTests.Settle(window);
+            ClickProject(2);
+            await WaitForProjectAsync(robert);
+            Assert.False(flyout.IsOpen);
+
+            flyout.ShowAt(button);
+            DesignSystemTests.Settle(window);
+            Assert.Equal([robert, airlife, rfs, zoomed], list.Items.Cast<RepositoryItemViewModel>().Select(repo => repo.Path));
+            Assert.Equal(0, list.SelectedIndex);
+            ClickProject(2);
+            await WaitForProjectAsync(rfs);
+
+            flyout.ShowAt(button);
+            DesignSystemTests.Settle(window);
+            Assert.Equal([rfs, robert, airlife, zoomed], list.Items.Cast<RepositoryItemViewModel>().Select(repo => repo.Path));
+            Assert.Equal(0, list.SelectedIndex);
+            SavePopup(list, "repositories-recent.png");
+            flyout.Hide();
+
+            var reopened = new MainWindowViewModel(new FakeGitService(), new JsonSettingsService(settingsPath));
+            await reopened.InitializeAsync();
+            Assert.Equal([rfs, robert, airlife, zoomed], reopened.Repositories.Select(repo => repo.Path));
+            Assert.Equal(rfs, reopened.SelectedRepository?.Path);
+
+            void ClickProject(int index)
+            {
+                var row = Assert.IsType<ListBoxItem>(list.ContainerFromIndex(index));
+                var popup = TopLevel.GetTopLevel(row)!;
+                var point = row.TranslatePoint(new Point(20, row.Bounds.Height / 2), popup)!.Value;
+                popup.MouseDown(point, MouseButton.Left);
+                if (flyout.IsOpen) popup.MouseUp(point, MouseButton.Left);
+                else window.MouseUp(default, MouseButton.Left);
+            }
+
+            async Task WaitForProjectAsync(string path)
+            {
+                for (var i = 0; i < 300 && (vm.SelectedRepository?.Path != path || !vm.HasCommits || vm.IsBusy); i++)
+                    await Task.Delay(10);
+                Assert.Equal(path, vm.SelectedRepository?.Path);
+                Assert.True(vm.HasCommits);
+                Assert.False(vm.IsBusy);
+            }
+        }
+        finally
+        {
+            window.Close();
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RepositoryPickerPinsProjectsWithoutOpeningThemAndRestoresRecentOrderWhenUnpinned()
+    {
+        var folder = Directory.CreateTempSubdirectory("branches-pins-");
+        var settingsPath = Path.Combine(folder.FullName, "settings.json");
+        var settings = new JsonSettingsService(settingsPath);
+        var airlife = Path.Combine(folder.FullName, "airlife");
+        var rfs = Path.Combine(folder.FullName, "rfs");
+        var robert = Path.Combine(folder.FullName, "robert");
+        var zoomed = Path.Combine(folder.FullName, "zoomed");
+        await settings.SaveAsync(new AppSettings
+        {
+            Repositories = [airlife, rfs, robert, zoomed],
+            SelectedRepository = airlife,
+            CloseToTray = false
+        });
+        var vm = new MainWindowViewModel(new FakeGitService(), settings);
+        var window = new MainWindow(vm) { Width = 1024, Height = 640 };
+        try
+        {
+            window.Show();
+            await WaitForProjectAsync(airlife);
+            var button = window.FindControl<Button>("RepoButton")!;
+            var list = window.FindControl<ListBox>("RepositoryList")!;
+            var flyout = button.Flyout!;
+            OpenPicker();
+
+            Click(Pin(3));
+            Click(Pin(2));
+            Assert.True(flyout.IsOpen);
+            Assert.Equal(airlife, vm.SelectedRepository?.Path);
+            Assert.Equal([zoomed, rfs, airlife, robert], ProjectPaths());
+            Assert.True(Pin(0).IsChecked);
+            Assert.True(Pin(1).IsChecked);
+            Assert.False(Pin(2).IsChecked);
+
+            Click(Row(1));
+            await WaitForProjectAsync(rfs);
+            OpenPicker();
+            Assert.Equal([zoomed, rfs, airlife, robert], ProjectPaths());
+            Click(Row(3));
+            await WaitForProjectAsync(robert);
+            OpenPicker();
+            Assert.Equal([zoomed, rfs, robert, airlife], ProjectPaths());
+            SavePopup(list, "repositories-pinned.png");
+
+            var reopened = new MainWindowViewModel(new FakeGitService(), new JsonSettingsService(settingsPath));
+            await reopened.InitializeAsync();
+            Assert.Equal([zoomed, rfs, robert, airlife], reopened.Repositories.Select(repo => repo.Path));
+            Assert.Equal(robert, reopened.SelectedRepository?.Path);
+
+            Click(Pin(0));
+            Assert.Equal([rfs, robert, airlife, zoomed], ProjectPaths());
+            Assert.Equal(1, list.SelectedIndex);
+            Assert.False(Pin(3).IsChecked);
+            for (var i = 0; i < 300 && !(await SavedPinsAsync()).SequenceEqual([rfs]); i++)
+                await Task.Delay(10);
+            Assert.Equal([rfs], await SavedPinsAsync());
+            flyout.Hide();
+
+            IEnumerable<string> ProjectPaths() => list.Items.Cast<RepositoryItemViewModel>().Select(repo => repo.Path);
+            async Task<string[]> SavedPinsAsync() => JsonNode.Parse(await File.ReadAllTextAsync(settingsPath))!["PinnedRepositories"]!
+                .AsArray().Select(path => path!.GetValue<string>()).ToArray();
+            ListBoxItem Row(int index) => Assert.IsType<ListBoxItem>(list.ContainerFromIndex(index));
+            ToggleButton Pin(int index) => Assert.Single(Row(index).GetVisualDescendants().OfType<ToggleButton>());
+
+            void OpenPicker()
+            {
+                flyout.ShowAt(button);
+                DesignSystemTests.Settle(window);
+            }
+
+            void Click(Control control)
+            {
+                var popup = TopLevel.GetTopLevel(control)!;
+                var point = control.TranslatePoint(new Point(16, control.Bounds.Height / 2), popup)!.Value;
+                popup.MouseDown(point, MouseButton.Left);
+                if (flyout.IsOpen) popup.MouseUp(point, MouseButton.Left);
+                else window.MouseUp(default, MouseButton.Left);
+                DesignSystemTests.Settle(window);
+            }
+
+            async Task WaitForProjectAsync(string path)
+            {
+                for (var i = 0; i < 300 && (vm.SelectedRepository?.Path != path || !vm.HasCommits || vm.IsBusy); i++)
+                    await Task.Delay(10);
+                Assert.Equal(path, vm.SelectedRepository?.Path);
+                Assert.True(vm.HasCommits);
+                Assert.False(vm.IsBusy);
+            }
+        }
+        finally
+        {
+            window.Close();
+            folder.Delete(recursive: true);
+        }
+    }
 
     [AvaloniaTheory]
     [MemberData(nameof(Variants))]

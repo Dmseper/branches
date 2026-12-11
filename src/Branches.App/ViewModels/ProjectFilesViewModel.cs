@@ -81,6 +81,8 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
 
     public string? RootPath { get; private set; }
     public BulkObservableCollection<ProjectFileNodeViewModel> Rows { get; } = new();
+    internal event EventHandler? RowsChanging;
+    internal event EventHandler? RowsChanged;
     public Task SearchTask { get; private set; } = Task.CompletedTask;
     public bool IsSearch => SearchText.Trim().Length > 0;
     public bool ShowEmpty => RootPath is not null && Rows.Count == 0 && !IsLoading;
@@ -253,7 +255,7 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
         if (RootPath is not { } root || (!refresh && node.IsLoading && node.LoadEpoch == epoch)) return;
         var version = ++node.LoadVersion;
         node.LoadEpoch = epoch;
-        node.IsLoading = true;
+        node.IsLoading = !node.IsLoaded;
         node.Error = null;
         try
         {
@@ -296,9 +298,7 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
         if (IsSearch) return;
         var visible = ProjectFileRows.Visible(_root);
         foreach (var node in visible) ApplyGitStatus(node);
-        var selection = SelectedRow;
-        Rows.ReplaceAll(visible);
-        SelectedRow = selection is not null && visible.Contains(selection) ? selection : visible.FirstOrDefault();
+        UpdateVisibleRows(visible, visible.FirstOrDefault());
     }
 
     private bool ApplyGitSnapshot(ProjectFileChanges changes)
@@ -356,9 +356,7 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
             if (refreshed is not null && epoch == _epoch && version == _searchVersion)
             {
                 foreach (var row in refreshed) ApplyGitStatus(row);
-                var selection = SelectedRow;
-                Rows.ReplaceAll(ProjectFileRows.SortSearchRows(refreshed));
-                SelectedRow = selection is not null && refreshed.Contains(selection) ? selection : null;
+                UpdateVisibleRows(ProjectFileRows.SortSearchRows(refreshed), fallback: null);
             }
         }
         catch (OperationCanceledException) { }
@@ -369,6 +367,19 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
             if (ReferenceEquals(_search, cts)) _search = null;
             cts.Dispose();
         }
+    }
+
+    private void UpdateVisibleRows(IReadOnlyList<ProjectFileNodeViewModel> incoming, ProjectFileNodeViewModel? fallback)
+    {
+        if (Rows.SequenceEqual(incoming)) return;
+        var selection = SelectedRow;
+        RowsChanging?.Invoke(this, EventArgs.Empty);
+        try
+        {
+            Rows.ReplaceAll(incoming);
+            SelectedRow = selection is not null && incoming.Contains(selection) ? selection : fallback;
+        }
+        finally { RowsChanged?.Invoke(this, EventArgs.Empty); }
     }
 
     private void MergeSearchRows(List<ProjectFileNodeViewModel> batch)
