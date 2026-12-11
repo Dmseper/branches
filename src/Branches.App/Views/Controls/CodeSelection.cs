@@ -1,4 +1,3 @@
-using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
@@ -32,6 +31,7 @@ internal sealed class CodeSelection
     private IPointer? _pointer;
     private Point _lastPointerPosition;
     private Point? _contextPoint;
+    private MenuFlyout? _selectionActions;
 
     public CodeSelection(ListBox list, Func<object?, int, string?> readLine)
     {
@@ -120,6 +120,44 @@ internal sealed class CodeSelection
         return item;
     }
 
+    public void AddQuestionActions(ContextMenu menu, Func<bool> hasCurrentList, Action<bool> addQuestion)
+    {
+        MenuItem CreateItem(bool createNew)
+        {
+            var item = new MenuItem
+            {
+                Name = createNew ? "AddCodeQuestionToNew" : "AddCodeQuestion",
+                Header = createNew ? L.T("questions.addToNew") : L.T("questions.addSelection")
+            };
+            item.Click += (_, _) => addQuestion(createNew);
+            return item;
+        }
+
+        var current = CreateItem(createNew: false);
+        var create = CreateItem(createNew: true);
+        menu.Opening += (_, _) =>
+        {
+            UpdateItem(current, HasSelection && hasCurrentList());
+            UpdateItem(create, HasSelection);
+        };
+
+        void UpdateItem(MenuItem item, bool show)
+        {
+            if (!show) menu.Items.Remove(item);
+            else if (!menu.Items.Contains(item)) menu.Items.Add(item);
+        }
+
+        var flyoutCurrent = CreateItem(createNew: false);
+        _selectionActions = new MenuFlyout
+        {
+            ShowMode = FlyoutShowMode.Transient,
+            OverlayDismissEventPassThrough = true,
+            VerticalOffset = 6,
+            Items = { flyoutCurrent, CreateItem(createNew: true) }
+        };
+        _selectionActions.Opening += (_, _) => flyoutCurrent.IsVisible = hasCurrentList();
+    }
+
     public bool TryCopy(KeyEventArgs e)
     {
         if (!HasSelection || !_list.IsKeyboardFocusWithin || e.Key != Key.C || !OsPlatform.IsCommand(e.KeyModifiers)) return false;
@@ -130,6 +168,7 @@ internal sealed class CodeSelection
 
     public void Clear()
     {
+        _selectionActions?.Hide();
         if (_anchor is null && _editorCaret is null) return;
         StopDrag();
         _anchor = null;
@@ -164,18 +203,23 @@ internal sealed class CodeSelection
     private async Task CopyAsync()
     {
         if (!HasSelection || TopLevel.GetTopLevel(_list)?.Clipboard is not { } clipboard) return;
+        var text = string.Join('\n', ReadSelectedRows().Select(row => row.Text));
+        try { await clipboard.SetTextAsync(text); }
+        catch (Exception ex) { AppLog.Write(ex); }
+    }
+
+    internal IEnumerable<SelectedCodeRow> ReadSelectedRows()
+    {
+        if (!HasSelection) yield break;
         var (start, end) = Range;
-        var text = new StringBuilder();
         for (var row = start.Row; row <= end.Row; row++)
         {
-            if (_readLine(_list.ItemsView[row], _column) is not { } line) continue;
-            if (row != start.Row) text.Append('\n');
-            var left = row == start.Row ? start.Offset : 0;
-            var right = row == end.Row ? end.Offset : line.Length;
-            text.Append(line.AsSpan(left, right - left));
+            var item = _list.ItemsView[row];
+            if (_readLine(item, _column) is not { } line) continue;
+            var left = row == start.Row ? Math.Min(start.Offset, line.Length) : 0;
+            var right = row == end.Row ? Math.Min(end.Offset, line.Length) : line.Length;
+            yield return new SelectedCodeRow(item, _column, line[left..right], row < end.Row || left < right);
         }
-        try { await clipboard.SetTextAsync(text.ToString()); }
-        catch (Exception ex) { AppLog.Write(ex); }
     }
 
     private void OnPressed(object? sender, PointerPressedEventArgs e)
@@ -220,6 +264,7 @@ internal sealed class CodeSelection
         StopDrag();
         e.Handled = true;
         if (_anchor is { } anchor) SelectionCommitted?.Invoke(_column, anchor, _caret);
+        if (HasSelection) _selectionActions?.ShowAt(_list, showAtPointer: true);
     }
 
     private void StopDrag()
@@ -336,4 +381,6 @@ internal sealed class CodeSelection
     {
         public int CompareTo(CodePosition other) => Row != other.Row ? Row.CompareTo(other.Row) : Offset.CompareTo(other.Offset);
     }
+
+    internal readonly record struct SelectedCodeRow(object? Row, int Column, string Text, bool IncludesLine);
 }

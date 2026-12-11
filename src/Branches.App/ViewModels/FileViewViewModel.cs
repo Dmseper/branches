@@ -134,6 +134,9 @@ public sealed partial class FileViewViewModel : ObservableObject
 
     public string Title { get; }
     public string Subtitle { get; }
+    internal string RepositoryPath => _repositoryPath;
+    internal string QuestionRevision => _workingFiles is not null ? L.T("image.workingCopy")
+        : _fromParent ? $"{_hash}^{_parentIndex + 1}" : _hash;
     public BulkObservableCollection<CodeLineRow> Rows { get; } = new();
 
     [ObservableProperty]

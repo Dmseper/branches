@@ -8,7 +8,7 @@
   <Grid x:Name="LogPanel" RowDefinitions="Auto,Auto,*">
     <Border Grid.Row="0" Classes="cardHeader">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-        <TextBox x:Name="LogSearchBox" MinWidth="{StaticResource SearchMinWidth}" PlaceholderText="{l:T main.textHashCtrlF}"
+        <TextBox x:Name="LogSearchBox" PlaceholderText="{l:T main.textHashCtrlF}"
                  Text="{Binding Log.TextFilter, Mode=TwoWay}">
           <TextBox.InnerLeftContent>
             <Viewbox Classes="iconFrame small" Margin="{StaticResource GapLeftActions}">

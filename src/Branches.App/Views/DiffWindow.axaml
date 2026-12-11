@@ -66,7 +66,12 @@
     </Style>
   </Window.Styles>
 
-  <Grid RowDefinitions="Auto,Auto,*,Auto">
+  <Grid>
+  <Grid.ColumnDefinitions>
+    <ColumnDefinition Width="3*" />
+    <ColumnDefinition Width="{Binding #QuestionPreview.ColumnWidth}" MaxWidth="{StaticResource QuestionPanelMaxWidth}" />
+  </Grid.ColumnDefinitions>
+  <Grid RowDefinitions="Auto,Auto,*,Auto" ClipToBounds="True">
     <Border Grid.Row="0" Background="{StaticResource SurfaceBrush}" Padding="{DynamicResource PanelPadding}"
             BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}">
       <Grid ColumnDefinitions="*,Auto">
@@ -141,6 +146,7 @@
             <TextBlock Text="{l:T common.openIde}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
+        <Button Classes="flat" Click="Questions_Click" Content="{l:T questions.title}" />
       </WrapPanel>
     </Border>
 
@@ -234,5 +240,7 @@
         <TextBlock Text="{Binding ActionError}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
       </Border>
     </Grid>
+  </Grid>
+    <local:QuestionsPanel Grid.Column="1" x:Name="QuestionPreview" />
   </Grid>
 </Window>

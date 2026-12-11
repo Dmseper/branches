@@ -1,0 +1,194 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:Branches.App.Localization"
+             xmlns:vm="using:Branches.App.ViewModels"
+             xmlns:local="using:Branches.App.Views"
+             x:Class="Branches.App.Views.QuestionsPanel"
+             x:DataType="vm:QuestionHistoryViewModel">
+  <UserControl.Resources>
+    <Flyout x:Key="QuestionListOptions" Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="menu">
+      <StackPanel x:DataType="local:QuestionListMenuTarget" Classes="menu" Spacing="{StaticResource GapSmall}">
+        <Button x:Name="RenameListButton" Classes="flat menu" IsVisible="{Binding !List.IsArchived}"
+                Click="RenameList_Click" Content="{l:T branchActions.renameButton}" />
+        <Button x:Name="ArchiveListButton" Classes="flat menu" IsVisible="{Binding !List.IsArchived}"
+                Click="ArchiveList_Click" Content="{l:T questions.archiveList}" />
+        <Button x:Name="RestoreListButton" Classes="flat menu" IsVisible="{Binding List.IsArchived}"
+                Click="RestoreList_Click" Content="{l:T questions.restoreList}" />
+        <Button x:Name="CloseListButton" Classes="flat menu" IsVisible="{Binding IsCurrent}" Click="CloseList_Click" Content="{l:T questions.closeList}" />
+        <Button x:Name="DeleteListButton" Classes="flat menu" Click="DeleteList_Click" Content="{l:T questions.deleteList}"
+                Foreground="{StaticResource ErrorTextBrush}" />
+        <Separator />
+        <StackPanel Margin="{StaticResource ToolbarPadding}" Spacing="{StaticResource GapMicro}">
+          <TextBlock Text="{Binding List.CreatedLabel}" Classes="caption" Foreground="{StaticResource SecondaryTextBrush}" />
+          <TextBlock Text="{Binding List.UpdatedLabel}" Classes="caption" Foreground="{StaticResource SecondaryTextBrush}" />
+        </StackPanel>
+      </StackPanel>
+    </Flyout>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="TextBox.questionNote[IsReadOnly=False]">
+      <Setter Property="PlaceholderText" Value="{l:T questions.placeholder}" />
+    </Style>
+    <Style Selector="Border.questionsSurface:not(.workspace)">
+      <Setter Property="BorderThickness" Value="{StaticResource BorderLeft}" />
+    </Style>
+    <Style Selector="TextBlock.questionStatus">
+      <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.questionStatus.error">
+      <Setter Property="Foreground" Value="{StaticResource ErrorTextBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <Border Classes="questionsSurface" Classes.workspace="{Binding $parent[local:QuestionsPanel].IsWorkspace}"
+          Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderSubtleBrush}"
+          Padding="{DynamicResource PanelPadding}">
+    <Grid RowDefinitions="Auto,*,Auto">
+      <StackPanel Margin="{StaticResource GapBottomActions}" Spacing="{StaticResource GapSmall}">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource GapSmall}">
+          <TextBlock Text="{Binding Current.Name, FallbackValue={l:T questions.title}}"
+                     IsVisible="{Binding $parent[local:QuestionsPanel].IsWorkspace}"
+                     VerticalAlignment="Center" FontWeight="SemiBold" FontSize="{StaticResource FontTitle}"
+                     LineHeight="{StaticResource LineTitle}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Current.Name}" />
+          <Panel IsVisible="{Binding !$parent[local:QuestionsPanel].IsWorkspace}">
+            <TextBlock Text="{l:T questions.title}" IsVisible="{Binding !HasVisibleLists}" VerticalAlignment="Center"
+                       FontWeight="SemiBold" FontSize="{StaticResource FontTitle}" />
+            <ComboBox x:Name="QuestionListPicker" HorizontalAlignment="Stretch" IsVisible="{Binding HasVisibleLists}"
+                      Padding="{DynamicResource InputPadding}"
+                      AutomationProperties.Name="{l:T questions.chooseList}" PlaceholderText="{l:T questions.chooseList}"
+                      ItemsSource="{Binding VisibleLists}" SelectedItem="{Binding Current, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:QuestionListViewModel">
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </Panel>
+          <Button Grid.Column="1" x:Name="ListOptionsButton" Classes="flat icon" Click="CurrentListOptions_Click"
+                  ToolTip.Tip="{l:T questions.listOptions}" AutomationProperties.Name="{l:T questions.listOptions}">
+            <Button.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="!$parent[local:QuestionsPanel].IsWorkspace" />
+                <Binding Path="HasCurrent" />
+              </MultiBinding>
+            </Button.IsVisible>
+            <Viewbox Classes="iconFrame">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico" Data="{StaticResource IconMore}" />
+              </Canvas>
+            </Viewbox>
+          </Button>
+          <Button Grid.Column="2" Classes="flat icon" Click="Close_Click"
+                  IsVisible="{Binding !$parent[local:QuestionsPanel].IsWorkspace}"
+                  ToolTip.Tip="{l:T common.close}" AutomationProperties.Name="{l:T common.close}">
+            <Viewbox Classes="iconFrame">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico" Data="{StaticResource IconX}" />
+              </Canvas>
+            </Viewbox>
+          </Button>
+        </Grid>
+
+        <TabStrip x:Name="QuestionPickerTabs" Classes="questionTabs" SelectedIndex="{Binding ListTab, Mode=TwoWay}">
+          <TabStrip.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="!$parent[local:QuestionsPanel].IsWorkspace" />
+              <Binding Path="ShowScopeTabs" />
+            </MultiBinding>
+          </TabStrip.IsVisible>
+          <TabStripItem Content="{l:T questions.active}" />
+          <TabStripItem Content="{l:T questions.archive}" />
+        </TabStrip>
+      </StackPanel>
+
+      <TextBlock Grid.Row="1" IsVisible="{Binding !HasVisibleLists}" Text="{Binding EmptyMessage}" TextWrapping="Wrap" Foreground="{StaticResource SecondaryTextBrush}" />
+      <TextBlock Grid.Row="1" Text="{l:T questions.chooseList}"
+                 TextWrapping="Wrap" Foreground="{StaticResource SecondaryTextBrush}">
+        <TextBlock.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="$parent[local:QuestionsPanel].IsWorkspace" />
+            <Binding Path="HasVisibleLists" />
+            <Binding Path="!HasCurrent" />
+          </MultiBinding>
+        </TextBlock.IsVisible>
+      </TextBlock>
+      <Panel Grid.Row="1" IsVisible="{Binding HasCurrent}">
+        <TextBlock IsVisible="{Binding !Current.HasItems}" Text="{l:T questions.emptyList}"
+                   TextWrapping="Wrap" Foreground="{StaticResource SecondaryTextBrush}" />
+        <ScrollViewer x:Name="QuestionScroll" IsVisible="{Binding Current.HasItems}" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl ItemsSource="{Binding Current.Items}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Spacing="{StaticResource GapGroup}" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:QuestionItem">
+                <Border Classes="card" Padding="{StaticResource InsetActions}">
+                  <StackPanel Spacing="{StaticResource GapSmall}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource GapSmall}">
+                      <StackPanel Spacing="{StaticResource GapSmall}">
+                        <TextBlock Text="{Binding Repository}" FontSize="{StaticResource FontCaption}"
+                                   Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding Locations}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:QuestionLocation">
+                              <StackPanel>
+                                <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Revision}" FontSize="{StaticResource FontCaption}"
+                                           Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding Revision}" />
+                              </StackPanel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="flat icon" VerticalAlignment="Top" Click="Remove_Click"
+                              IsVisible="{Binding !$parent[local:QuestionsPanel].((vm:QuestionHistoryViewModel)DataContext).IsShowingArchive}"
+                              ToolTip.Tip="{l:T questions.remove}" AutomationProperties.Name="{l:T questions.remove}">
+                        <Viewbox Classes="iconFrame">
+                          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                            <Path Classes="ico" Data="{StaticResource IconX}" />
+                          </Canvas>
+                        </Viewbox>
+                      </Button>
+                    </Grid>
+                    <Border Background="{StaticResource BaseBrush}" Padding="{StaticResource InsetSmall}">
+                      <TextBlock Text="{Binding Excerpt}" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSmall}"
+                                 TextWrapping="Wrap" MaxLines="6" TextTrimming="CharacterEllipsis" />
+                    </Border>
+                    <TextBox Classes="questionNote" Text="{Binding Question, Mode=TwoWay}"
+                             IsReadOnly="{Binding $parent[local:QuestionsPanel].((vm:QuestionHistoryViewModel)DataContext).IsShowingArchive}"
+                             AutomationProperties.Name="{l:T questions.placeholder}" AcceptsReturn="True" TextWrapping="Wrap"
+                             MaxHeight="{StaticResource QuestionEditorMaxHeight}" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Panel>
+
+      <StackPanel Grid.Row="2" Spacing="{StaticResource GapSmall}">
+        <WrapPanel IsVisible="{Binding HasCurrent}" Margin="{StaticResource GapTopSmall}">
+          <Button x:Name="CopyMarkdownButton" Classes="flat" Click="Copy_Click"
+                  IsEnabled="{Binding Current.HasItems}" Content="{l:T questions.copyMarkdown}" />
+          <Button x:Name="SaveMarkdownButton" Classes="flat" Click="Save_Click"
+                  Content="{l:T questions.saveMarkdown}">
+            <Button.IsEnabled>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="Current.HasItems" />
+                <Binding Path="!$parent[local:QuestionsPanel].IsExporting" />
+              </MultiBinding>
+            </Button.IsEnabled>
+          </Button>
+        </WrapPanel>
+        <StackPanel IsVisible="{Binding Current.SaveFailed, FallbackValue=False}" Spacing="{StaticResource GapSmall}"
+                    Margin="{StaticResource GapTopSmall}">
+          <TextBlock Text="{l:T questions.historySaveFailed}" TextWrapping="Wrap" Margin="{StaticResource InsetHorizontalActions}"
+                     Foreground="{StaticResource ErrorTextBrush}" />
+          <Button x:Name="RetryListSaveButton" Classes="flat" Click="RetryListSave_Click" Content="{l:T questions.retrySave}" />
+        </StackPanel>
+        <TextBlock x:Name="ExportStatus" Classes="questionStatus" IsVisible="False" TextWrapping="Wrap"
+                   Margin="{StaticResource InsetHorizontalActions}" />
+      </StackPanel>
+    </Grid>
+  </Border>
+</UserControl>

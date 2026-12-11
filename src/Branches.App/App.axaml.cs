@@ -32,7 +32,7 @@ public partial class App : Application
             var settings = new JsonSettingsService();
             var git = new GitService();
             var viewModel = new MainWindowViewModel(git, settings, AppLog.Write, new RepositoryWatcherFactory());
-            var window = new MainWindow(viewModel);
+            var window = new MainWindow(viewModel, new QuestionHistoryViewModel(QuestionHistoryStore.OpenDefault()));
             if (Platform.OsPlatform.IsWindows) AttachTray(desktop, window);
             else desktop.MainWindow = window;
             if (Platform.OsPlatform.IsMac) AddMacApplicationMenu(window);

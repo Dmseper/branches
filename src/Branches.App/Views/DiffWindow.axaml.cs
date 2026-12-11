@@ -50,10 +50,11 @@ public partial class DiffWindow : Window
 
     internal bool CanReuse => _viewModel is not { HasUnsavedEdits: true } and not { IsSaving: true } and not { IsGoingToProjectFile: true };
     internal bool HasPendingWorkingEdit => _viewModel is { HasUnsavedEdits: true } or { IsSaving: true };
+    internal QuestionHistoryViewModel Questions { get => QuestionPreview.Questions; set => QuestionPreview.Questions = value; }
     public HorizontalScroll HScroll { get; } = new();
     private ListBox ActiveList => _viewModel?.SideBySide != false ? SplitList : UnifiedList;
 
-    private static CodeSelection CreateTextSelection(ListBox list, Func<object?, int, string?> readLine)
+    private CodeSelection CreateTextSelection(ListBox list, Func<object?, int, string?> readLine)
     {
         var selection = new CodeSelection(list, readLine);
         var menu = new ContextMenu();
@@ -65,7 +66,39 @@ public partial class DiffWindow : Window
             e.Cancel = !selection.HasSelection;
         };
         list.ContextMenu = menu;
+        selection.AddQuestionActions(menu, () => Questions.CanAppend,
+            createNew => AddQuestion(selection, split: ReferenceEquals(list, SplitList), createNew));
         return selection;
+    }
+
+    private void Questions_Click(object? sender, RoutedEventArgs e) => QuestionPreview.Toggle();
+
+    private void AddQuestion(CodeSelection selection, bool split, bool createNew)
+    {
+        if (_viewModel is not { Request: var request } model) return;
+        var rows = selection.ReadSelectedRows().ToArray();
+        var oldLines = new List<int>();
+        var newLines = new List<int>();
+        foreach (var selected in rows)
+        {
+            if (!selected.IncludesLine || selected.Row is not DiffRow row) continue;
+            if (split)
+            {
+                if (selected.Column == 0 && row.Left?.Number is { } old) oldLines.Add(old);
+                if (selected.Column == 1 && row.Right?.Number is { } current) newLines.Add(current);
+            }
+            else if (row.Line is { NewNumber: { } current }) newLines.Add(current);
+            else if (row.Line is { OldNumber: { } old }) oldLines.Add(old);
+        }
+
+        var oldRevision = request.BaseRevision ?? (request.WorkingTree ? request.CommitHash : $"{request.CommitHash}^{request.ParentIndex + 1}");
+        var newRevision = request.WorkingTree || request.Untracked ? L.T("image.workingCopy") : request.CommitHash;
+        var locations = new List<QuestionLocation>(2);
+        if (QuestionLocation.FromLines(request.File.OldPath ?? request.File.Path, oldRevision, oldLines) is { } before) locations.Add(before);
+        if (QuestionLocation.FromLines(request.File.Path, newRevision, newLines) is { } after) locations.Add(after);
+        if (locations.Count == 0) return;
+        var repository = Path.GetFileName(Path.TrimEndingDirectorySeparator(model.RepositoryPath));
+        QuestionPreview.Add(new QuestionItem(repository, locations, string.Join('\n', rows.Select(row => row.Text))), createNew);
     }
 
     internal Task ReplaceFileAsync(DiffViewModel viewModel)

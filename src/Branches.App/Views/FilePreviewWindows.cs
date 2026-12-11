@@ -10,6 +10,7 @@ public sealed class FilePreviewWindows(Window owner, Func<FileViewingSettings> p
     public FilePreviewWindows(Window owner, FileViewingSettings preferences) : this(owner, () => preferences) { }
 
     public FileViewingSettings Preferences => preferences();
+    internal QuestionHistoryViewModel Questions { get; init; } = new();
 
     private DiffWindow? _diff;
     private FileViewWindow? _file;
@@ -22,7 +23,7 @@ public sealed class FilePreviewWindows(Window owner, Func<FileViewingSettings> p
             Reveal(existing);
             return existing;
         }
-        var window = new DiffWindow(viewModel);
+        var window = new DiffWindow(viewModel) { Questions = Questions };
         _diff = window;
         window.Closed += (_, _) => { if (ReferenceEquals(_diff, window)) _diff = null; };
         window.Show(owner);
@@ -37,7 +38,7 @@ public sealed class FilePreviewWindows(Window owner, Func<FileViewingSettings> p
             Reveal(existing);
             return existing;
         }
-        var window = new FileViewWindow(viewModel);
+        var window = new FileViewWindow(viewModel) { Questions = Questions };
         if (!forceNewWindow)
         {
             _file = window;

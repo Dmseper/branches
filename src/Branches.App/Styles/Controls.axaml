@@ -195,6 +195,15 @@
     <Setter Property="MinHeight" Value="{DynamicResource RowHeight}" />
     <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
   </Style>
+  <Style Selector="TabStrip.questionTabs TabStripItem">
+    <Setter Property="FontSize" Value="{StaticResource FontBody}" />
+    <Setter Property="Padding" Value="{StaticResource InsetHorizontalActions}" />
+    <Setter Property="MinHeight" Value="{DynamicResource RowHeight}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TabStrip.questionTabs.sidebar TabStripItem">
+    <Setter Property="Padding" Value="{DynamicResource QuestionSidebarItemPadding}" />
+  </Style>
 
   <!-- Trees and lists -->
   <Style Selector="TreeViewItem">
@@ -218,6 +227,9 @@
     <Setter Property="MinHeight" Value="{DynamicResource RowHeight}" />
     <Setter Property="Padding" Value="{DynamicResource ListItemPadding}" />
     <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+  </Style>
+  <Style Selector="ListBox#QuestionLists ListBoxItem">
+    <Setter Property="Padding" Value="{DynamicResource QuestionSidebarItemPadding}" />
   </Style>
   <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{StaticResource SelectionBrush}" />

@@ -13,6 +13,7 @@ public partial class MainWindow
 {
     /// <summary>Always reserve space above the terminal for the log and panels.</summary>
     private const double MinContentHeight = 220;
+    private const double MinQuestionContentHeight = 260;
 
     private bool _terminalExitConfirmed;
 
@@ -44,7 +45,9 @@ public partial class MainWindow
         }
         // Layout is recalculated after banners/density resize the content, without overwriting saved preferences.
         var available = Math.Max(0, ContentGrid.Bounds.Height - TerminalSplitter.Bounds.Height);
-        var reserved = Math.Min(MinContentHeight, available / 3);
+        var reserved = _viewModel.IsQuestionsMode || MainQuestions.IsVisible
+            ? Math.Min(MinQuestionContentHeight, Math.Max(0, available - TerminalSettings.MinHeight))
+            : Math.Min(MinContentHeight, available / 3);
         var height = Math.Clamp(_viewModel.Terminal.Height, 0, Math.Max(0, available - reserved));
         row.MinHeight = 0;
         row.Height = new GridLength(height);

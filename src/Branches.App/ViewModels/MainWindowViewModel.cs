@@ -225,7 +225,7 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _loaded;
 
     /// <summary>While the repository list is empty, show an invitation to add a repository instead of empty panels (after settings first load).</summary>
-    public bool ShowWelcome => _loaded && Repositories.Count == 0;
+    public bool ShowWelcome => _loaded && Repositories.Count == 0 && !IsQuestionsMode;
 
     public bool HasError => ErrorTitle is not null;
     public bool HasSelectedBranch => SelectedBranch?.Branch is not null;

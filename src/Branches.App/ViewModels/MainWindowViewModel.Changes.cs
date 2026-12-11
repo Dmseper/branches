@@ -10,7 +10,8 @@ public enum LeftPanelMode
     Branches,
     Commit,
     Stash,
-    Files
+    Files,
+    Questions
 }
 
 /// <summary>
@@ -29,16 +30,20 @@ public partial class MainWindowViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBranchesMode), nameof(IsCommitMode), nameof(IsStashMode), nameof(IsBranchesShown), nameof(IsCommitShown), nameof(IsStashShown), nameof(IsFilesMode), nameof(IsFilesShown))]
+    [NotifyPropertyChangedFor(nameof(IsQuestionsMode), nameof(IsQuestionsShown), nameof(ShowCommitLog), nameof(ShowWelcome))]
     private LeftPanelMode leftPanel = LeftPanelMode.Branches;
 
     public bool IsBranchesMode => LeftPanel == LeftPanelMode.Branches;
     public bool IsCommitMode => LeftPanel == LeftPanelMode.Commit;
     public bool IsStashMode => LeftPanel == LeftPanelMode.Stash;
+    public bool IsQuestionsMode => LeftPanel == LeftPanelMode.Questions;
+    public bool ShowCommitLog => !IsFilesMode && !IsQuestionsMode;
 
     /// <summary>Left bar button highlight: the panel is open and displaying this mode.</summary>
     public bool IsBranchesShown => BranchesPanelVisible && IsBranchesMode;
     public bool IsCommitShown => BranchesPanelVisible && IsCommitMode;
     public bool IsStashShown => BranchesPanelVisible && IsStashMode;
+    public bool IsQuestionsShown => BranchesPanelVisible && IsQuestionsMode;
 
     /// <summary>
     /// Left bar button: opens the panel in the requested mode; clicking the already open mode hides it (as in IDEA).
@@ -73,6 +78,7 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(IsCommitShown));
         OnPropertyChanged(nameof(IsStashShown));
         OnPropertyChanged(nameof(IsFilesShown));
+        OnPropertyChanged(nameof(IsQuestionsShown));
     }
 
     /// <summary>Refreshes the open Commit or Stash panel (after operations, on a timer, or on opening).</summary>

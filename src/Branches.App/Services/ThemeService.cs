@@ -101,6 +101,9 @@ public static class ThemeService
         app.Resources["SegmentHeight"] = compact ? 28d : 32d;
         app.Resources["EditableRowHeight"] = compact ? 36d : 40d;
         app.Resources["PanelPadding"] = new Thickness(compact ? 8 : 12);
+        var questionSidebarInset = compact ? 8 : 12;
+        app.Resources["QuestionSidebarHeadingMargin"] = new Thickness(questionSidebarInset, questionSidebarInset, questionSidebarInset, 0);
+        app.Resources["QuestionSidebarItemPadding"] = new Thickness(questionSidebarInset - 4, 0);
         app.Resources["DialogPadding"] = new Thickness(compact ? 20 : 24);
         app.Resources["ListItemPadding"] = compact ? new Thickness(8, 2) : new Thickness(8, 4);
         app.Resources["MenuItemPadding"] = compact ? new Thickness(12, 2) : new Thickness(12, 4);

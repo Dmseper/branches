@@ -111,6 +111,7 @@ public partial class MainWindow
 
     private void WireProjectFiles()
     {
+        InlineFilePreview.UseQuestionPanel(MainQuestions);
         _viewModel.ConfirmWorkingFileNavigationAsync = ConfirmWorkingFileNavigationAsync;
         _viewModel.FinishDetachedWorkingEditsAsync = () =>
             TryFinishWorkingEditorsAsync(includeInline: false, OwnedWorkingEditors(this).Where(HasPendingWorkingEdit).ToArray());

@@ -18,7 +18,8 @@ public partial class BranchInputDialog : Window
     public BranchInputDialog() : this(L.T("branchDialog.branch"), L.T("branchDialog.branchName"), L.T("common.ready")) { }
 
     public BranchInputDialog(string title, string prompt, string acceptText, bool showCheckout = false,
-        string initialText = "", Func<string, Task<string?>>? validator = null, IReadOnlyList<BranchRepositoryOption>? repositories = null)
+        string initialText = "", Func<string, Task<string?>>? validator = null, IReadOnlyList<BranchRepositoryOption>? repositories = null,
+        string? placeholder = null)
     {
         InitializeComponent();
         if (repositories is { Count: > 1 })
@@ -44,6 +45,7 @@ public partial class BranchInputDialog : Window
         AcceptButton.Content = acceptText;
         CheckoutBox.IsVisible = showCheckout;
         InputBox.Text = initialText;
+        if (placeholder is not null) InputBox.PlaceholderText = placeholder;
         InputBox.TextChanged += (_, _) => ErrorText.IsVisible = false;
         Opened += (_, _) => { InputBox.Focus(); InputBox.SelectAll(); };
     }

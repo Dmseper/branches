@@ -25,13 +25,24 @@ public partial class MainWindow : Window
 
     public MainWindow(MainWindowViewModel viewModel) : this(viewModel, RestartProcess) { }
 
-    internal MainWindow(MainWindowViewModel viewModel, Action<string> restartProcess)
+    internal MainWindow(MainWindowViewModel viewModel, QuestionHistoryViewModel questions) : this(viewModel, RestartProcess, questions) { }
+
+    internal MainWindow(MainWindowViewModel viewModel, Action<string> restartProcess, QuestionHistoryViewModel? questions = null)
     {
         InitializeComponent();
         ExtendIntoTitleBar();
         _viewModel = viewModel;
         _restartProcess = restartProcess;
-        _filePreviews = new FilePreviewWindows(this, () => _viewModel.FileViewing);
+        _filePreviews = new FilePreviewWindows(this, () => _viewModel.FileViewing) { Questions = questions ?? new() };
+        MainQuestions.Questions = _filePreviews.Questions;
+        QuestionsEditor.Questions = _filePreviews.Questions;
+        QuestionsNavigation.DataContext = _filePreviews.Questions;
+        MainQuestions.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != IsVisibleProperty) return;
+            ApplyLayout();
+            ApplyTerminalLayout();
+        };
         DataContext = viewModel;
         Opened += OnOpened;
         Activated += OnActivated;
@@ -54,7 +65,12 @@ public partial class MainWindow : Window
                 CommitPanelView.FileViewing = viewModel.FileViewing;
                 StashPanelView.FileViewing = viewModel.FileViewing;
             }
-            if (e.PropertyName is nameof(MainWindowViewModel.BranchesPanelVisible) or nameof(MainWindowViewModel.DetailsPanelVisible) or nameof(MainWindowViewModel.IsFilesMode)) ApplyLayout();
+            if (e.PropertyName is nameof(MainWindowViewModel.BranchesPanelVisible) or nameof(MainWindowViewModel.DetailsPanelVisible) or nameof(MainWindowViewModel.ShowCommitLog)) ApplyLayout();
+            if (e.PropertyName == nameof(MainWindowViewModel.IsQuestionsMode))
+            {
+                if (viewModel.IsQuestionsMode && MainQuestions.IsVisible) MainQuestions.Hide();
+                ApplyTerminalLayout();
+            }
         };
         CommitLogContent.Attach(viewModel, this);
         SizeChanged += (_, _) => ApplyLayout();
@@ -75,6 +91,7 @@ public partial class MainWindow : Window
         StartChangesTimer();
         Closed += (_, _) =>
         {
+            _filePreviews.Questions.Flush();
             _changesTimer?.Stop();
             _operationToastTimer.Stop();
             viewModel.Notifications.PropertyChanged -= OnNotificationsChanged;
@@ -141,26 +158,32 @@ public partial class MainWindow : Window
     /// </summary>
     private void ApplyLayout()
     {
+        MainQuestions.Width = Math.Min(DesignResources.Get<double>("QuestionPanelMaxWidth"), ClientSize.Width * 0.35);
+        var contentWidth = ClientSize.Width - (MainQuestions.IsVisible ? MainQuestions.Width : 0);
         var branchesVisible = _viewModel.BranchesPanelVisible;
-        var detailsVisible = _viewModel.DetailsPanelVisible && !_viewModel.IsFilesMode;
+        var splitter = DesignResources.Get<double>("SplitterSize");
+        var chrome = DesignResources.Get<double>("RailWidth") + ContentGrid.Margin.Left + ContentGrid.Margin.Right
+            + (branchesVisible ? splitter : 0);
+        var minLog = DesignResources.Get<double>("LogMinWidth");
+        var branchMinimum = branchesVisible ? LayoutSettings.MinPanelWidth : 0;
+        var detailsFit = !MainQuestions.IsVisible || contentWidth >= chrome + branchMinimum + splitter + LayoutSettings.MinPanelWidth + minLog;
+        DetailsToolButton.IsVisible = _viewModel.ShowCommitLog && detailsFit;
+        var detailsVisible = _viewModel.DetailsPanelVisible && DetailsToolButton.IsVisible;
         var branches = branchesVisible ? _viewModel.BranchesPanelWidth : 0;
         var details = detailsVisible ? _viewModel.DetailsPanelWidth : 0;
 
-        var chrome = DesignResources.Get<double>("RailWidth") + ContentGrid.Margin.Left + ContentGrid.Margin.Right
-            + (branchesVisible ? DesignResources.Get<double>("SplitterSize") : 0)
-            + (detailsVisible ? DesignResources.Get<double>("SplitterSize") : 0);
-        var minLog = DesignResources.Get<double>("LogMinWidth");
-        if (ClientSize.Width > 0)
+        if (detailsVisible) chrome += splitter;
+        if (contentWidth > 0)
         {
-            var panelMinimums = (branchesVisible ? LayoutSettings.MinPanelWidth : 0)
-                + (detailsVisible ? LayoutSettings.MinPanelWidth : 0);
-            minLog = Math.Min(minLog, Math.Max(0, ClientSize.Width - chrome - panelMinimums));
+            var panelMinimums = branchMinimum + (detailsVisible ? LayoutSettings.MinPanelWidth : 0);
+            minLog = Math.Min(minLog, Math.Max(0, contentWidth - chrome - panelMinimums));
         }
         // At minimum window width, the log yields a few DIP rather than pushing a card outside the client area.
         LogCard.MinWidth = minLog;
         FileWorkspace.MinWidth = minLog;
-        var available = ClientSize.Width - chrome - minLog;
-        if (ClientSize.Width > 0 && branches + details > available)
+        QuestionsWorkspace.MinWidth = minLog;
+        var available = contentWidth - chrome - minLog;
+        if (contentWidth > 0 && branches + details > available)
         {
             var excess = branches + details - available;
             var fromDetails = Math.Min(excess, Math.Max(0, details - LayoutSettings.MinPanelWidth));
@@ -180,6 +203,15 @@ public partial class MainWindow : Window
         DetailsSplitter.IsVisible = detailsVisible;
         detailsColumn.MinWidth = detailsVisible ? LayoutSettings.MinPanelWidth : 0;
         detailsColumn.Width = new GridLength(details);
+    }
+
+    private void QuestionsTool_Click(object? sender, RoutedEventArgs e) => MainQuestions.Toggle();
+
+    private void QuestionsNavigation_Click(object? sender, RoutedEventArgs e) => _viewModel.ToggleLeftPanel(LeftPanelMode.Questions);
+
+    private void QuestionRowOptions_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: QuestionListViewModel list } anchor) QuestionsEditor.OpenListOptions(anchor, list);
     }
 
     private void BranchesSplitter_DragCompleted(object? sender, Avalonia.Input.VectorEventArgs e)

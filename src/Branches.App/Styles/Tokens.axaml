@@ -29,6 +29,8 @@
   <sys:Double x:Key="EditableRowHeight">40</sys:Double>
   <sys:Double x:Key="CodeLineHeight">20</sys:Double>
   <Thickness x:Key="PanelPadding">12</Thickness>
+  <Thickness x:Key="QuestionSidebarHeadingMargin">12,12,12,0</Thickness>
+  <Thickness x:Key="QuestionSidebarItemPadding">8,0</Thickness>
   <Thickness x:Key="DialogPadding">24</Thickness>
   <Thickness x:Key="InputPadding">8,4</Thickness>
   <Thickness x:Key="GhostPadding">8,4</Thickness>
@@ -43,6 +45,7 @@
   <!-- Image previews -->
   <Thickness x:Key="ImageMetadataPadding">12,8</Thickness>
   <Thickness x:Key="BorderRight">0,0,1,0</Thickness>
+  <Thickness x:Key="BorderLeft">1,0,0,0</Thickness>
   <sys:Double x:Key="ImageZoomLabelWidth">48</sys:Double>
   <sys:Double x:Key="ImageMessageMaxWidth">450</sys:Double>
   <sys:Double x:Key="ImageCheckerSize">12</sys:Double>
@@ -348,6 +351,8 @@
   <sys:Double x:Key="SearchMinWidth">160</sys:Double>
   <sys:Double x:Key="TrayMenuMinWidth">192</sys:Double>
   <sys:Double x:Key="LogMinWidth">330</sys:Double>
+  <sys:Double x:Key="QuestionPanelMaxWidth">336</sys:Double>
+  <sys:Double x:Key="QuestionEditorMaxHeight">160</sys:Double>
   <sys:Double x:Key="ToolPanelMinHeight">320</sys:Double>
   <Thickness x:Key="CaptionButtonsMargin">0,6,8,0</Thickness>
   <Thickness x:Key="FlyoutBorderThemePadding">4</Thickness>

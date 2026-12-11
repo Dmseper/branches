@@ -18,7 +18,7 @@ public sealed class DesignSurfaceTests
         "BranchInputDialog", "BranchTreeView", "BranchWidget", "ChoiceDialog", "CommitDetailsView", "CommitLogView",
         "CommitMessageDialog", "CommitPanelView", "CompareWindow",
         "ConfirmDialog", "DiffWindow", "FileContentView", "FileViewWindow", "InteractiveRebaseDialog", "MainWindow", "MergeWindow",
-        "MultiPushDialog", "PathInputDialog", "PreviewWindowSelector", "ProjectFilesView", "ProjectSearchDialog", "PushDialog", "RevisionFilesWindow",
+        "MultiPushDialog", "PathInputDialog", "PreviewWindowSelector", "ProjectFilesView", "ProjectSearchDialog", "PushDialog", "QuestionsPanel", "RevisionFilesWindow",
         "RevisionInputDialog", "SettingsWindow", "StashDialog", "StashPanelView", "TagDialog", "TerminalPanel"];
 
     public static IEnumerable<object[]> Surfaces => Names.SelectMany(name => new[] { false, true }
@@ -39,7 +39,7 @@ public sealed class DesignSurfaceTests
         var control = Create(name);
         var window = control as Window ?? new Window
         {
-            Width = name == "BranchWidget" ? 480 : minimum ? (name == "CommitLogView" ? 330 : 180) : 400,
+            Width = name == "BranchWidget" ? 480 : minimum ? (name switch { "CommitLogView" => 330, "QuestionsPanel" => 208, _ => 180 }) : 400,
             Height = minimum ? 360 : 600, Content = control
         };
         if (minimum && control is Window)
@@ -92,6 +92,12 @@ public sealed class DesignSurfaceTests
             var vm = new ProjectFilesViewModel(new ProjectFilesService());
             vm.Rows.AddRange([new(new("src", true)), new(new("README.md", false))]);
             return new ProjectFilesView { DataContext = vm };
+        }
+        if (name == "QuestionsPanel")
+        {
+            var panel = new QuestionsPanel();
+            panel.Add(new QuestionItem("project", [new QuestionLocation("src/configuration.txt", "67109fda", "1-3")], "selected code"), createNew: true);
+            return panel;
         }
         if (name == "SettingsWindow")
         {

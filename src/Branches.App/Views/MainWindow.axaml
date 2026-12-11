@@ -216,6 +216,8 @@
             <TextBlock Text="{l:T common.newBranch}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
+        <Button x:Name="QuestionsToolButton" Classes="flat" Click="QuestionsTool_Click" Content="{l:T questions.title}"
+                IsVisible="{Binding !IsQuestionsMode}" />
       </WrapPanel>
     </Border>
 
@@ -268,8 +270,11 @@
     </StackPanel>
     </ScrollViewer>
 
+    <DockPanel Grid.Row="2">
+    <views:QuestionsPanel DockPanel.Dock="Right" x:Name="MainQuestions" Margin="{StaticResource GapBottomActions}" />
+    <Grid>
     <!-- Main area: icon bar | branches | log -->
-    <Grid Grid.Row="2" x:Name="ContentGrid" ColumnDefinitions="Auto,300,Auto,*,Auto,360" RowDefinitions="*,Auto,0" Margin="{StaticResource GapRightActions}">
+    <Grid x:Name="ContentGrid" ColumnDefinitions="Auto,300,Auto,*,Auto,360" RowDefinitions="*,Auto,0" Margin="{StaticResource GapRightActions}">
       <!-- IDEA-style tool window bar: clicking again hides the panel. Details and settings are at the bottom. -->
       <DockPanel Grid.Column="0" Grid.RowSpan="3" Width="{StaticResource RailWidth}" Margin="{StaticResource GapBottomActions}">
         <StackPanel DockPanel.Dock="Bottom" Spacing="{StaticResource GapSmall}">
@@ -281,7 +286,7 @@
               </Canvas>
             </Viewbox>
           </ToggleButton>
-          <ToggleButton x:Name="DetailsToolButton" Classes="flat rail" IsVisible="{Binding !IsFilesMode}" IsChecked="{Binding DetailsPanelVisible, Mode=TwoWay}" ToolTip.Tip="{l:T main.changedFilesPanel}" AutomationProperties.Name="{l:T main.changedFilesPanel}">
+          <ToggleButton x:Name="DetailsToolButton" Classes="flat rail" IsChecked="{Binding DetailsPanelVisible, Mode=TwoWay}" ToolTip.Tip="{l:T main.changedFilesPanel}" AutomationProperties.Name="{l:T main.changedFilesPanel}">
             <Viewbox>
               <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
                 <Path Classes="ico" Data="{StaticResource IconColumns}" />
@@ -327,6 +332,14 @@
               </Canvas>
             </Viewbox>
           </ToggleButton>
+          <ToggleButton x:Name="QuestionsNavigationButton" Classes="flat rail" IsChecked="{Binding IsQuestionsShown, Mode=OneWay}"
+                        Click="QuestionsNavigation_Click" ToolTip.Tip="{l:T questions.title}" AutomationProperties.Name="{l:T questions.title}">
+            <Viewbox>
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico" Data="{StaticResource IconListTree}" />
+              </Canvas>
+            </Viewbox>
+          </ToggleButton>
         </StackPanel>
       </DockPanel>
 
@@ -340,6 +353,46 @@
         </Border>
         <Border Classes="reveal" IsVisible="{Binding IsStashMode}">
           <views:StashPanelView x:Name="StashPanelView" DataContext="{Binding StashPanel}" />
+        </Border>
+        <Border Classes="reveal" IsVisible="{Binding IsQuestionsMode}">
+          <Grid x:Name="QuestionsNavigation" x:DataType="vm:QuestionHistoryViewModel" RowDefinitions="Auto,Auto,*"
+                RowSpacing="{StaticResource GapSmall}">
+            <TextBlock Text="{l:T questions.history}" FontWeight="SemiBold" FontSize="{StaticResource FontTitle}"
+                       LineHeight="{StaticResource LineTitle}" Margin="{DynamicResource QuestionSidebarHeadingMargin}" />
+            <TabStrip Grid.Row="1" x:Name="QuestionListTabs" Classes="questionTabs sidebar" Margin="{StaticResource InsetHorizontalSmall}"
+                      SelectedIndex="{Binding ListTab, Mode=TwoWay}">
+              <TabStripItem Content="{l:T questions.active}" />
+              <TabStripItem Content="{l:T questions.archive}" />
+            </TabStrip>
+            <ListBox Grid.Row="2" x:Name="QuestionLists" ItemsSource="{Binding VisibleLists}" SelectedItem="{Binding Current, Mode=TwoWay}"
+                     Background="Transparent" Padding="0" Margin="{StaticResource InsetHorizontalSmall}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     AutomationProperties.Name="{l:T questions.history}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:QuestionListViewModel">
+                  <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="{StaticResource GapIcon}">
+                    <Viewbox Classes="iconFrame">
+                      <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                        <Path Classes="ico" Data="{StaticResource IconFile}" />
+                      </Canvas>
+                    </Viewbox>
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                    <TextBlock Grid.Column="2" Text="{Binding Items.Count}" Classes="caption" VerticalAlignment="Center"
+                               Foreground="{StaticResource SecondaryTextBrush}" />
+                    <Button Grid.Column="3" x:Name="QuestionRowOptions" Classes="flat" Click="QuestionRowOptions_Click"
+                            Width="{StaticResource SmallButtonSize}" Height="{StaticResource SmallButtonSize}" MinWidth="0" MinHeight="0" Padding="0"
+                            ToolTip.Tip="{l:T questions.listOptions}" AutomationProperties.Name="{l:T questions.listOptions}">
+                      <Viewbox Classes="iconFrame">
+                        <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                          <Path Classes="ico" Data="{StaticResource IconMore}" />
+                        </Canvas>
+                      </Viewbox>
+                    </Button>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
         </Border>
         <views:BranchTreeView x:Name="BranchTreeContent" Classes="reveal" IsVisible="{Binding IsBranchesMode}" />
         </Panel>
@@ -360,8 +413,13 @@
         </Grid>
       </Border>
 
+      <Border Grid.Column="3" x:Name="QuestionsWorkspace" Classes="card" Margin="{StaticResource GapBottomActions}"
+              IsVisible="{Binding IsQuestionsMode}">
+        <views:QuestionsPanel x:Name="QuestionsEditor" IsVisible="True" IsWorkspace="True" />
+      </Border>
+
       <!-- Commit log: filters, column headers, graph -->
-      <Border Grid.Column="3" x:Name="LogCard" Classes="card" Margin="{StaticResource GapBottomActions}" MinWidth="{StaticResource LogMinWidth}" IsVisible="{Binding !IsFilesMode}">
+      <Border Grid.Column="3" x:Name="LogCard" Classes="card" Margin="{StaticResource GapBottomActions}" MinWidth="{StaticResource LogMinWidth}" IsVisible="{Binding ShowCommitLog}">
         <views:CommitLogView x:Name="CommitLogContent" />
       </Border>
 
@@ -379,10 +437,9 @@
                     ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Background="Transparent"
                     DragCompleted="TerminalSplitter_DragCompleted" />
       <views:TerminalPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="5" x:Name="TerminalPanelView" Margin="{StaticResource GapBottomActions}" />
-    </Grid>
-
-    <!-- Empty state: no repositories yet -->
-    <Border Grid.Row="2" IsVisible="{Binding ShowWelcome}" Background="{StaticResource BaseBrush}">
+    <!-- Keep the tool buttons accessible even when no repositories are open. -->
+    <Border x:Name="RepositoryWelcome" Grid.Column="1" Grid.ColumnSpan="5" Grid.RowSpan="3"
+            IsVisible="{Binding ShowWelcome}" Background="{StaticResource BaseBrush}">
       <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="{StaticResource GapGroup}" MaxWidth="460">
         <Viewbox Classes="iconFrame" Width="{StaticResource WelcomeIconSize}" Height="{StaticResource WelcomeIconSize}" HorizontalAlignment="Center">
           <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
@@ -404,6 +461,10 @@
         </Button>
       </StackPanel>
     </Border>
+
+    </Grid>
+    </Grid>
+    </DockPanel>
 
     <Border Grid.Row="2" x:Name="OperationToast" Classes="operationToast" Classes.error="{Binding Notifications.Toast.IsError}"
             IsVisible="{Binding Notifications.HasToast}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
@@ -439,14 +500,14 @@
     <Border Grid.Row="3" Background="{StaticResource BaseBrush}" Padding="{StaticResource InsetHorizontalGroup}" Height="{DynamicResource RowHeight}">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
         <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" Classes="caption" TextTrimming="CharacterEllipsis" />
-        <TextBlock Grid.Column="1" IsVisible="{Binding !IsFilesMode}" Text="{Binding Log.SelectedSummary}" Margin="{StaticResource GapRightSection}" VerticalAlignment="Center" Classes="caption" />
+        <TextBlock Grid.Column="1" IsVisible="{Binding ShowCommitLog}" Text="{Binding Log.SelectedSummary}" Margin="{StaticResource GapRightSection}" VerticalAlignment="Center" Classes="caption" />
         <ProgressBar Grid.Column="2" Width="{StaticResource StatusProgressWidth}" Height="{StaticResource ProgressThickness}" Margin="{StaticResource GapRightGroup}" VerticalAlignment="Center"
                      IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
         <Button Grid.Column="3" Classes="flat" Content="{l:T main.cancel}" Command="{Binding CancelOperationCommand}" Margin="{StaticResource GapRightGroup}"
                 IsVisible="{Binding CanCancelOperation}" FontSize="{StaticResource FontCaption}" Padding="{StaticResource InsetHorizontalActions}" MinHeight="0" Height="{StaticResource SmallButtonSize}"
                 ToolTip.Tip="{l:T main.stopNetworkOperation}" AutomationProperties.Name="{l:T main.stopNetworkOperation}" />
         <TextBlock Grid.Column="4" IsVisible="{Binding IsFilesMode}" Text="{l:T projectFiles.navigationHints}" VerticalAlignment="Center" Classes="caption tertiary" />
-        <TextBlock Grid.Column="4" IsVisible="{Binding !IsFilesMode}" Text="{l:T main.selectParentChildCtrl}" VerticalAlignment="Center" Classes="caption tertiary" />
+        <TextBlock Grid.Column="4" IsVisible="{Binding ShowCommitLog}" Text="{l:T main.selectParentChildCtrl}" VerticalAlignment="Center" Classes="caption tertiary" />
         <Button Grid.Column="5" x:Name="OperationJournalButton" Classes="flat icon" Margin="{StaticResource GapLeftGroup}"
                 Width="{StaticResource SmallButtonSize}" Height="{StaticResource SmallButtonSize}" MinWidth="0" MinHeight="0" Padding="0"
                 VerticalAlignment="Center" ToolTip.Tip="{l:T notifications.errorLog}" AutomationProperties.Name="{l:T notifications.errorLog}">
