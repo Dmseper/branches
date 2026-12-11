@@ -26,4 +26,45 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Branches.Tests" />
   </ItemGroup>
+
+  <!-- The single-file host embeds System.Native for the runtime. WorkingTreeFile imports it by name. -->
+  <Target Name="KeepLinuxSystemNativeForWorkingTreeFile" AfterTargets="ResolveRuntimePackAssets"
+          Condition="'$(SelfContained)' == 'true' and '$(PublishSingleFile)' == 'true' and
+                     $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux-'))">
+    <ItemGroup>
+      <RuntimePackAsset Condition="'%(RuntimePackAsset.DestinationSubPath)' == 'libSystem.Native.so'">
+        <DropFromSingleFile>false</DropFromSingleFile>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </RuntimePackAsset>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="PrepareLinuxGitSupervisor">
+    <PropertyGroup>
+      <LinuxGitSupervisorArchitecture>$([System.Text.RegularExpressions.Regex]::Match('$(NETCoreSdkPortableRuntimeIdentifier)', '[^-]+$'))</LinuxGitSupervisorArchitecture>
+      <LinuxGitSupervisorDirectory>$(IntermediateOutputPath)linux-git-supervisor-$(LinuxGitSupervisorArchitecture)</LinuxGitSupervisorDirectory>
+      <LinuxGitSupervisorCompiler Condition="'$(LinuxGitSupervisorCompiler)' == ''">cc</LinuxGitSupervisorCompiler>
+    </PropertyGroup>
+    <MakeDir Directories="$(LinuxGitSupervisorDirectory)" />
+    <WriteLinesToFile File="$(LinuxGitSupervisorDirectory)/compiler" Lines="$(LinuxGitSupervisorCompiler)"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+  <!-- Host cc produces a native executable. A cross-publish must not copy it to a different RID. -->
+  <Target Name="BuildLinuxGitSupervisor" BeforeTargets="AssignTargetPaths" DependsOnTargets="PrepareLinuxGitSupervisor"
+          Condition="$([MSBuild]::IsOSPlatform('Linux')) and '$(DesignTimeBuild)' != 'true' and
+                     ('$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == '$(NETCoreSdkPortableRuntimeIdentifier)')"
+          Inputs="$(MSBuildProjectFullPath);$(MSBuildProjectDirectory)/Git/LinuxGitSupervisor.c;$(LinuxGitSupervisorDirectory)/compiler"
+          Outputs="$(LinuxGitSupervisorDirectory)/branches-git-supervisor">
+    <Copy SourceFiles="$(MSBuildProjectDirectory)/Git/LinuxGitSupervisor.c" DestinationFolder="$(LinuxGitSupervisorDirectory)" />
+    <!-- The helper must run on the same Linux installations as the app, regardless of the build host's libc version. -->
+    <Exec WorkingDirectory="$(LinuxGitSupervisorDirectory)"
+          EnvironmentVariables="BRANCHES_GIT_SUPERVISOR_CC=$(LinuxGitSupervisorCompiler)"
+          Command="&quot;$BRANCHES_GIT_SUPERVISOR_CC&quot; -std=c11 -O2 -Wall -Wextra -Werror -static -s LinuxGitSupervisor.c -o branches-git-supervisor.tmp &amp;&amp; mv -f -- branches-git-supervisor.tmp branches-git-supervisor" />
+    <ItemGroup>
+      <Content Include="$(LinuxGitSupervisorDirectory)/branches-git-supervisor" Link="branches-git-supervisor-$(LinuxGitSupervisorArchitecture)"
+               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+      <FileWrites Include="$(LinuxGitSupervisorDirectory)/compiler;$(LinuxGitSupervisorDirectory)/LinuxGitSupervisor.c;$(LinuxGitSupervisorDirectory)/branches-git-supervisor" />
+    </ItemGroup>
+  </Target>
 </Project>

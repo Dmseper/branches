@@ -82,12 +82,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Install Linux packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools libfuse2
       - name: Publish tar.gz
+        env:
+          LinuxGitSupervisorCompiler: musl-gcc
         run: ./scripts/publish.ps1 -Runtime linux-x64
         shell: pwsh
       - name: AppImage
         run: |
-          sudo apt-get update && sudo apt-get install -y libfuse2
           curl -sSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x appimagetool
           APPIMAGETOOL="$PWD/appimagetool" bash scripts/package-appimage.sh
