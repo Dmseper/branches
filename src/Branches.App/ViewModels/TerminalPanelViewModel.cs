@@ -144,6 +144,7 @@ public sealed partial class TerminalPanelViewModel : ObservableObject
     [RelayCommand]
     private void SplitDown() => Split(Orientation.Vertical);
 
+    [RelayCommand]
     public void CloseActivePane()
     {
         if (SelectedTab?.ActivePane is { } pane) ClosePane(pane);

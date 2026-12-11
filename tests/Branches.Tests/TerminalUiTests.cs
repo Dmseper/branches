@@ -5,11 +5,14 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Branches.App.Localization;
 using Branches.App.Models;
 using Branches.App.Terminal;
 using Branches.App.ViewModels;
 using Branches.App.Views;
+using Iciclecreek.Terminal;
 
 namespace Branches.Tests;
 
@@ -51,6 +54,135 @@ public sealed class TerminalUiTests : IDisposable
     }
 
     private static Grid ContentGrid(MainWindow window) => window.FindControl<Grid>("ContentGrid")!;
+
+    [AvaloniaTheory]
+    [InlineData(false, 1160, 640, 2)]
+    [InlineData(true, 760, 480, 1)]
+    public async Task NewTabFromProjectStartsAtTheSelectedRoot(bool compact, int width, int height, double scale)
+    {
+        var root = TestGit.NewRoot("branches-terminal-project");
+        var project = Path.Combine(root, "rfs");
+        var camel = Path.Combine(project, "camel");
+        var robert = Path.Combine(root, "robert");
+        Directory.CreateDirectory(Path.Combine(camel, ".git"));
+        Directory.CreateDirectory(Path.Combine(robert, ".git"));
+        if (OperatingSystem.IsLinux() && File.Exists("/bin/bash"))
+        {
+            var bash = Path.Combine(root, "bash");
+            File.WriteAllText(bash, "#!/bin/sh\nexec /bin/bash --noprofile --norc\n");
+            File.SetUnixFileMode(bash, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            TerminalProfileDetector.GetEnvironment = name => name == "SHELL" ? bash : null;
+            TerminalProfileDetector.FileExists = path => path == bash;
+        }
+        var git = new FakeGitService { RootFor = path => path == project ? null : path };
+        var vm = new MainWindowViewModel(git, new MemorySettingsService(new AppSettings
+        {
+            Repositories = [project, robert],
+            SelectedRepository = project,
+            Appearance = new AppearanceSettings { Compact = compact, ReduceMotion = true }
+        }));
+        var window = new MainWindow(vm) { Width = width, Height = height };
+        window.SetRenderScaling(scale);
+        try
+        {
+            window.Show();
+            await vm.InitializeAsync();
+            Assert.Equal(camel, Assert.Single(vm.Members).Path);
+            window.KeyPress(Key.F12, RawInputModifiers.Alt, PhysicalKey.F12, null);
+            DesignSystemTests.Settle(window);
+
+            var panel = window.FindControl<TerminalPanel>("TerminalPanelView")!;
+            var plus = panel.FindControl<Button>("NewTabButton")!;
+            Click(plus);
+
+            Assert.Equal(2, vm.Terminal.Tabs.Count);
+            var shell = vm.Terminal.SelectedTab!.ActivePane.Profile.DisplayName;
+            Assert.All(vm.Terminal.Tabs, tab =>
+            {
+                Assert.Equal(project, tab.ActivePane.Launch.WorkingDirectory);
+                Assert.Equal($"{shell}-rfs", tab.Title);
+            });
+            AssertStartingDirectory(project);
+
+            var profiles = panel.FindControl<Button>("ProfilesButton")!;
+            var menu = Assert.IsType<MenuFlyout>(profiles.Flyout);
+            Click(profiles);
+            Assert.True(menu.IsOpen);
+            var member = Assert.Single(menu.Items.OfType<MenuItem>(), item => Equals(item.Header, L.T("terminal.newTabIn", "camel")));
+            member.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.Hide();
+            DesignSystemTests.Settle(window);
+            var nested = vm.Terminal.SelectedTab!.ActivePane;
+            Assert.Equal($"{shell}-camel", nested.Title);
+            Assert.Equal(camel, nested.Launch.WorkingDirectory);
+            Assert.Contains(camel, nested.Description);
+
+            await vm.SelectRepositoryAsync(vm.Repositories.Single(repo => repo.Path == robert));
+            Click(plus);
+            var selected = vm.Terminal.SelectedTab!;
+            var keptPane = selected.ActivePane;
+            Assert.Equal($"{shell}-robert", selected.Title);
+            Assert.Equal(robert, selected.ActivePane.Launch.WorkingDirectory);
+            Assert.Equal(project, vm.Terminal.Tabs[0].ActivePane.Folder);
+            AssertStartingDirectory(robert);
+
+            var heading = panel.FindControl<TextBlock>("TerminalHeading")!;
+            var tabs = panel.FindControl<ListBox>("TerminalTabs")!;
+            var first = Assert.IsType<ListBoxItem>(tabs.ContainerFromIndex(0));
+            Assert.InRange(Math.Abs(heading.TranslatePoint(default, panel)!.Value.X - first.TranslatePoint(default, panel)!.Value.X), 0, 1 / scale);
+            var toolbar = panel.FindControl<WrapPanel>("TerminalToolbar")!;
+            var buttons = toolbar.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible).ToArray();
+            Assert.Equal(5, buttons.Length);
+            foreach (var button in buttons)
+            {
+                var origin = button.TranslatePoint(default, toolbar)!.Value;
+                Assert.InRange(origin.X + button.Bounds.Width, 0, toolbar.Bounds.Width + 1 / scale);
+                Assert.InRange(Math.Abs(origin.Y + button.Bounds.Height / 2 - toolbar.Bounds.Height / 2), 0, 1 / scale);
+            }
+            DesignSnapshots.Save(window, "terminal", $"project-tabs-{width}.png");
+
+            var keptView = Assert.Single(panel.GetVisualDescendants().OfType<TerminalControl>(), view => view.IsEffectivelyVisible);
+            Click(panel.FindControl<Button>("SplitRightButton")!);
+            Assert.Equal(2, selected.Panes.Count);
+            Assert.All(selected.Panes, pane => Assert.Equal(robert, pane.Launch.WorkingDirectory));
+            AssertStartingDirectory(robert);
+            DesignSnapshots.Save(window, "terminal", $"project-split-{width}.png");
+
+            var closePane = Assert.IsType<Button>(panel.FindControl<Button>("CloseActivePaneButton"));
+            Assert.True(closePane.IsEffectivelyVisible);
+            Click(closePane);
+            Assert.Same(selected, vm.Terminal.SelectedTab);
+            Assert.Same(keptPane, Assert.Single(selected.Panes));
+            Assert.Same(keptView, Assert.Single(panel.GetVisualDescendants().OfType<TerminalControl>(), view => view.IsEffectivelyVisible));
+            Assert.False(closePane.IsEffectivelyVisible);
+
+            var close = Assert.IsType<ListBoxItem>(tabs.ContainerFromIndex(3)).GetVisualDescendants().OfType<Button>().Single();
+            Click(close);
+            Assert.Equal(3, vm.Terminal.Tabs.Count);
+            Assert.DoesNotContain(selected, vm.Terminal.Tabs);
+
+            void Click(Button button)
+            {
+                var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                DesignSystemTests.Settle(window);
+            }
+
+            void AssertStartingDirectory(string expected)
+            {
+                var terminals = panel.GetVisualDescendants().OfType<TerminalControl>().Where(control => control.IsEffectivelyVisible).ToArray();
+                Assert.NotEmpty(terminals);
+                Assert.All(terminals, terminal => Assert.Equal(expected, terminal.StartingDirectory));
+            }
+        }
+        finally
+        {
+            vm.Terminal.CloseAll();
+            window.Close();
+            TestGit.DeleteDirectory(root);
+        }
+    }
 
     [AvaloniaFact]
     public async Task SplitTreeUsesABoundedScrollableViewport()

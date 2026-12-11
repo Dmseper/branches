@@ -961,9 +961,9 @@
     "tagCreatedCommit": "标签将创建在提交 {0} 上。"
   },
   "terminal": {
-    "chooseShell": "选择 Shell",
     "close": "关闭",
     "closeTab": "关闭标签页",
+    "closePane": "关闭当前终端窗格",
     "cmdNoNetworkFolder": "命令提示符无法将 {0} 这样的网络文件夹设为当前文件夹，因此已在主文件夹中启动。请对此仓库使用 PowerShell 或 WSL Shell。",
     "defaultShell": "默认 Shell",
     "dismiss": "关闭提示",
@@ -974,6 +974,7 @@
     "hide": "隐藏终端",
     "newTab": "新建标签页",
     "newTabIn": "在 {0} 中新建标签页",
+    "newTabOptions": "新标签页选项",
     "processExited": "进程已退出，退出代码 {0}。",
     "profileCmd": "命令提示符",
     "profileGitBash": "Git Bash",

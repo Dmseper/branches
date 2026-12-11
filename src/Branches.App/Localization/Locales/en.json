@@ -967,9 +967,9 @@
     "tagCreatedCommit": "The tag will be created on commit {0}."
   },
   "terminal": {
-    "chooseShell": "Choose a shell",
     "close": "Close",
     "closeTab": "Close tab",
+    "closePane": "Close the active terminal pane",
     "cmdNoNetworkFolder": "Command Prompt can't use a network folder such as {0} as its current folder, so it started in your home folder. Use PowerShell or the WSL shell for this repository.",
     "defaultShell": "Default shell",
     "dismiss": "Dismiss",
@@ -980,6 +980,7 @@
     "hide": "Hide terminal",
     "newTab": "New tab",
     "newTabIn": "New tab in {0}",
+    "newTabOptions": "New tab options",
     "processExited": "The process exited with code {0}.",
     "profileCmd": "Command Prompt",
     "profileGitBash": "Git Bash",

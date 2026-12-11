@@ -1,5 +1,6 @@
 using Avalonia.Layout;
 using Branches.App.Localization;
+using Branches.App.Services;
 using Branches.App.Terminal;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -64,6 +65,8 @@ public sealed partial class TerminalPaneViewModel : TerminalNode
         Profile = profile;
         Folder = folder;
         Launch = TerminalLaunchResolver.Resolve(profile, folder);
+        var name = folder is null ? null : Path.GetFileName(PathUtil.TrimSeparators(folder));
+        Title = string.IsNullOrEmpty(name) ? profile.DisplayName : $"{profile.DisplayName}-{name}";
     }
 
     public TerminalProfile Profile { get; }
@@ -73,7 +76,7 @@ public sealed partial class TerminalPaneViewModel : TerminalNode
 
     public TerminalLaunch Launch { get; private set; }
 
-    public string Title => Profile.DisplayName;
+    public string Title { get; }
 
     /// <summary>Tab tooltip: shell and directory.</summary>
     public string Description => Folder is null ? Title : $"{Title} — {Folder}";

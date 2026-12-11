@@ -226,10 +226,10 @@ public partial class TerminalPanel : UserControl
     }
 
     /// <summary>The "+▾" menu: shells, default shell, and, in projects with multiple repositories, the new terminal's directory.</summary>
-    private void Profiles_Click(object? sender, RoutedEventArgs e)
+    private void Profiles_Opening(object? sender, EventArgs e)
     {
-        if (_viewModel is not { } terminal) return;
-        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        if (_viewModel is not { } terminal || sender is not MenuFlyout menu) return;
+        menu.Items.Clear();
         foreach (var profile in terminal.Profiles)
         {
             var item = new MenuItem { Header = profile.DisplayName };
@@ -237,12 +237,13 @@ public partial class TerminalPanel : UserControl
             menu.Items.Add(item);
         }
 
-        if (_main is { IsMultiRepository: true } main)
+        if (_main?.SelectedRepository is { IsProject: true, Members.Count: > 0 } project)
         {
             menu.Items.Add(new Separator());
-            foreach (var member in main.Members)
+            foreach (var member in project.Members)
             {
                 var item = new MenuItem { Header = L.T("terminal.newTabIn", member.Name) };
+                ToolTip.SetTip(item, member.Path);
                 item.Click += (_, _) => terminal.NewTab(folder: member.Path).RequestFocus();
                 menu.Items.Add(item);
             }
@@ -262,6 +263,5 @@ public partial class TerminalPanel : UserControl
             defaults.Items.Add(item);
         }
         menu.Items.Add(defaults);
-        menu.ShowAt(ProfilesButton);
     }
 }

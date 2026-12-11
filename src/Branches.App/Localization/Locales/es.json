@@ -967,9 +967,9 @@
     "tagCreatedCommit": "La etiqueta se creará en el commit {0}."
   },
   "terminal": {
-    "chooseShell": "Elegir un shell",
     "close": "Cerrar",
     "closeTab": "Cerrar pestaña",
+    "closePane": "Cerrar el panel de terminal activo",
     "cmdNoNetworkFolder": "El Símbolo del sistema no puede usar una carpeta de red como {0} como carpeta actual, así que se inició en su carpeta personal. Use PowerShell o el shell de WSL para este repositorio.",
     "defaultShell": "Shell predeterminado",
     "dismiss": "Descartar",
@@ -980,6 +980,7 @@
     "hide": "Ocultar el terminal",
     "newTab": "Nueva pestaña",
     "newTabIn": "Nueva pestaña en {0}",
+    "newTabOptions": "Opciones de nueva pestaña",
     "processExited": "El proceso terminó con el código {0}.",
     "profileCmd": "Símbolo del sistema",
     "profileGitBash": "Git Bash",

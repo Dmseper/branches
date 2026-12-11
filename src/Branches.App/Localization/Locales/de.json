@@ -967,9 +967,9 @@
     "tagCreatedCommit": "Der Tag wird auf dem Commit {0} erstellt."
   },
   "terminal": {
-    "chooseShell": "Shell auswählen",
     "close": "Schließen",
     "closeTab": "Tab schließen",
+    "closePane": "Aktiven Terminalbereich schließen",
     "cmdNoNetworkFolder": "Die Eingabeaufforderung kann einen Netzwerkordner wie {0} nicht als aktuellen Ordner verwenden und wurde daher in Ihrem Basisordner gestartet. Verwenden Sie für dieses Repository PowerShell oder die WSL-Shell.",
     "defaultShell": "Standard-Shell",
     "dismiss": "Ausblenden",
@@ -980,6 +980,7 @@
     "hide": "Terminal ausblenden",
     "newTab": "Neuer Tab",
     "newTabIn": "Neuer Tab in {0}",
+    "newTabOptions": "Optionen für neuen Tab",
     "processExited": "Der Prozess wurde mit Code {0} beendet.",
     "profileCmd": "Eingabeaufforderung",
     "profileGitBash": "Git Bash",

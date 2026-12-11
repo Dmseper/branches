@@ -46,7 +46,7 @@ public partial class MainWindowViewModel : ObservableObject
         Editor = new Ide.EditorService(() => _settings.Editor, () => _ = SaveSettingsAsync());
         Log = new LogViewModel(git, logPageSize, logger: logger);
         Details = new CommitDetailsViewModel(git, logger: logger);
-        Terminal = new TerminalPanelViewModel(() => PrimaryPath, terminal =>
+        Terminal = new TerminalPanelViewModel(() => SelectedRepository?.Path, terminal =>
         {
             _settings.Terminal = terminal;
             _ = SaveSettingsAsync();

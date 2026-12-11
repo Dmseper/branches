@@ -38,14 +38,12 @@ public sealed class TerminalPaneView : Border
             FontFamily = Resource<FontFamily>("MonoFont") ?? FontFamily.Default,
             FontSize = fontSize,
             BufferSize = 10_000,
-            Background = Resource<IBrush>("SurfaceBrush") ?? Brushes.Black,
+            Background = Resource<IBrush>("InsetBrush") ?? Brushes.Black,
             Foreground = Resource<IBrush>("TextBrush") ?? Brushes.White,
             SelectionBrush = Resource<IBrush>("SelectionBrush") ?? Brushes.SteelBlue,
             CursorColor = DesignResources.Get<ISolidColorBrush>("AccentBrush").Color,
-            CursorStyle = XTerm.Common.CursorStyle.Bar,
-            Padding = DesignResources.Get<Thickness>("TerminalPadding")
+            CursorStyle = XTerm.Common.CursorStyle.Bar
         };
-        DesignResources.Bind(_terminal, TerminalControl.PaddingProperty, "TerminalPadding");
         _terminal.Bind(TerminalControl.CursorColorProperty, _terminal.GetResourceObservable("SystemAccentColor"));
         ApplyLaunch();
         // The control starts the process when first displayed; process exit is reported from outside the UI thread.
@@ -67,7 +65,8 @@ public sealed class TerminalPaneView : Border
         _exit.IsVisible = false;
         DockPanel.SetDock(_exit, Dock.Bottom);
 
-        Child = new DockPanel { Children = { _notice, _exit, _terminal } };
+        var terminalContent = new Border { Padding = DesignResources.Get<Thickness>("TerminalPadding"), Child = _terminal };
+        Child = new DockPanel { Children = { _notice, _exit, terminalContent } };
         AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(() => MinimumSizeChanged?.Invoke());
 
         pane.PropertyChanged += (_, e) =>
@@ -101,8 +100,9 @@ public sealed class TerminalPaneView : Border
             _notice.Measure(new Size(width, double.PositiveInfinity));
             _exit.Measure(new Size(width, double.PositiveInfinity));
             var textArea = Math.Max(DesignResources.Get<double>("TerminalPaneMinHeight"), Math.Ceiling(_terminal.FontSize * 1.5) * 3);
+            var padding = DesignResources.Get<Thickness>("TerminalPadding");
             return new Size(width, textArea + (_notice.IsVisible ? _notice.DesiredSize.Height : 0) +
-                (_exit.IsVisible ? _exit.DesiredSize.Height : 0) + BorderThickness.Top + BorderThickness.Bottom);
+                (_exit.IsVisible ? _exit.DesiredSize.Height : 0) + padding.Top + padding.Bottom + BorderThickness.Top + BorderThickness.Bottom);
         }
     }
 

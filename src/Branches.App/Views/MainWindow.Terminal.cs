@@ -65,7 +65,7 @@ public partial class MainWindow
     private void OpenInTerminal_Click(object? sender, RoutedEventArgs e) => Guard(() =>
     {
         RepoButton.Flyout?.Hide();
-        if (_viewModel.SelectedRepository is { } repo) _viewModel.Terminal.NewTab(folder: repo.Path);
+        if (_viewModel.SelectedRepository is not null) _viewModel.Terminal.NewTab();
     });
 
     private void OpenInExternalTerminal_Click(object? sender, RoutedEventArgs e) =>
