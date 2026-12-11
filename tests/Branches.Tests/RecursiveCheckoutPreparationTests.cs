@@ -260,11 +260,22 @@ public sealed class RecursiveCheckoutPreparationTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ReconnectRestoresTheOriginalWorktreeWhenTheParentRejectsTheReferenceUpdate(bool removeDirectory)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task ReconnectRestoresTheOriginalWorktreeWhenTheParentRejectsTheReferenceUpdate(bool removeDirectory, bool useDirectoryAlias)
     {
+        Assert.SkipUnless(!useDirectoryAlias || !OperatingSystem.IsWindows(), "The alias fixture uses a Unix directory symlink.");
         var (parent, module, before, after) = CreateFixture();
+        if (useDirectoryAlias)
+        {
+            var aliases = Directory.CreateDirectory(Path.Combine(_root, "aliases")).FullName;
+            var alias = Path.Combine(aliases, "project");
+            Directory.CreateSymbolicLink(alias, parent);
+            parent = alias;
+            module = Path.Combine(parent, "module");
+        }
         var oldParent = ReadHead(parent);
         var target = SetDestination(parent, [module], before, after);
         var gitDirectory = Output(module, "rev-parse", "--absolute-git-dir");

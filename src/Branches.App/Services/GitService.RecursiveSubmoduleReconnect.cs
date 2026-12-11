@@ -22,11 +22,12 @@ public sealed partial class GitService
         var worktree = location.IsWsl && configured.StartsWith('/')
             ? location.FromLinuxPath(configured)
             : Path.GetFullPath(configured, gitDirectory);
-        return PathUtil.Same(worktree, path);
+        return PathUtil.SameLocation(worktree, path);
     }
 
     private static byte[] ReconnectedGitfile(string worktree, string gitDirectory) =>
-        Encoding.UTF8.GetBytes("gitdir: " + Path.GetRelativePath(worktree, gitDirectory).Replace(Path.DirectorySeparatorChar, '/') + "\n");
+        Encoding.UTF8.GetBytes("gitdir: " + Path.GetRelativePath(PathUtil.Canonical(worktree), PathUtil.Canonical(gitDirectory))
+            .Replace(Path.DirectorySeparatorChar, '/') + "\n");
 
     // Metadata reads can run in the retained repository even when core.worktree names a directory
     // that does not exist. Materialization commands supply their own private --work-tree option.
