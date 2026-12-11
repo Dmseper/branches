@@ -167,7 +167,12 @@ public sealed class StashDropConcurrencyTests : IDisposable
             }, afterCommand: true);
         var git = new GitService(runnerFor: _ => runner);
 
-        try { await Assert.ThrowsAnyAsync<IOException>(() => git.DropStashAsync(repo, stashes[0].Hash)); }
+        try
+        {
+            var error = await Record.ExceptionAsync(() => git.DropStashAsync(repo, stashes[0].Hash));
+            if (!OperatingSystem.IsWindows() || error is not UnauthorizedAccessException)
+                Assert.IsAssignableFrom<IOException>(error);
+        }
         finally
         {
             if (Directory.Exists(loose)) Directory.Delete(loose);

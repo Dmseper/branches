@@ -133,6 +133,7 @@ public sealed class RecursiveCheckoutReplayWorktreeTests : IDisposable
     private static GitService.RecursiveCheckoutReplayRepository Endpoint(string worktree, string gitDirectory,
         string prefix, string source, string destination, string reference)
     {
+        gitDirectory = PathUtil.Normalize(gitDirectory);
         var scratch = Path.Combine(gitDirectory, prefix + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(scratch);
         var index = Path.Combine(gitDirectory, "index");

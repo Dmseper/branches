@@ -288,6 +288,7 @@ public sealed class MergePublicationTests : IDisposable
     private string CreateFastForward()
     {
         var repo = TestGit.CreateRepository(_root, "merge");
+        TestGit.Run(repo, "config", "core.autocrlf", "false");
         TestGit.Run(repo, "switch", "-c", "next");
         TestGit.Commit(repo, "next", "Merge test", DateTime.Now, "file.txt", "next\n");
         TestGit.Run(repo, "switch", "main");
@@ -297,6 +298,7 @@ public sealed class MergePublicationTests : IDisposable
     private string CreateDiverged(bool conflict)
     {
         var repo = TestGit.CreateRepository(_root, "diverged");
+        TestGit.Run(repo, "config", "core.autocrlf", "false");
         TestGit.Commit(repo, "base file", "Merge test", DateTime.Now, "file.txt",
             conflict ? "base\n" : "1\n2\n3\n4\n5\n6\n7\n8\n9\n");
         TestGit.Commit(repo, "unrelated file", "Merge test", DateTime.Now, "unrelated.txt", "base\n");

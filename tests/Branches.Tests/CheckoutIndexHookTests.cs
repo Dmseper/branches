@@ -127,8 +127,11 @@ public sealed class CheckoutIndexHookTests : IDisposable
         Assert.Equal("hook draft", Output(repo, "show", ":b.txt"));
         Assert.Equal("hook draft", File.ReadAllText(Path.Combine(repo, "b.txt")));
         var git = Output(repo, "rev-parse", "--absolute-git-dir");
+        var message = OperatingSystem.IsWindows() ? error.Message.Replace('\\', '/') : error.Message;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         Assert.Contains(Directory.EnumerateFiles(git, "*", SearchOption.AllDirectories),
-            file => error.Message.Contains(file, StringComparison.Ordinal) && File.ReadAllText(file) == "old b");
+            file => message.Contains(OperatingSystem.IsWindows() ? file.Replace('\\', '/') : file, comparison) &&
+                File.ReadAllText(file) == "old b");
     }
 
     private (string Repo, string Source, string Target) PrepareCheckout(string format)

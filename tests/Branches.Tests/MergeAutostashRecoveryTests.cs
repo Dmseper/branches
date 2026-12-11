@@ -113,6 +113,7 @@ public sealed class MergeAutostashRecoveryTests : IDisposable
             "This Git version does not support reftable repositories.");
         TestGit.Run(repo, "config", "user.email", "branches-tests@example.invalid");
         TestGit.Run(repo, "config", "user.name", "Branches Tests");
+        TestGit.Run(repo, "config", "core.autocrlf", "false");
         var path = Path.Combine(repo, "file.txt");
         File.WriteAllText(path, "initial");
         TestGit.Run(repo, "add", "--", "file.txt");
