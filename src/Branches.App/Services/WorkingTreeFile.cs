@@ -173,10 +173,19 @@ internal static class WorkingTreeFile
         // These calls perform one rename and fail if the destination exists or is on another volume.
         const uint linuxNoReplace = 1;
         const uint macNoReplace = 4;
-        var moved = OperatingSystem.IsWindows() ? MoveFileExWindows(source, destination, 0)
+        var moved = OperatingSystem.IsWindows() ? MoveFileExWindows(WindowsMovePath(source), WindowsMovePath(destination), 0)
             : OperatingSystem.IsMacOS() ? RenameMac(source, destination, macNoReplace) == 0
             : RenameLinux(LinuxCurrentDirectory, source, LinuxCurrentDirectory, destination, linuxNoReplace) == 0;
         if (!moved) throw NativeError();
+    }
+
+    private static string WindowsMovePath(string path)
+    {
+        const string extended = @"\\?\";
+        var full = Path.GetFullPath(path);
+        if (full.Length < 260 || full.StartsWith(extended, StringComparison.Ordinal) ||
+            full.StartsWith(@"\\.\", StringComparison.Ordinal)) return full;
+        return full.StartsWith(@"\\", StringComparison.Ordinal) ? extended + @"UNC\" + full[2..] : extended + full;
     }
 
     private static void VerifyRegular(NativeFileStatus status)

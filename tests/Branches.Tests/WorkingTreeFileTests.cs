@@ -8,6 +8,29 @@ namespace Branches.Tests;
 
 public sealed class WorkingTreeFileTests
 {
+    [Fact]
+    public void MoveWithoutReplacingPreservesFilesAtLongPaths()
+    {
+        using var folder = new TempDirectory();
+        var nested = Directory.CreateDirectory(Path.Combine(folder.Path, new string('a', 120), new string('b', 120))).FullName;
+        var source = Path.Combine(nested, "source.txt");
+        var target = Path.Combine(nested, "target.txt");
+        Assert.True(source.Length > 260);
+        File.WriteAllText(source, "original content");
+        File.WriteAllText(target, "newer content");
+
+        Assert.ThrowsAny<IOException>(() => WorkingTreeFile.MoveWithoutReplacing(source, target));
+
+        Assert.Equal("original content", File.ReadAllText(source));
+        Assert.Equal("newer content", File.ReadAllText(target));
+        File.Delete(target);
+
+        WorkingTreeFile.MoveWithoutReplacing(source, target);
+
+        Assert.False(File.Exists(source));
+        Assert.Equal("original content", File.ReadAllText(target));
+    }
+
     [Theory]
     [InlineData("text")]
     [InlineData("image")]
