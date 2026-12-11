@@ -1,3 +1,5 @@
+using Branches.App.Git;
+using Branches.App.Models;
 using Branches.App.Services;
 
 namespace Branches.Tests;
@@ -42,6 +44,35 @@ public sealed class ProjectFilesServiceTests : IDisposable
         Assert.Contains(await service.GetChildrenAsync(repo, "", false), e => e.RelativePath == "output");
         Assert.Equal(["output/keep.txt"], (await service.GetChildrenAsync(repo, "output", false)).Select(e => e.RelativePath));
         Assert.Contains(await service.GetChildrenAsync(repo, "nested", false), e => e.RelativePath == "nested/own.tmp");
+    }
+
+    [Fact]
+    public async Task CancelingOneListingDoesNotCancelTheSharedTrackedFilesRead()
+    {
+        var repo = TestGit.CreateRepository(_root, "repo");
+        File.WriteAllText(Path.Combine(repo, ".gitignore"), "*.tmp\n");
+        File.WriteAllText(Path.Combine(repo, "hidden.tmp"), "ignored");
+        var runner = new PausedTrackedFiles();
+        var files = new ProjectFilesService(_ => runner);
+        using var cancel = new CancellationTokenSource();
+        var canceled = files.GetChildrenAsync(repo, "", false, cancel.Token);
+        await runner.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var wanted = files.GetChildrenAsync(repo, "", false);
+        try
+        {
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled.WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+        finally { runner.Release.TrySetResult(); }
+
+        var entries = await wanted.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Contains(entries, file => file.RelativePath == "file.txt");
+        Assert.DoesNotContain(entries, file => file.RelativePath == "hidden.tmp");
+        Assert.Equal(1, runner.CallCount);
+
+        files.Invalidate();
+        await files.GetChildrenAsync(repo, "", false);
+        Assert.Equal(2, runner.CallCount);
     }
 
     [Fact]
@@ -96,5 +127,33 @@ public sealed class ProjectFilesServiceTests : IDisposable
         var service = new ProjectFilesService();
         Assert.Contains(await service.GetChildrenAsync(_root, "", false), e => e.IsDirectory && e.IsLink);
         await foreach (var item in service.SearchAsync(_root, "anything", false)) Assert.Null(item.Entry);
+    }
+
+    private sealed class PausedTrackedFiles : IGitRunner
+    {
+        private readonly NativeGitRunner _git = new();
+        private int _calls;
+        public int CallCount => Volatile.Read(ref _calls);
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<GitResult> RunAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout,
+            CancellationToken cancellationToken, int? outputLimit = null, string? indexFile = null, IReadOnlySet<int>? outputLines = null)
+        {
+            if (args[0] == "ls-files")
+            {
+                Interlocked.Increment(ref _calls);
+                Started.TrySetResult();
+                await Release.Task.WaitAsync(cancellationToken);
+            }
+            return await _git.RunAsync(workingDirectory, args, timeout, cancellationToken, outputLimit, indexFile, outputLines);
+        }
+
+        public Task<GitResult> RunWithInputAsync(string workingDirectory, IReadOnlyList<string> args, string input, TimeSpan timeout,
+            CancellationToken cancellationToken, int? outputLimit = null, string? indexFile = null) =>
+            _git.RunWithInputAsync(workingDirectory, args, input, timeout, cancellationToken, outputLimit, indexFile);
+
+        public Task<BinaryGitResult> RunBinaryAsync(string? workingDirectory, IReadOnlyList<string> args, TimeSpan timeout,
+            CancellationToken cancellationToken, int outputLimit, string? indexFile = null) => throw new NotSupportedException();
     }
 }

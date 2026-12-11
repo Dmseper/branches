@@ -9,7 +9,7 @@ public sealed class OperationsIntegrationTests : IDisposable
     private readonly string _root = TestGit.NewRoot("branches-ops");
     private readonly GitService _git = new();
 
-    public void Dispose() => TestGit.DeleteDirectory(Path.GetDirectoryName(_root)!);
+    public void Dispose() => TestGit.DeleteDirectory(_root);
 
     [Fact]
     public async Task MergeConflict_ThenResolveAndContinue()

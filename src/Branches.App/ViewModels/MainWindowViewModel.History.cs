@@ -48,22 +48,22 @@ public partial class MainWindowViewModel
         }
     }
 
-    /// <summary>Undo Commit: removes the latest commit and keeps changes staged (git reset --soft HEAD~1).</summary>
+    /// <summary>Undo Commit: removes the selected commit if it is still at HEAD and keeps its changes staged.</summary>
     public Task UndoCommitAsync(string hash, string? repositoryPath = null) =>
-        RunOnMembersAsync(L.T("history.undoing", Short(hash)), InRepository(repositoryPath, hash), async (member, _, ct) =>
+        RunOnMembersAsync(L.T("history.undoing", Short(hash)), InRepository(repositoryPath, hash), async (member, selected, ct) =>
         {
-            await _git.UndoLastCommitAsync(member.Path, ct);
+            await _git.UndoLastCommitAsync(member.Path, selected, ct);
             return null;
         }, _ => L.T("history.commitUndone", Short(hash)));
 
     /// <summary>Edit Commit Message: amend for the latest commit, or rebase with a replacement message for older commits.</summary>
-    public Task EditCommitMessageAsync(string hash, bool isHead, string message, string? repositoryPath = null)
+    public Task EditCommitMessageAsync(string hash, bool isHead, string message, string? repositoryPath = null, string? expectedReference = null)
     {
         if (isHead)
         {
-            return RunOnMembersAsync(L.T("history.rewording", Short(hash)), InRepository(repositoryPath, hash), async (member, _, ct) =>
+            return RunOnMembersAsync(L.T("history.rewording", Short(hash)), InRepository(repositoryPath, hash), async (member, selected, ct) =>
             {
-                await _git.RewordHeadAsync(member.Path, message, ct);
+                await _git.RewordHeadAsync(member.Path, selected, message, ct, expectedReference);
                 return null;
             }, _ => L.T("history.messageChanged", Short(hash)));
         }

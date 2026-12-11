@@ -109,7 +109,8 @@ internal sealed class FakeGitService : IGitService
     public Queue<Exception> CheckoutFailures { get; } = new();
     public Exception? DeleteException { get; set; }
 
-    public Task<bool> IsGitAvailableAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+    public bool NativeGitAvailable { get; set; } = true;
+    public Task<bool> IsGitAvailableAsync(CancellationToken cancellationToken = default) => Task.FromResult(NativeGitAvailable);
     public Task<bool> IsRepositoryAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult(true);
     public Task<string?> GetRepositoryRootAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult(RootFor(path));
 
@@ -210,6 +211,12 @@ internal sealed class FakeGitService : IGitService
         return CheckoutException is not null ? Task.FromException(CheckoutException) : Task.CompletedTask;
     }
 
+    public async Task<TrackingCheckoutState> ReadTrackingCheckoutStateAsync(string path, string localName,
+        CancellationToken cancellationToken = default) => new(await GetStateAsync(path, cancellationToken), []);
+
+    public Task RemoveCreatedTrackingBranchAsync(string path, string name, string expectedTip, TrackingCheckoutState before,
+        TrackingCheckoutState after, CancellationToken cancellationToken = default) => DeleteBranchAsync(path, name, cancellationToken);
+
     public Task RenameBranchAsync(string path, string oldName, string newName, CancellationToken cancellationToken = default)
     {
         Calls.Add($"rename:{path}:{oldName}:{newName}");
@@ -302,6 +309,15 @@ internal sealed class FakeGitService : IGitService
 
     public Task<OperationOutcome> StashPopAsync(string path, CancellationToken cancellationToken = default) => Operation($"stashpop:{path}");
 
+    public Task<ShelfEntry?> CreateCheckoutShelfAsync(string path, string name, CancellationToken token = default)
+    {
+        Calls.Add($"createcheckoutshelf:{path}");
+        return Task.FromResult<ShelfEntry?>(StashCreated ? new ShelfEntry("checkout", name, DateTimeOffset.Now, [], null) : null);
+    }
+
+    public Task<OperationOutcome> RestoreCheckoutShelfAsync(string path, ShelfEntry entry, bool forceIndexRestore, CancellationToken token = default) =>
+        Operation($"restorecheckoutshelf:{path}:{entry.Id}:{forceIndexRestore}");
+
     public Task ForceCheckoutAsync(string path, BranchInfo branch, string? localName = null, CancellationToken cancellationToken = default)
     {
         Calls.Add($"forcecheckout:{path}:{branch.Name}:{localName}");
@@ -356,7 +372,7 @@ internal sealed class FakeGitService : IGitService
     public Task<OperationOutcome> RevertAsync(string path, IReadOnlyList<string> hashes, bool mainlineParent, CancellationToken cancellationToken = default) =>
         Operation($"revert:{path}:{string.Join(',', hashes)}:{mainlineParent}");
 
-    public Task ResetAsync(string path, string hash, ResetMode mode, CancellationToken cancellationToken = default)
+    public Task ResetAsync(string path, string hash, ResetMode mode, CancellationToken cancellationToken = default, ResetPreview? preview = null)
     {
         Calls.Add($"reset:{path}:{hash}:{mode}");
         return Task.CompletedTask;
@@ -405,13 +421,14 @@ internal sealed class FakeGitService : IGitService
     public Task<IReadOnlyList<HistoryCommit>> GetHistorySinceAsync(string path, string hash, CancellationToken cancellationToken = default) =>
         Task.FromResult(History);
 
-    public Task UndoLastCommitAsync(string path, CancellationToken cancellationToken = default)
+    public Task UndoLastCommitAsync(string path, string expectedHead, CancellationToken cancellationToken = default)
     {
         Calls.Add($"undo:{path}");
         return Task.CompletedTask;
     }
 
-    public Task RewordHeadAsync(string path, string message, CancellationToken cancellationToken = default)
+    public Task RewordHeadAsync(string path, string expectedHead, string message, CancellationToken cancellationToken = default,
+        string? expectedReference = null)
     {
         Calls.Add($"reword-head:{message}");
         return Task.CompletedTask;
@@ -444,7 +461,7 @@ internal sealed class FakeGitService : IGitService
     public Task<IReadOnlyList<WorkingChange>> GetWorkingChangesAsync(string path, CancellationToken cancellationToken = default) =>
         Task.FromResult(WorkingChangesFor(path));
 
-    public Task<string> GetWorkingFileDiffAsync(string path, string file, CancellationToken cancellationToken = default) => Task.FromResult("");
+    public Task<byte[]> GetWorkingFilePatchAsync(string path, string file, CancellationToken cancellationToken = default) => Task.FromResult(Array.Empty<byte>());
     public Task<DiffDocument> GetWorkingFilePreviewDiffAsync(string path, string filePath, CancellationToken cancellationToken = default) =>
         Task.FromResult(DiffDocument.Empty);
     public Task<IReadOnlyList<FileBlameLine>?> GetWorkingFileBlameAsync(string path, string filePath, CancellationToken cancellationToken = default) =>
@@ -496,15 +513,15 @@ internal sealed class FakeGitService : IGitService
         return Task.FromResult(true);
     }
 
-    public Task<OperationOutcome> ApplyStashAsync(string path, int index, bool pop, bool restoreIndex, CancellationToken cancellationToken = default)
+    public Task<OperationOutcome> ApplyStashAsync(string path, string hash, bool pop, bool restoreIndex, CancellationToken cancellationToken = default)
     {
-        Calls.Add($"{(pop ? "pop" : "apply")}:{index}:{restoreIndex}");
+        Calls.Add($"{(pop ? "pop" : "apply")}:{hash}:{restoreIndex}");
         return Task.FromResult(OperationOutcome.Done());
     }
 
-    public Task DropStashAsync(string path, int index, CancellationToken cancellationToken = default)
+    public Task DropStashAsync(string path, string hash, CancellationToken cancellationToken = default)
     {
-        Calls.Add($"drop:{index}");
+        Calls.Add($"drop:{hash}");
         return Task.CompletedTask;
     }
 
@@ -514,9 +531,9 @@ internal sealed class FakeGitService : IGitService
         return Task.CompletedTask;
     }
 
-    public Task StashToBranchAsync(string path, int index, string branch, CancellationToken cancellationToken = default)
+    public Task StashToBranchAsync(string path, string hash, string branch, CancellationToken cancellationToken = default)
     {
-        Calls.Add($"stash-branch:{index}:{branch}");
+        Calls.Add($"stash-branch:{hash}:{branch}");
         return Task.CompletedTask;
     }
 
@@ -548,13 +565,15 @@ internal sealed class FakeGitService : IGitService
     public Task<MergeConflictData> GetMergeConflictAsync(string path, string file, CancellationToken cancellationToken = default) =>
         Task.FromResult(MergeFor?.Invoke(file) ?? new MergeConflictData(file, "", "", "", "", false, "\n", false));
 
-    public Task SaveMergeResultAsync(string path, string file, string text, bool withBom, CancellationToken cancellationToken = default)
+    public Task SaveMergeResultAsync(string path, string file, string text, bool withBom, CancellationToken cancellationToken = default,
+        MergeConflictData? expected = null)
     {
         Calls.Add($"merge-save:{file}:{text}");
         return Task.CompletedTask;
     }
 
-    public Task ResolveWithSideAsync(string path, string file, bool ours, CancellationToken cancellationToken = default)
+    public Task ResolveWithSideAsync(string path, string file, bool ours, CancellationToken cancellationToken = default,
+        MergeConflictData? expected = null)
     {
         Calls.Add($"merge-side:{file}:{(ours ? "ours" : "theirs")}");
         return Task.CompletedTask;

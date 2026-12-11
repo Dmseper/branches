@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using Branches.App.Git;
 using Branches.App.Models;
@@ -43,7 +44,7 @@ public sealed partial class GitService : IGitService
     {
         if (!Directory.Exists(path)) return null;
         var result = await RunAsync(path, ["rev-parse", "--show-toplevel"], _timeout, cancellationToken);
-        var top = result.StandardOutput.Trim();
+        var top = GitRecords.RemoveFinalLineFeed(result.StandardOutput);
         return result.Success && top.Length > 0 ? ToWindowsPath(path, top) : null;
     }
 
@@ -52,41 +53,73 @@ public sealed partial class GitService : IGitService
         if (!Directory.Exists(path))
             throw new RepositoryUnavailableException(L.T("common.repositoryFolderNotAccessible", path));
 
-        // Use one command instead of three to validate the repository, find .git, and resolve HEAD.
-        // In an empty repository, git exits with code 128 but still prints the first two lines; inspect the output.
-        // The first HEAD prints the commit hash to detect stale logs; the second, after --symbolic-full-name, prints the branch name.
-        var probe = await RunAsync(path, ["rev-parse", "--is-inside-work-tree", "--absolute-git-dir", "HEAD", "--symbolic-full-name", "HEAD"], _timeout, cancellationToken);
-        var lines = probe.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (lines.Length < 2 || !lines[0].Equals("true", StringComparison.OrdinalIgnoreCase))
+        // The revision separator makes an unborn HEAD fail without printing it as a filename.
+        var probe = await RunAsync(path, ["rev-parse", "--is-inside-work-tree", "--absolute-git-dir", "--revs-only",
+            "HEAD", "--symbolic-full-name", "HEAD", "--"], _timeout, cancellationToken);
+        const string worktree = "true\n";
+        var output = probe.StandardOutput;
+        if ((!probe.Success && probe.ExitCode != 128) || !output.StartsWith(worktree, StringComparison.Ordinal))
             throw new RepositoryUnavailableException(L.T("git.folderNoLongerGit", path));
 
-        var gitDir = ToWindowsPath(path, lines[1]);
-        // In an empty repository, git fails at the first HEAD with code 128 after printing only the first two lines;
-        // with detached HEAD, the exit code is zero and the last line is literally "HEAD".
-        var headCommit = probe.Success && lines.Length > 3 ? lines[2] : null;
-        var head = probe.Success && lines.Length > 3 ? lines[3] : null;
-        var hasCommits = head is not null;
+        var nativeGitDir = GitRecords.RemoveFinalLineFeed(output[worktree.Length..]);
+        string? headCommit = null;
+        string? head = null;
+        if (probe.Success)
+        {
+            // File paths can contain LF. Read the two revision fields from the end, where neither can contain LF.
+            var referenceStart = nativeGitDir.LastIndexOf('\n');
+            if (referenceStart < 1) throw new RepositoryUnavailableException(L.T("git.folderNoLongerGit", path));
+            var lastField = nativeGitDir[(referenceStart + 1)..];
+            if (lastField.Length is 40 or 64 && HashPattern.IsMatch(lastField))
+            {
+                // A ref named HEAD can make --symbolic-full-name omit its field. Read the pseudoref directly.
+                headCommit = lastField;
+                nativeGitDir = nativeGitDir[..referenceStart];
+                var reference = await RunAsync(path, ["symbolic-ref", "--quiet", "HEAD"], _timeout, cancellationToken);
+                head = reference.Success ? GitRecords.RemoveFinalLineFeed(reference.StandardOutput) : "HEAD";
+            }
+            else
+            {
+                var revisionStart = nativeGitDir.LastIndexOf('\n', referenceStart - 1);
+                if (revisionStart < 0) throw new RepositoryUnavailableException(L.T("git.folderNoLongerGit", path));
+                headCommit = nativeGitDir[(revisionStart + 1)..referenceStart];
+                head = lastField;
+                nativeGitDir = nativeGitDir[..revisionStart];
+            }
+        }
+        if (nativeGitDir.Length == 0) throw new RepositoryUnavailableException(L.T("git.folderNoLongerGit", path));
+        var gitDir = ToWindowsPath(path, nativeGitDir);
+        await RecoverTrackingCheckoutAsync(path, gitDir, cancellationToken);
+        if (await RecoverInterruptedRecursiveCheckoutAsync(path, gitDir, cancellationToken))
+            (headCommit, head) = await ReadCommitTargetAsync(path, cancellationToken);
+        ReportInterruptedWorktreePublication(path, gitDir);
+
+        var hasCommits = headCommit is not null;
         var isDetached = head == "HEAD";
         var current = head is not null && head.StartsWith("refs/heads/", StringComparison.Ordinal) ? head["refs/heads/".Length..] : null;
 
-        const string format = "%(refname)%00%(refname:short)%00%(upstream:short)%00%(worktreepath)%00%(upstream:track)%00%(objectname)";
+        const string format = "%(refname)%00%(symref)%00%(upstream)%00%(worktreepath)%00%(upstream:track)%00%(objectname)%00";
         var refs = await RequireAsync(path,
             ["for-each-ref", $"--format={format}", "refs/heads", "refs/remotes", "refs/tags"],
             L.T("git.failedReadListBranches"), cancellationToken);
 
         var branches = new List<BranchInfo>();
-        foreach (var line in refs.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var fields in GitRecords.Read(refs.StandardOutput, 6))
         {
-            var parts = line.Split('\0');
-            if (parts.Length < 2 || parts[0].EndsWith("/HEAD", StringComparison.Ordinal)) continue;
-            var kind = parts[0].StartsWith("refs/remotes/", StringComparison.Ordinal) ? BranchKind.Remote
-                : parts[0].StartsWith("refs/tags/", StringComparison.Ordinal) ? BranchKind.Tag
+            // for-each-ref appends a newline after each formatted record, inside the next field after the NUL.
+            var reference = fields[0].TrimStart('\r', '\n');
+            if (IsRemoteHeadAlias(reference, fields[1])) continue;
+            var kind = reference.StartsWith("refs/remotes/", StringComparison.Ordinal) ? BranchKind.Remote
+                : reference.StartsWith("refs/tags/", StringComparison.Ordinal) ? BranchKind.Tag
                 : BranchKind.Local;
-            var (ahead, behind, gone) = ParseTrack(parts.Length > 4 ? parts[4] : "");
-            branches.Add(new BranchInfo(parts[1], kind, kind == BranchKind.Local && parts[1] == current,
-                parts.Length > 2 && parts[2].Length > 0 ? parts[2] : null,
-                parts.Length > 3 && parts[3].Length > 0 ? parts[3] : null,
-                ahead, behind, gone, parts.Length > 5 && parts[5].Length > 0 ? parts[5] : null));
+            var (ahead, behind, gone) = ParseTrack(fields[4]);
+            branches.Add(new BranchInfo(RefDisplayName(reference), kind, reference == head,
+                fields[2].Length > 0 ? RefDisplayName(fields[2]) : null,
+                fields[3].Length > 0 ? fields[3] : null,
+                ahead, behind, gone, fields[5].Length > 0 ? fields[5] : null)
+            {
+                UpstreamReference = fields[2].Length > 0 ? fields[2] : null
+            });
         }
 
         return new RepositoryState(path, new DirectoryInfo(path).Name, current, isDetached, hasCommits, branches,
@@ -101,7 +134,7 @@ public sealed partial class GitService : IGitService
         // Request one extra commit to detect additional pages without reading the entire log.
         var args = new List<string>
         {
-            "log", "--date-order", "--decorate=full", $"--format={LogParser.Format}", $"--skip={skip}", $"--max-count={take + 1}"
+            "log", "-z", "--date-order", "--decorate=full", $"--format={LogParser.Format}", $"--skip={skip}", $"--max-count={take + 1}"
         };
         var author = query.Author?.Trim();
         var text = query.Text?.Trim();
@@ -142,7 +175,7 @@ public sealed partial class GitService : IGitService
     public async Task<CommitDetails> GetCommitDetailsAsync(string path, string hash, int parentIndex = 0, CancellationToken cancellationToken = default)
     {
         RequireHash(hash);
-        var meta = await RequireAsync(path, ["show", "-s", $"--format={CommitDetailsParser.Format}", hash, "--"],
+        var meta = await RequireAsync(path, ["show", "-s", "-z", $"--format={CommitDetailsParser.Format}", hash, "--"],
             L.T("git.failedReadCommit"), cancellationToken);
         var header = CommitDetailsParser.Parse(meta.StandardOutput, [], 0)
             ?? throw new GitOperationException(L.T("git.failedParseCommit"), meta);
@@ -184,17 +217,30 @@ public sealed partial class GitService : IGitService
     public async Task<IReadOnlyList<string>> GetContainingRefsAsync(string path, string hash, CancellationToken cancellationToken = default)
     {
         RequireHash(hash);
-        var result = await RequireAsync(path, ["branch", "--all", "--contains", hash, "--format=%(refname)"],
+        var result = await RequireAsync(path, ["for-each-ref", "--contains", hash, RefAndTargetFormat, "refs/heads", "refs/remotes"],
             L.T("git.failedDetermineWhichBranches"), cancellationToken);
 
-        return result.StandardOutput
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(name => name.StartsWith("refs/heads/", StringComparison.Ordinal) ? name["refs/heads/".Length..]
-                : name.StartsWith("refs/remotes/", StringComparison.Ordinal) ? name["refs/remotes/".Length..]
-                : null)
-            .Where(name => name is not null && !name.EndsWith("/HEAD", StringComparison.Ordinal))
-            .Select(name => name!)
+        return ReadReferences(result.StandardOutput)
+            .Where(reference => !IsRemoteHeadAlias(reference.Name, reference.Target))
+            .Select(reference => RefDisplayName(reference.Name))
             .ToList();
+    }
+
+    private const string RefAndTargetFormat = "--format=%(refname)%00%(symref)%00";
+
+    private static IEnumerable<(string Name, string Target)> ReadReferences(string output) =>
+        GitRecords.Read(output, 2).Select(fields => (fields[0].TrimStart('\r', '\n'), fields[1]));
+
+    private static bool IsRemoteHeadAlias(string reference, string target) => target.Length != 0 &&
+        reference.StartsWith("refs/remotes/", StringComparison.Ordinal) && reference.EndsWith("/HEAD", StringComparison.Ordinal);
+
+    private static string RefDisplayName(string reference)
+    {
+        // Git adds namespace prefixes to its abbreviated names when they are ambiguous. Strip the known namespace exactly.
+        if (reference.StartsWith("refs/heads/", StringComparison.Ordinal)) return reference["refs/heads/".Length..];
+        if (reference.StartsWith("refs/remotes/", StringComparison.Ordinal)) return reference["refs/remotes/".Length..];
+        if (reference.StartsWith("refs/tags/", StringComparison.Ordinal)) return reference["refs/tags/".Length..];
+        return reference;
     }
 
     /// <summary>Do not display git output above this size: it would freeze the UI, and such a diff is impractical to read.</summary>
@@ -225,14 +271,76 @@ public sealed partial class GitService : IGitService
             args.AddRange(["diff-tree", "-p", "-r", "--root", "-m", "--first-parent", request.CommitHash]);
         }
         args.AddRange(["--no-color", "--no-ext-diff", "-M", request.FullFile ? "-U1000000" : "-U3"]);
-        if (request.IgnoreWhitespace) args.Add("--ignore-all-space");
+        var partialCommitDiff = request.WorkingTree && !request.FullFile && !request.IgnoreWhitespace;
+        if (partialCommitDiff) args.Add("--no-textconv");
+        if (request.IgnoreWhitespace) args.AddRange(["--ignore-all-space", "--full-index"]);
         args.Add("--");
         args.Add(request.File.Path);
         if (request.File.OldPath is { } oldPath && oldPath != request.File.Path) args.Add(oldPath);
 
+        if (partialCommitDiff)
+        {
+            var raw = await ReadPatchAsync(path, args, cancellationToken);
+            return raw.OutputTruncated ? new DiffDocument(false, [], IsTooLarge: true)
+                : UnifiedDiffParser.Parse(Encoding.UTF8.GetString(raw.StandardOutput)) with { PatchFingerprint = PatchBuilder.Fingerprint(raw.StandardOutput) };
+        }
+
         var result = await RequireLimitedAsync(path, args, MaxDiffCharacters, L.T("git.failedGetFileChanges"), cancellationToken);
-        return result.OutputTruncated ? new DiffDocument(false, [], IsTooLarge: true)
-            : UnifiedDiffParser.Parse(result.StandardOutput) with { PatchFingerprint = PatchBuilder.Fingerprint(result.StandardOutput) };
+        if (result.OutputTruncated) return new DiffDocument(false, [], IsTooLarge: true);
+        var document = UnifiedDiffParser.Parse(result.StandardOutput, out var oldBlob);
+        return request.IgnoreWhitespace
+            ? await RestoreOldContextAsync(path, request, document, oldBlob, cancellationToken)
+            : document;
+    }
+
+    private async Task<DiffDocument> RestoreOldContextAsync(string path, DiffRequest request, DiffDocument document, string? oldBlob,
+        CancellationToken token)
+    {
+        var numbers = document.Hunks.SelectMany(hunk => hunk.Lines)
+            .Where(line => line.Kind == DiffLineKind.Context).Select(line => line.OldNumber).OfType<int>().ToHashSet();
+        if (numbers.Count == 0) return document;
+        if (oldBlob is null) throw new InvalidOperationException(L.T("git.failedReadFileRevision"));
+
+        // Git prints the new text for context after ignoring whitespace. Read only the displayed lines from the exact old blob.
+        // Porcelain diff uses text conversion by default, while diff-tree does not.
+        var useTextConversion = request.WorkingTree || request.BaseRevision is not null || request.ParentIndex > 0;
+        var oldPath = request.File.OldPath ?? request.File.Path;
+        string[] args = useTextConversion ? ["cat-file", "--textconv", "--path=" + oldPath, oldBlob] : ["cat-file", "blob", oldBlob];
+        var result = await _runnerFor(path).RunAsync(path, args, _timeout, token, MaxDiffCharacters, outputLines: numbers);
+        if (result.OutputTruncated) return new DiffDocument(false, [], IsTooLarge: true);
+        if (!result.Success) throw new GitOperationException(L.T("git.failedReadFileRevision"), result);
+
+        var lines = result.StandardOutput.Split('\n');
+        var hasLastNewline = result.StandardOutput.EndsWith('\n');
+        if (lines.Length - (hasLastNewline ? 1 : 0) != numbers.Count)
+            throw new InvalidOperationException(L.T("git.failedReadFileRevision"));
+        var oldLines = numbers.Order().Zip(lines, (number, text) => (number, text))
+            .ToDictionary(entry => entry.number, entry => entry.text.EndsWith('\r') ? entry.text[..^1] : entry.text);
+        var oldLastLineWithoutNewline = hasLastNewline ? (int?)null : numbers.Max();
+        return document with
+        {
+            Hunks = document.Hunks.Select(hunk => hunk with { Lines = hunk.Lines.Select(WithOldContext).ToArray() }).ToArray()
+        };
+
+        DiffLine WithOldContext(DiffLine line)
+        {
+            if (line.Kind != DiffLineKind.Context || line.OldNumber is not { } number) return line;
+            var text = oldLines[number];
+            var noNewline = number == oldLastLineWithoutNewline;
+            return line with
+            {
+                OldContextText = text != line.Text ? text : null,
+                OldContextNoNewlineAtEnd = noNewline != line.NoNewlineAtEnd ? noNewline : null
+            };
+        }
+    }
+
+    private async Task<BinaryGitResult> ReadPatchAsync(string path, IReadOnlyList<string> arguments, CancellationToken token)
+    {
+        var result = await _runnerFor(path).RunBinaryAsync(path, arguments, _timeout, token, MaxDiffCharacters * 4);
+        if (result.OutputTruncated) return result;
+        if (!result.Success) throw new GitOperationException(L.T("git.failedGetFileChanges"), result.AsTextResult());
+        return Encoding.UTF8.GetCharCount(result.StandardOutput) > MaxDiffCharacters ? result with { OutputTruncated = true } : result;
     }
 
     public async Task<FileContent> GetFileContentAsync(string path, string hash, string filePath, bool fromParent = false, int parentIndex = 0, CancellationToken cancellationToken = default)
@@ -279,10 +387,13 @@ public sealed partial class GitService : IGitService
     public async Task CreateBranchAsync(string path, string name, string startPoint, bool checkout, CancellationToken cancellationToken = default)
     {
         await RequireValidNameAsync(path, name, cancellationToken);
+        var failure = L.T("git.failedCreateBranch");
+        if (checkout && await TrySwitchAsync(path, name, "refs/heads/" + name, force: false, failure, cancellationToken,
+            new SwitchBranchCreation(startPoint))) return;
         var args = checkout
-            ? new[] { "switch", "-c", name, startPoint }
+            ? new[] { "switch", "--no-overwrite-ignore", "-c", name, startPoint }
             : new[] { "branch", name, startPoint };
-        await RequireAsync(path, args, L.T("git.failedCreateBranch"), cancellationToken);
+        await RequireAsync(path, args, failure, cancellationToken);
     }
 
     public Task CheckoutAsync(string path, BranchInfo branch, string? localName = null, CancellationToken cancellationToken = default) =>
@@ -293,18 +404,23 @@ public sealed partial class GitService : IGitService
 
     private async Task CheckoutCoreAsync(string path, BranchInfo branch, string? localName, bool force, CancellationToken cancellationToken)
     {
-        // --discard-changes intentionally discards local changes; callers must ask the user first.
-        var discard = force ? new[] { "--discard-changes" } : [];
+        // Git overwrites ignored files by default, so protect them on ordinary checkout.
+        var policy = force ? "--discard-changes" : "--no-overwrite-ignore";
         if (branch.Kind == BranchKind.Local)
         {
-            await RequireAsync(path, ["switch", .. discard, branch.Name], L.T("git.failedCheckOutBranch"), cancellationToken);
+            var failure = L.T("git.failedCheckOutBranch");
+            if (await TrySwitchAsync(path, branch.Name, branch.FullRef, force, failure, cancellationToken)) return;
+            await RequireAsync(path, ["switch", policy, branch.Name], failure, cancellationToken);
             return;
         }
 
-        var targetName = string.IsNullOrWhiteSpace(localName) ? SuggestedLocalName(branch.Name) : localName.Trim();
+        var targetName = TrackingCheckoutName(branch.Name, localName);
         await RequireValidNameAsync(path, targetName, cancellationToken);
-        await RequireAsync(path, ["switch", .. discard, "--track", "-c", targetName, branch.Name],
-            L.T("git.failedCreateLocalTracking"), cancellationToken);
+        var trackingFailure = L.T("git.failedCreateLocalTracking");
+        if (await TrySwitchAsync(path, targetName, "refs/heads/" + targetName, force, trackingFailure, cancellationToken,
+            new SwitchBranchCreation(branch.FullRef, Track: true))) return;
+        await RequireAsync(path, ["switch", policy, "--track", "-c", targetName, branch.FullRef],
+            trackingFailure, cancellationToken);
     }
 
     public async Task RenameBranchAsync(string path, string oldName, string newName, CancellationToken cancellationToken = default)
@@ -342,8 +458,9 @@ public sealed partial class GitService : IGitService
         return RepositoryOperation.None;
     }
 
-    private static string SuggestedLocalName(string remoteName)
+    internal static string TrackingCheckoutName(string remoteName, string? localName)
     {
+        if (!string.IsNullOrWhiteSpace(localName)) return localName.Trim();
         var slash = remoteName.IndexOf('/');
         return slash >= 0 ? remoteName[(slash + 1)..] : remoteName;
     }

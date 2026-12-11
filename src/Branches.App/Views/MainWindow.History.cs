@@ -37,7 +37,7 @@ public partial class MainWindow
         var message = await new CommitMessageDialog(L.T("history.editMessageTitle"), L.T("history.editMessagePrompt", target.ShortHash, KeyBindingMap.Pretty(KeyCommand.Primary("Ctrl+Enter"))), target.Message,
             PushedWarning(context)).ShowDialog<string?>(this);
         if (message is null || message == target.Message.Trim()) return;
-        await _viewModel.EditCommitMessageAsync(commit.Hash, context.IsHead, message, repository);
+        await _viewModel.EditCommitMessageAsync(commit.Hash, context.IsHead, message, repository, context.HeadReference);
     }
 
     internal async void LogFixup_Click(object? sender, RoutedEventArgs e) => await GuardAsync(() => FixupAsync(squash: false));

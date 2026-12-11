@@ -35,7 +35,7 @@ internal sealed class RepositoryWatchSubscriptions(
         {
             if (_disposed || factory is null || member.State?.GitDir is not { } gitDir) return;
             if (_subscriptions.TryGetValue(member, out var existing) &&
-                string.Equals(existing.GitDir, gitDir, PathUtil.Comparison)) return;
+                PathUtil.Comparer.Equals(existing.GitDir, gitDir)) return;
             if (_subscriptions.Remove(member, out var replaced)) Detach(replaced);
 
             try

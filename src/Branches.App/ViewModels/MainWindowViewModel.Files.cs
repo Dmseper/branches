@@ -36,7 +36,8 @@ public partial class MainWindowViewModel
         var full = ProjectFilesService.FullPath(project.Path, ProjectFilesService.FullPath(repository, path));
         if (!await Task.Run(() => File.Exists(full)) || navigation != _projectFileNavigation) return false;
 
-        var relative = Path.GetRelativePath(project.Path, full).Replace(Path.DirectorySeparatorChar, '/');
+        var relative = PathUtil.RelativeWithin(project.Path, full);
+        if (relative is null) return false;
         if (!IsFilesShown) ToggleLeftPanel(LeftPanelMode.Files);
         var node = await ProjectFiles.RevealFileAsync(relative);
         if (node is null || !IsFilesShown || navigation != _projectFileNavigation) return false;
@@ -127,10 +128,11 @@ public partial class MainWindowViewModel
         if (node.Entry.IsDirectory || SelectedRepository is not { } selected) return null;
         var root = selected.Path;
         var full = ProjectFilesService.FullPath(root, node.Entry.RelativePath);
-        var member = _members.Where(m => full.StartsWith(Path.TrimEndingDirectorySeparator(m.Path) + Path.DirectorySeparatorChar, PathUtil.Comparison))
-            .OrderByDescending(m => m.Path.Length).FirstOrDefault();
+        var (member, memberPath) = _members.Select(m => (Member: m, Relative: PathUtil.RelativeWithin(m.Path, full)))
+            .Where(candidate => candidate.Relative is { Length: > 0 })
+            .OrderBy(candidate => candidate.Relative!.Length).FirstOrDefault();
         var editorRoot = member?.Path ?? root;
-        var editorPath = Path.GetRelativePath(editorRoot, full).Replace(Path.DirectorySeparatorChar, '/');
+        var editorPath = memberPath ?? node.Entry.RelativePath;
         var hasGit = member is not null && !node.Entry.IsLink;
         return new(_projectFilesService, root, node.Entry.RelativePath, (_, line) => OpenFileInIde(editorRoot, editorPath, line),
             hasGit ? token => _git.GetWorkingFilePreviewDiffAsync(editorRoot, editorPath, token) : null)

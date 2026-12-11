@@ -262,10 +262,10 @@ public partial class MainWindowViewModel
                 throw;
             }
 
-            var rolledBack = false;
+            var rollbacks = new Dictionary<ProjectMember, Exception?>();
             if (targets.Count > 1)
             {
-                var succeeded = results.Where(r => r.Success && !r.Skipped).ToList();
+                var succeeded = results.Where(r => r.Success && !r.Skipped && r.Outcome is not { HasConflicts: true }).ToList();
                 if (rollback is not null && succeeded.Count > 0 && results.Any(r => !r.Success) && RollbackPrompt is not null &&
                     await RollbackPrompt(
                         L.T("project.failedReturnPreviousState",
@@ -273,16 +273,23 @@ public partial class MainWindowViewModel
                 {
                     foreach (var result in succeeded)
                     {
-                        try { await rollback(result.Member, CancellationToken.None); }
-                        catch (Exception ex) { _logger?.Invoke(ex); }
+                        try
+                        {
+                            await rollback(result.Member, CancellationToken.None);
+                            rollbacks.Add(result.Member, null);
+                        }
+                        catch (Exception ex)
+                        {
+                            rollbacks.Add(result.Member, ex);
+                            _logger?.Invoke(ex);
+                        }
                     }
-                    rolledBack = true;
                 }
             }
 
             await RefreshCoreAsync(repo, waitForLog: waitForLog);
             var text = done(results);
-            Report(results, text, rolledBack, itemLabel is null ? null : index => itemLabel(targets[index].Item), notifyWhenSkipped);
+            Report(results, text, rollbacks, itemLabel is null ? null : index => itemLabel(targets[index].Item), notifyWhenSkipped);
         }, silent: false, cancellable: network);
     }
 
@@ -292,8 +299,15 @@ public partial class MainWindowViewModel
         catch (Exception refreshError) { _logger?.Invoke(refreshError); }
     }
 
-    private void Report(IReadOnlyList<MemberResult> results, string doneText, bool rolledBack, Func<int, string>? itemLabel,
-        bool notifyWhenSkipped)
+    private Task RestoreCheckoutAsync(ProjectMember member, RepositoryState? before, CancellationToken token) => before switch
+    {
+        { IsDetached: true, HeadCommit: { } commit } => _git.CheckoutRevisionAsync(member.Path, commit, force: false, token),
+        { CurrentBranch: { } branch } => _git.CheckoutAsync(member.Path, new BranchInfo(branch, BranchKind.Local), cancellationToken: token),
+        _ => throw new InvalidOperationException(L.T("project.previousHeadUnavailable"))
+    };
+
+    private void Report(IReadOnlyList<MemberResult> results, string doneText, IReadOnlyDictionary<ProjectMember, Exception?> rollbacks,
+        Func<int, string>? itemLabel, bool notifyWhenSkipped)
     {
         var failures = results.Where(r => !r.Success).ToList();
         if (failures.Count > 0)
@@ -301,15 +315,26 @@ public partial class MainWindowViewModel
             var lines = results.Select((r, index) =>
             {
                 var label = itemLabel is null ? r.Member.Name : $"{itemLabel(index)} ({r.Member.Name})";
-                if (r.Success) return $"✓ {label}" + (rolledBack && !r.Skipped ? L.T("project.returnedPreviousState") : r.Skipped ? $" — {r.Note}" : "");
-                var (title, details) = Describe(r.Error!);
-                return $"✗ {label}: {title}" + (string.IsNullOrWhiteSpace(details) ? "" : "\n    " + details.Replace("\n", "\n    "));
+                if (rollbacks.TryGetValue(r.Member, out var rollbackError))
+                    return rollbackError is null ? $"✓ {label}" + L.T("project.returnedPreviousState") : Failure(rollbackError, rollback: true);
+                if (r.Outcome is { HasConflicts: true } conflict)
+                    return $"! {label}: {L.T("project.stoppedConflictsResolveThem")}\n    " + conflict.Output.Replace("\n", "\n    ");
+                if (r.Success) return $"✓ {label}" + (r.Skipped ? $" — {r.Note}" : "");
+                return Failure(r.Error!, rollback: false);
+
+                string Failure(Exception error, bool rollback)
+                {
+                    var (title, details) = Describe(error);
+                    var message = rollback && error is not TrackingCheckoutRollbackException ? L.T("project.rollbackFailed", title) : title;
+                    return $"✗ {label}: {message}" + (string.IsNullOrWhiteSpace(details) ? "" : "\n    " + details.Replace("\n", "\n    "));
+                }
             });
             var title = failures.Count == results.Count ? L.T("project.operationFailedEveryRepository") : L.T("project.operationDidNotSucceed");
             ShowError(itemLabel is null ? title : L.T("branchActions.batchDeleteFailed"), string.Join("\n", lines));
             return;
         }
 
+        if (HasError) return;
         var conflicts = results.Where(r => r.Outcome is { HasConflicts: true }).ToList();
         if (conflicts.Count > 0)
         {
@@ -322,7 +347,6 @@ public partial class MainWindowViewModel
             return;
         }
 
-        if (HasError) return;
         if (notifyWhenSkipped || results.Any(r => !r.Skipped)) ShowSuccess(doneText);
         else StatusText = doneText;
     }

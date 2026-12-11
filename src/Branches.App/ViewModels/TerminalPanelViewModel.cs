@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Avalonia.Layout;
+using Branches.App.Git;
 using Branches.App.Models;
 using Branches.App.Terminal;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -208,9 +209,13 @@ public sealed partial class TerminalPanelViewModel : ObservableObject
     {
         if (!state.IsSplit)
         {
-            var profile = Profiles.FirstOrDefault(p => p.Id == state.ProfileId)
-                          ?? TerminalLaunchResolver.DefaultFor(state.Folder, Profiles, _settings.DefaultProfileId);
-            return CreatePane(profile, state.Folder);
+            var folder = state.Folder;
+            var profile = Profiles.FirstOrDefault(p => p.Id == state.ProfileId);
+            // Open at home when discovery can no longer resolve the distribution from a saved tab.
+            if (profile is null && folder is not null && RepositoryLocation.Parse(folder).Distro is { } distro &&
+                !Profiles.Any(p => string.Equals(p.Distro, distro, StringComparison.OrdinalIgnoreCase)))
+                folder = null;
+            return CreatePane(profile ?? TerminalLaunchResolver.DefaultFor(folder, Profiles, _settings.DefaultProfileId), folder);
         }
         var split = new TerminalSplitNode(state.Horizontal ? Orientation.Horizontal : Orientation.Vertical);
         for (var i = 0; i < state.Children.Count; i++) split.Insert(i, Restore(state.Children[i]), state.Ratios[i]);

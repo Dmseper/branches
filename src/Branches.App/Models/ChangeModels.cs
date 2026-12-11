@@ -33,7 +33,13 @@ public enum DiffLineKind { Context, Added, Removed }
 /// <param name="OldNumber">Line number in the old version; null for added lines.</param>
 /// <param name="NewNumber">Line number in the new version; null for deleted lines.</param>
 /// <param name="NoNewlineAtEnd">The file has no final newline (the "\ No newline at end of file" marker).</param>
-public sealed record DiffLine(DiffLineKind Kind, int? OldNumber, int? NewNumber, string Text, bool NoNewlineAtEnd = false);
+public sealed record DiffLine(DiffLineKind Kind, int? OldNumber, int? NewNumber, string Text, bool NoNewlineAtEnd = false)
+{
+    /// <summary>The original left side of a context line when it differs from the text shown on the right.</summary>
+    public string? OldContextText { get; init; }
+    /// <summary>The old file's line ending when it differs from the one described by the unified patch.</summary>
+    public bool? OldContextNoNewlineAtEnd { get; init; }
+}
 
 public sealed record DiffHunk(string Header, int OldStart, int NewStart, IReadOnlyList<DiffLine> Lines);
 

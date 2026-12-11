@@ -137,6 +137,7 @@ public sealed partial class MergeViewModel(IGitMergeService git, string reposito
 {
     private MergeDocument? _document;
     private MergeConflictData? _data;
+    private bool _applying;
 
     public string File { get; } = file;
     public string RepositoryPath { get; } = repositoryPath;
@@ -166,6 +167,7 @@ public sealed partial class MergeViewModel(IGitMergeService git, string reposito
 
     public string SideOnlyText => _data switch
     {
+        { IsSpecialFile: true } => L.T("merge.specialFile"),
         { IsBinary: true } => L.T("merge.binaryFile"),
         { IsTooLarge: true } => L.T("merge.tooLargeFile"),
         { Ours: null } => L.T("merge.deletedOurs"),
@@ -180,11 +182,12 @@ public sealed partial class MergeViewModel(IGitMergeService git, string reposito
         try
         {
             _data = await git.GetMergeConflictAsync(RepositoryPath, File);
+            _document = null;
             Rows.Clear();
             Conflicts.Clear();
             SideOnly = !_data.CanMergeText;
             OnPropertyChanged(nameof(SideOnlyText));
-            if (SideOnly) return;
+            if (SideOnly) { UpdateCounts(); return; }
 
             _document = MergeDocument.Parse(_data.Merged);
             var language = Languages.ForPath(File);
@@ -204,7 +207,7 @@ public sealed partial class MergeViewModel(IGitMergeService git, string reposito
             }
             UpdateCounts();
         }
-        catch (Exception ex) when (ex is GitOperationException or InvalidOperationException or IOException or ArgumentException)
+        catch (Exception ex) when (ex is GitOperationException or InvalidOperationException or IOException or ArgumentException or UnauthorizedAccessException)
         {
             Error = ex is GitOperationException g ? GitErrorFormatter.Describe(g).Title : ex.Message;
         }
@@ -250,33 +253,31 @@ public sealed partial class MergeViewModel(IGitMergeService git, string reposito
     /// <summary>Saves the result with the original line endings and BOM, and marks the file resolved.</summary>
     public async Task<bool> SaveAsync()
     {
-        if (_data is null || _document?.Result(_data.LineEnding) is not { } text) return false;
-        try
-        {
-            await git.SaveMergeResultAsync(RepositoryPath, File, text, _data.HasBom);
-            if (resolved is not null) await resolved();
-            return true;
-        }
-        catch (Exception ex) when (ex is GitOperationException or IOException or UnauthorizedAccessException)
-        {
-            Error = ex is GitOperationException g ? GitErrorFormatter.Describe(g).Title : ex.Message;
-            return false;
-        }
+        if (_data is not { } data || _document?.Result(data.LineEnding) is not { } text) return false;
+        return await ApplyAsync(() => git.SaveMergeResultAsync(RepositoryPath, File, text, data.HasBom, expected: data));
     }
 
     /// <summary>Takes the entire file from one side (for binary files and deletion conflicts).</summary>
-    public async Task<bool> ResolveWithSideAsync(bool ours)
+    public Task<bool> ResolveWithSideAsync(bool ours) => _data is { } data
+        ? ApplyAsync(() => git.ResolveWithSideAsync(RepositoryPath, File, ours, expected: data))
+        : Task.FromResult(false);
+
+    private async Task<bool> ApplyAsync(Func<Task> apply)
     {
+        if (_applying) return false;
+        _applying = true;
+        Error = null;
         try
         {
-            await git.ResolveWithSideAsync(RepositoryPath, File, ours);
+            await apply();
             if (resolved is not null) await resolved();
             return true;
         }
-        catch (Exception ex) when (ex is GitOperationException or IOException)
+        catch (Exception ex) when (ex is GitOperationException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             Error = ex is GitOperationException g ? GitErrorFormatter.Describe(g).Title : ex.Message;
             return false;
         }
+        finally { _applying = false; }
     }
 }

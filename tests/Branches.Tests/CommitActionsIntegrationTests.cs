@@ -1,5 +1,11 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Branches.App.Models;
 using Branches.App.Services;
+using Branches.App.ViewModels;
+using Branches.App.Views;
 
 namespace Branches.Tests;
 
@@ -9,7 +15,7 @@ public sealed class CommitActionsIntegrationTests : IDisposable
     private readonly string _root = TestGit.NewRoot("branches-commits");
     private readonly GitService _git = new();
 
-    public void Dispose() => TestGit.DeleteDirectory(Path.GetDirectoryName(_root)!);
+    public void Dispose() => TestGit.DeleteDirectory(_root);
 
     private static string Head(string repo) => TestGit.TryRun(repo, "rev-parse", "HEAD").Stdout.Trim();
 
@@ -90,6 +96,201 @@ public sealed class CommitActionsIntegrationTests : IDisposable
         await _git.ResetAsync(repo, first, ResetMode.Hard);
         Assert.Equal("initial", File.ReadAllText(Path.Combine(repo, "file.txt")));
         Assert.True(File.Exists(Path.Combine(repo, "untracked.txt")));
+    }
+
+    [Theory]
+    [InlineData("new tracked change")]
+    [InlineData("same tracked path")]
+    [InlineData("same staged path")]
+    [InlineData("same untracked collision")]
+    [InlineData("different branch at same commit")]
+    [InlineData("new commit")]
+    public async Task HardReset_RejectsChangesSinceThePreview(string change)
+    {
+        var repo = TestGit.CreateRepository(_root, "r");
+        TestGit.Commit(repo, "target tracks collision", "Dev", DateTime.Now, "collision.txt", "target");
+        var target = Head(repo);
+        TestGit.Run(repo, "rm", "collision.txt");
+        TestGit.Run(repo, "commit", "-m", "remove collision");
+        var tracked = Path.Combine(repo, "file.txt");
+        var collision = Path.Combine(repo, "collision.txt");
+        if (change is "same tracked path" or "same staged path") File.WriteAllText(tracked, "before");
+        if (change == "same staged path") TestGit.Run(repo, "add", "file.txt");
+        if (change == "same untracked collision") File.WriteAllText(collision, "before");
+        var preview = await _git.GetResetPreviewAsync(repo, target);
+
+        switch (change)
+        {
+            case "new tracked change":
+            case "same tracked path":
+            case "same staged path":
+                File.WriteAllText(tracked, "after!");
+                if (change == "same staged path") TestGit.Run(repo, "add", "file.txt");
+                break;
+            case "same untracked collision":
+                File.WriteAllText(collision, "after!");
+                break;
+            case "different branch at same commit":
+                TestGit.Run(repo, "switch", "-c", "other");
+                break;
+            case "new commit":
+                TestGit.Run(repo, "commit", "--allow-empty", "-m", "other commit");
+                break;
+        }
+        var currentHead = Head(repo);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _git.ResetAsync(repo, target, ResetMode.Hard, preview: preview));
+
+        Assert.Equal(currentHead, Head(repo));
+        if (change is "new tracked change" or "same tracked path" or "same staged path")
+            Assert.Equal("after!", File.ReadAllText(tracked));
+        if (change == "same untracked collision") Assert.Equal("after!", File.ReadAllText(collision));
+    }
+
+    [Fact]
+    public async Task HardReset_AcceptsThePreviewAfterAnUnrelatedUntrackedFileChanges()
+    {
+        var repo = TestGit.CreateRepository(_root, "r");
+        var target = Head(repo);
+        TestGit.Commit(repo, "second", "Dev", DateTime.Now, "second.txt", "second");
+        var unrelated = Path.Combine(repo, "untracked.txt");
+        File.WriteAllText(unrelated, "before");
+        File.WriteAllText(Path.Combine(repo, "file.txt"), "edited");
+        var preview = await _git.GetResetPreviewAsync(repo, target);
+        File.WriteAllText(unrelated, "after");
+
+        await _git.ResetAsync(repo, target, ResetMode.Hard, preview: preview);
+
+        Assert.Equal(target, Head(repo));
+        Assert.Equal("after", File.ReadAllText(unrelated));
+        Assert.Equal("initial", File.ReadAllText(Path.Combine(repo, "file.txt")));
+    }
+
+    [AvaloniaFact]
+    public async Task HardResetConfirmation_LeavesEditsMadeWhileTheDialogWasOpen()
+    {
+        var repo = TestGit.CreateRepository(_root, "r");
+        var target = Head(repo);
+        TestGit.Commit(repo, "second", "Dev", DateTime.Now, "second.txt", "second");
+        var current = Head(repo);
+        var tracked = Path.Combine(repo, "file.txt");
+        File.WriteAllText(tracked, "before");
+        var (window, vm) = await OpenCommitAsync(repo, target);
+        try
+        {
+            window.LogReset_Click(null, new RoutedEventArgs());
+            await UntilAsync(() => window.OwnedWindows.OfType<ChoiceDialog>().Any());
+            var choice = Assert.Single(window.OwnedWindows.OfType<ChoiceDialog>());
+            Assert.Contains("file.txt", choice.FindControl<TextBox>("DetailsBox")!.Text);
+            Click(choice.FindControl<Panel>("ButtonsPanel")!.Children.OfType<Button>().Single(button => Equals(button.Content, "Hard")));
+            await UntilAsync(() => window.OwnedWindows.OfType<ConfirmDialog>().Any());
+            var confirmation = Assert.Single(window.OwnedWindows.OfType<ConfirmDialog>());
+            Assert.True(confirmation.IsDanger);
+
+            File.WriteAllText(tracked, "after!");
+            Click(confirmation.FindControl<Button>("ConfirmButton")!);
+            await UntilAsync(() => !vm.IsBusy && (vm.HasError || Head(repo) != current));
+
+            Assert.True(vm.HasError);
+            Assert.Equal(current, Head(repo));
+            Assert.Equal("after!", File.ReadAllText(tracked));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task EditMessageDialog_LeavesACommitCreatedWhileTheDialogWasOpen()
+    {
+        var repo = TestGit.CreateRepository(_root, "r");
+        TestGit.Commit(repo, "selected commit", "Dev", DateTime.Now, "second.txt", "second");
+        var (window, vm) = await OpenCommitAsync(repo, Head(repo));
+        try
+        {
+            var edit = window.EditCommitMessageAsync();
+            await UntilAsync(() => window.OwnedWindows.OfType<CommitMessageDialog>().Any());
+            var dialog = Assert.Single(window.OwnedWindows.OfType<CommitMessageDialog>());
+            var box = dialog.FindControl<TextBox>("MessageBox")!;
+            Assert.Contains("selected commit", box.Text);
+
+            TestGit.Commit(repo, "new commit", "Dev", DateTime.Now, "third.txt", "third");
+            var current = Head(repo);
+            box.Text = "updated message";
+            Click(dialog.FindControl<Button>("AcceptButton")!);
+            await edit.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.True(vm.HasError);
+            Assert.Equal(current, Head(repo));
+        }
+        finally { window.Close(); }
+    }
+
+    private async Task<(MainWindow Window, MainWindowViewModel ViewModel)> OpenCommitAsync(string repo, string hash)
+    {
+        var settings = new AppSettings { Repositories = [repo], SelectedRepository = repo };
+        var vm = new MainWindowViewModel(_git, new MemorySettingsService(settings));
+        var window = new MainWindow(vm);
+        window.Show();
+        await vm.InitializeAsync();
+        await UntilAsync(() => vm.Log.Rows.Any(row => row.Commit.Hash == hash));
+        vm.Log.SetSelection([vm.Log.Rows.Single(row => row.Commit.Hash == hash)]);
+        return (window, vm);
+    }
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static async Task UntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 500 && !condition(); i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10);
+        }
+        Assert.True(condition(), "The window did not reach the expected state.");
+    }
+
+    [Fact]
+    public async Task ResetPreview_ListsOnlyUntrackedAndIgnoredPathsInTheWayOfTheTarget()
+    {
+        var repo = TestGit.CreateRepository(_root, "r");
+        File.WriteAllText(Path.Combine(repo, ".gitignore"), "ignored.txt\n");
+        Directory.CreateDirectory(Path.Combine(repo, "target-directory"));
+        File.WriteAllText(Path.Combine(repo, "target-directory", "tracked.txt"), "target");
+        foreach (var name in new[] { "same.txt", "ignored.txt", "target-file" })
+            File.WriteAllText(Path.Combine(repo, name), "target");
+        TestGit.Run(repo, "add", "--force", ".");
+        TestGit.Run(repo, "commit", "-m", "target");
+        var target = Head(repo);
+        TestGit.Run(repo, "rm", "-r", "--", "target-directory", "same.txt", "ignored.txt", "target-file");
+        TestGit.Run(repo, "commit", "-m", "remove target files");
+
+        Directory.CreateDirectory(Path.Combine(repo, "target-file"));
+        foreach (var name in new[] { "same.txt", "ignored.txt", "target-directory", "target-file/local.txt", "unrelated.txt" })
+            File.WriteAllText(Path.Combine(repo, name), "local");
+
+        var preview = await _git.GetResetPreviewAsync(repo, target);
+
+        Assert.Equal(["?? ignored.txt", "?? same.txt", "?? target-directory", "?? target-file/local.txt"],
+            preview.UncommittedFiles.Order(StringComparer.Ordinal));
+        Assert.Equal("local", File.ReadAllText(Path.Combine(repo, "same.txt")));
+        Assert.Equal("local", File.ReadAllText(Path.Combine(repo, "target-file", "local.txt")));
+    }
+
+    [Fact]
+    public async Task ResetPreview_ListsAnUntrackedRepositoryWhenTheTargetWritesIntoIt()
+    {
+        var repo = TestGit.CreateRepository(_root, "r");
+        Directory.CreateDirectory(Path.Combine(repo, "nested"));
+        TestGit.Commit(repo, "add nested file", "A", DateTime.Now, "nested/file.txt", "target");
+        var target = Head(repo);
+        TestGit.Run(repo, "rm", "-r", "nested");
+        TestGit.Run(repo, "commit", "-m", "remove nested folder");
+        var nested = TestGit.CreateRepository(repo, "nested");
+        File.WriteAllText(Path.Combine(nested, "file.txt"), "local");
+        TestGit.CreateRepository(repo, "unrelated");
+
+        var preview = await _git.GetResetPreviewAsync(repo, target);
+
+        Assert.Equal(["?? nested/"], preview.UncommittedFiles);
     }
 
     [Fact]

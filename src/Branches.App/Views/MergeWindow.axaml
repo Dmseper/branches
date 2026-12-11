@@ -50,7 +50,7 @@
     </Style>
   </Window.Styles>
 
-  <Grid RowDefinitions="Auto,Auto,*,Auto">
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
     <Border Background="{StaticResource SurfaceBrush}" Padding="{DynamicResource PanelPadding}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderBottom}">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel>
@@ -86,7 +86,12 @@
       <TextBlock Grid.Column="4" Classes="side" Text="{l:T merge.theirsColumn}" Margin="{StaticResource InsetHorizontalGroup}" />
     </Grid>
 
-    <Grid Grid.Row="2">
+    <Border Grid.Row="2" Padding="{StaticResource BannerPadding}" IsVisible="{Binding HasError}" Background="{StaticResource ErrorBackgroundBrush}"
+            BorderBrush="{StaticResource ErrorBorderBrush}" BorderThickness="{StaticResource BorderBottom}">
+      <TextBlock Text="{Binding Error}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
+    </Border>
+
+    <Grid Grid.Row="3">
       <ListBox x:Name="RowsList" ItemsSource="{Binding Rows}" Background="Transparent" Padding="0" IsVisible="{Binding !SideOnly}"
                ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.DataTemplates>
@@ -124,15 +129,13 @@
                 </Border>
 
                 <Border Grid.Column="2" Classes="result" Classes.resolved="{Binding Model.IsResolved}" Padding="{StaticResource ToolbarPadding}">
-                  <Grid ColumnDefinitions="*,Auto">
+                  <WrapPanel ItemSpacing="{StaticResource GapSmall}" LineSpacing="{StaticResource GapSmall}">
                     <TextBlock Classes="side" Text="{Binding Model.StateText}" TextTrimming="CharacterEllipsis" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource GapSmall}">
-                      <Button Classes="small" Content="{l:T merge.both}" ToolTip.Tip="{l:T merge.bothTip}" Command="{Binding Model.AcceptBothCommand}" />
-                      <Button Classes="small" Content="{l:T merge.bothTheirsFirst}" ToolTip.Tip="{l:T merge.bothTheirsFirstTip}" Command="{Binding Model.AcceptBothTheirsFirstCommand}" />
-                      <Button Classes="small" Content="{l:T merge.edit}" Command="{Binding Model.EditCommand}" IsVisible="{Binding !Model.IsEditing}" />
-                      <Button Classes="small" Content="{l:T merge.reset}" Command="{Binding Model.ResetCommand}" IsVisible="{Binding Model.IsResolved}" />
-                    </StackPanel>
-                  </Grid>
+                    <Button Classes="small" Content="{l:T merge.both}" ToolTip.Tip="{l:T merge.bothTip}" Command="{Binding Model.AcceptBothCommand}" />
+                    <Button Classes="small" Content="{l:T merge.bothTheirsFirst}" ToolTip.Tip="{l:T merge.bothTheirsFirstTip}" Command="{Binding Model.AcceptBothTheirsFirstCommand}" />
+                    <Button Classes="small" Content="{l:T merge.edit}" Command="{Binding Model.EditCommand}" IsVisible="{Binding !Model.IsEditing}" />
+                    <Button Classes="small" Content="{l:T merge.reset}" Command="{Binding Model.ResetCommand}" IsVisible="{Binding Model.IsResolved}" />
+                  </WrapPanel>
                 </Border>
                 <Border Grid.Row="1" Grid.Column="2" Classes="result" Classes.resolved="{Binding Model.IsResolved}" Padding="{StaticResource CodeCellPadding}">
                   <Panel>
@@ -178,13 +181,9 @@
       </StackPanel>
 
       <ProgressBar VerticalAlignment="Top" Height="{StaticResource ProgressThickness}" IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
-      <Border VerticalAlignment="Top" Padding="{StaticResource BannerPadding}" IsVisible="{Binding HasError}" Background="{StaticResource ErrorBackgroundBrush}"
-              BorderBrush="{StaticResource ErrorBorderBrush}" BorderThickness="{StaticResource BorderBottom}">
-        <TextBlock Text="{Binding Error}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" />
-      </Border>
     </Grid>
 
-    <Border Grid.Row="3" Background="{StaticResource SurfaceBrush}" Padding="{StaticResource BannerPadding}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderTop}">
+    <Border Grid.Row="4" Background="{StaticResource SurfaceBrush}" Padding="{StaticResource BannerPadding}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderTop}">
       <Grid ColumnDefinitions="*,Auto,Auto">
         <ScrollBar Orientation="Horizontal" AllowAutoHide="False" Minimum="0" VerticalAlignment="Center" Margin="{StaticResource GapRightGroup}"
                    Maximum="{Binding $parent[local:MergeWindow].HScroll.Maximum}" ViewportSize="{Binding $parent[local:MergeWindow].HScroll.Viewport}"

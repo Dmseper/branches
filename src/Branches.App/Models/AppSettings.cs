@@ -6,6 +6,7 @@ namespace Branches.App.Models;
 public sealed class AppSettings
 {
     public List<string> Repositories { get; set; } = [];
+    public List<string> PinnedRepositories { get; set; } = [];
     public string? SelectedRepository { get; set; }
     public Dictionary<string, HashSet<string>> Favorites { get; set; } = new(PathUtil.Comparer);
     public LayoutSettings Layout { get; set; } = new();

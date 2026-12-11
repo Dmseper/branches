@@ -3,6 +3,7 @@ using System.Text;
 using Branches.App.Git;
 using Branches.App.Models;
 using Branches.App.Services;
+using Branches.App.ViewModels;
 
 namespace Branches.Tests;
 
@@ -115,6 +116,42 @@ public sealed class WslTests : IDisposable
         var root = await _git.GetRepositoryRootAsync(RepoWindowsPath + @"\a\b");
 
         Assert.True(PathUtil.Same(RepoWindowsPath, root), $"Получили {root}");
+    }
+
+    [WslFact]
+    public async Task ProjectsRestoreWslAliasPinsAndKeepCaseDistinctRepositories()
+    {
+        CreateRepository();
+        var (exit, output) = WslEnvironment.Exec("git", "clone", "-q", "--branch", "main", _linuxDir + "/repo", _linuxDir + "/Repo");
+        Assert.True(exit == 0, output);
+        (exit, output) = WslEnvironment.Exec("git", "-C", _linuxDir + "/Repo", "branch", "-m", "upper");
+        Assert.True(exit == 0, output);
+        var lower = RepoWindowsPath;
+        var upper = lower[..^4] + "Repo";
+        var lowerAlias = @"\\wsl$\" + lower[@"\\wsl.localhost\".Length..];
+        var upperAlias = @"\\wsl$\" + upper[@"\\wsl.localhost\".Length..];
+        var settings = new AppSettings
+        {
+            Repositories = [lower, lowerAlias, upper],
+            PinnedRepositories = [lowerAlias],
+            SelectedRepository = upperAlias
+        };
+        var viewModel = new MainWindowViewModel(_git, new MemorySettingsService(settings));
+
+        await viewModel.InitializeAsync();
+
+        Assert.Equal(2, viewModel.Repositories.Count);
+        var pinned = Assert.Single(viewModel.Repositories, repository => repository.IsPinned);
+        Assert.True(PathUtil.Same(pinned.Path, lower));
+        Assert.True(PathUtil.Same(viewModel.SelectedRepository?.Path, upper));
+        Assert.Equal("upper", (await _git.GetStateAsync(viewModel.SelectedRepository!.Path)).CurrentBranch);
+
+        await viewModel.AddRepositoryAsync(lowerAlias);
+
+        Assert.Same(pinned, viewModel.SelectedRepository);
+        Assert.Equal(2, viewModel.Repositories.Count);
+        Assert.Equal("main", viewModel.CurrentBranchName);
+        Assert.Throws<ArgumentException>(() => ProjectFilesService.FullPath(upper, @"..\repo\file.txt"));
     }
 
     [WslFact]

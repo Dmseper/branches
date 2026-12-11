@@ -329,7 +329,7 @@ public partial class MainWindow : Window
                 L.T("main.resetPermanently"), danger: true).ShowDialog<bool>(this);
             if (!confirmed) return;
         }
-        await _viewModel.ResetAsync(commit.Hash, mode, repository);
+        await _viewModel.ResetAsync(commit.Hash, mode, repository, preview);
     });
 
     internal async void LogCheckoutRevision_Click(object? sender, RoutedEventArgs e) => await GuardAsync(async () =>

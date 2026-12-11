@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Branches.App.Localization;
 
 namespace Branches.App.Views;
@@ -13,7 +14,8 @@ public partial class ChoiceDialog : Window
 {
     public ChoiceDialog() : this(L.T("dialog.choice"), L.T("dialog.whatDo"), [L.T("common.continue")]) { }
 
-    public ChoiceDialog(string title, string message, IReadOnlyList<string> choices, string? details = null, string? cancelText = null, bool danger = false)
+    public ChoiceDialog(string title, string message, IReadOnlyList<string> choices, string? details = null, string? cancelText = null,
+        bool danger = false, bool wrapDetails = false)
     {
         InitializeComponent();
         Title = title;
@@ -22,6 +24,7 @@ public partial class ChoiceDialog : Window
         {
             DetailsBox.Text = details;
             DetailsBox.IsVisible = true;
+            if (wrapDetails) DetailsBox.TextWrapping = TextWrapping.Wrap;
         }
 
         // Cancel is on the left, actions on the right; the first (primary) action is last, at the right edge.

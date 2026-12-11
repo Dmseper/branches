@@ -37,4 +37,6 @@ public sealed record HistoryContext(
     bool IsInUpstream)
 {
     public bool CanRewrite => OnBranch && InCurrentBranch && !HasMerges;
+
+    internal string? HeadReference { get; init; }
 }

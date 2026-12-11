@@ -52,32 +52,23 @@ internal static class WorkingStatusParser
         for (var i = 0; i < entries.Length; i++)
         {
             var entry = entries[i];
-            if (entry.Length < 2) continue;
-            switch (entry[0])
+            if (entry.Length < 3 || entry[1] != ' ') continue;
+            if (entry[0] == '?')
             {
-                case '1':
-                {
-                    var fields = entry.Split(' ', 9);
-                    if (fields.Length == 9) changes.Add(new WorkingChange(fields[8], fields[1][0], fields[1][1]));
-                    break;
-                }
-                case '2':
-                {
-                    var fields = entry.Split(' ', 10);
-                    var old = i + 1 < entries.Length ? entries[++i] : null;
-                    if (fields.Length == 10) changes.Add(new WorkingChange(fields[9], fields[1][0], fields[1][1], old));
-                    break;
-                }
-                case 'u':
-                {
-                    var fields = entry.Split(' ', 11);
-                    if (fields.Length == 11) changes.Add(new WorkingChange(fields[10], fields[1][0], fields[1][1]));
-                    break;
-                }
-                case '?':
-                    changes.Add(new WorkingChange(entry[2..], '?', '?'));
-                    break;
+                changes.Add(new WorkingChange(entry[2..], '?', '?'));
+                continue;
             }
+
+            var fieldCount = entry[0] switch { '1' => 9, '2' => 10, 'u' => 11, _ => 0 };
+            if (fieldCount == 0) continue;
+            var fields = entry.Split(' ', fieldCount);
+            string? old = null;
+            if (entry[0] == '2')
+            {
+                if (i + 1 == entries.Length || (old = entries[++i]).Length == 0) continue;
+            }
+            if (fields.Length == fieldCount && fields[1].Length == 2 && fields[^1].Length > 0)
+                changes.Add(new WorkingChange(fields[^1], fields[1][0], fields[1][1], old));
         }
         return changes.OrderBy(c => c.Path, StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -85,15 +76,13 @@ internal static class WorkingStatusParser
 
 public static class CommitDetailsParser
 {
-    private const char FieldSeparator = '\u001f';
-
-    /// <summary>Format for <c>git show -s</c>: hash, parents, author, email, author time, committer, email, time, subject, body.</summary>
-    public const string Format = "%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%s%x1f%b";
+    /// <summary>Format for <c>git show -s -z</c>: hash, parents, author, email, author time, committer, email, time, subject, body.</summary>
+    public const string Format = "%H%x00%P%x00%an%x00%ae%x00%at%x00%cn%x00%ce%x00%ct%x00%s%x00%b";
 
     public static CommitDetails? Parse(string output, IReadOnlyList<ChangedFile> files, int parentIndex)
     {
-        var fields = output.Split(FieldSeparator, 10);
-        if (fields.Length < 10 || fields[0].Trim().Length == 0) return null;
+        var fields = GitRecords.Read(output, 10).FirstOrDefault();
+        if (fields is null || fields[0].Length == 0) return null;
 
         long.TryParse(fields[4], out var authored);
         long.TryParse(fields[7], out var committed);
@@ -110,8 +99,14 @@ public static partial class UnifiedDiffParser
     [GeneratedRegex(@"^@@ -(?<os>\d+)(?:,\d+)? \+(?<ns>\d+)(?:,\d+)? @@")]
     private static partial Regex HunkHeader();
 
-    public static DiffDocument Parse(string output)
+    [GeneratedRegex(@"^index (?<old>[0-9a-f]{40}|[0-9a-f]{64})\.\.")]
+    private static partial Regex FullIndexHeader();
+
+    public static DiffDocument Parse(string output) => Parse(output, out _);
+
+    internal static DiffDocument Parse(string output, out string? oldBlob)
     {
+        oldBlob = null;
         if (string.IsNullOrWhiteSpace(output)) return DiffDocument.Empty;
 
         var hunks = new List<DiffHunk>();
@@ -149,6 +144,10 @@ public static partial class UnifiedDiffParser
                 // Metadata precedes the first hunk: diff --git, index, ---, +++, rename, Binary files …
                 if (line.StartsWith("Binary files ", StringComparison.Ordinal) || line.StartsWith("GIT binary patch", StringComparison.Ordinal))
                     isBinary = true;
+                else if (line.StartsWith("diff --git ", StringComparison.Ordinal))
+                    oldBlob = null;
+                else if (line.StartsWith("index ", StringComparison.Ordinal) && FullIndexHeader().Match(line) is { Success: true } index)
+                    oldBlob = index.Groups["old"].Value;
                 else if (HunkHeader().Match(line) is { Success: true } first)
                     Start(line, first);
                 continue;

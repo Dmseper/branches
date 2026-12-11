@@ -47,4 +47,9 @@ public sealed record CompareResult(
 public enum ResetMode { Soft, Mixed, Hard, Keep }
 
 /// <summary>What Reset will discard: commits that will leave the branch and files with uncommitted changes.</summary>
-public sealed record ResetPreview(IReadOnlyList<CommitSummary> Dropped, IReadOnlyList<string> UncommittedFiles, bool IsTruncated);
+public sealed record ResetPreview(IReadOnlyList<CommitSummary> Dropped, IReadOnlyList<string> UncommittedFiles, bool IsTruncated)
+{
+    internal ResetPreviewState? State { get; init; }
+}
+
+internal sealed record ResetPreviewState(string Target, string Head, string HeadReference, string Changes);

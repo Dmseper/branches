@@ -1,3 +1,4 @@
+using Branches.App.Git;
 using Branches.App.Models;
 using Branches.App.Services;
 using Branches.App.ViewModels;
@@ -33,7 +34,7 @@ public sealed class ProjectViewModelTests : IDisposable
         {
             try
             {
-                TestGit.DeleteDirectory(Path.GetDirectoryName(_root)!);
+                TestGit.DeleteDirectory(_root);
                 return;
             }
             catch (IOException) when (attempt < 40)
@@ -133,6 +134,212 @@ public sealed class ProjectViewModelTests : IDisposable
         Assert.Equal("main", Current(_backend));
         Assert.Equal("SVK-362", Current(_vue));
         Assert.Contains("✓ svk-digital-backend", viewModel.ErrorDetails);
+    }
+
+    [Fact]
+    public async Task PartialCheckoutReportsWhenReturningToThePriorBranchFails()
+    {
+        var viewModel = await OpenAsync();
+        File.WriteAllText(Path.Combine(_vue, "b.txt"), "local edit blocks initial checkout");
+        var local = Path.Combine(_backend, "b.txt");
+        viewModel.RollbackPrompt = _ =>
+        {
+            File.WriteAllText(local, "local file blocks rollback");
+            return Task.FromResult(true);
+        };
+
+        await viewModel.CheckoutBranchesAsync(Node(viewModel, "main").Branches);
+
+        Assert.Equal("main", Current(_backend));
+        Assert.Equal("local file blocks rollback", File.ReadAllText(local));
+        Assert.Contains("✗ svk-digital-backend", viewModel.ErrorDetails);
+        Assert.DoesNotContain("svk-digital-backend — возвращён в прежнее состояние", viewModel.ErrorDetails);
+    }
+
+    [Fact]
+    public async Task PartialCheckoutRestoresTheOriginalDetachedCommit()
+    {
+        var detached = TestGit.TryRun(_backend, "rev-parse", "HEAD").Stdout.Trim();
+        TestGit.Run(_backend, "switch", "--detach", detached);
+        var viewModel = await OpenAsync();
+        File.WriteAllText(Path.Combine(_vue, "b.txt"), "local edit blocks checkout");
+        viewModel.RollbackPrompt = _ => Task.FromResult(true);
+
+        await viewModel.CheckoutBranchesAsync(Node(viewModel, "main").Branches);
+
+        Assert.Equal("", Current(_backend));
+        Assert.Equal(detached, TestGit.TryRun(_backend, "rev-parse", "HEAD").Stdout.Trim());
+        Assert.Contains("✓ svk-digital-backend — возвращён в прежнее состояние", viewModel.ErrorDetails);
+    }
+
+    [Fact]
+    public async Task RemoteCheckoutRespectsTheRequestedLocalBranchNameAndReference()
+    {
+        TestGit.Run(_vue, "remote", "add", "origin", _backend);
+        TestGit.Run(_vue, "update-ref", "refs/remotes/origin/main", "main");
+        TestGit.Run(_vue, "branch", "--track", "existing", "refs/remotes/origin/main");
+        TestGit.Run(_vue, "branch", "origin/main", "SVK-362");
+        var viewModel = await OpenAsync();
+
+        await viewModel.CheckoutBranchesAsync(Node(viewModel, "origin/main", BranchKind.Remote).Branches, "chosen-name");
+
+        Assert.False(viewModel.HasError, viewModel.ErrorDetails);
+        Assert.Equal("chosen-name", Current(_vue));
+        Assert.Equal("refs/remotes/origin/main", TestGit.TryRun(_vue, "rev-parse", "--symbolic-full-name", "@{upstream}").Stdout.Trim());
+        Assert.Equal(TestGit.TryRun(_vue, "rev-parse", "refs/remotes/origin/main").Stdout, TestGit.TryRun(_vue, "rev-parse", "HEAD").Stdout);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GroupRemoteRollback_RemovesTheNewTrackingBranchAndRestoresTheOriginalConfig(bool priorConfig)
+    {
+        const string alias = "review.alias";
+        var viewModel = await OpenFailingRemoteCheckoutAsync(alias);
+        TestGit.Run(_backend, "config", $"branch.{alias}.child.description", "another branch");
+        if (priorConfig)
+        {
+            TestGit.Run(_backend, "config", $"branch.{alias}.remote", "old-origin");
+            TestGit.Run(_backend, "config", $"branch.{alias}.merge", "refs/heads/older");
+            TestGit.Run(_backend, "config", $"branch.{alias}.description", "original description");
+            TestGit.Run(_backend, "config", "branch.autoSetupRebase", "always");
+        }
+        viewModel.RollbackPrompt = _ =>
+        {
+            Assert.Equal(alias, Current(_backend));
+            Assert.Equal("origin", Config($"branch.{alias}.remote"));
+            return Task.FromResult(true);
+        };
+
+        await viewModel.CheckoutBranchesAsync(Node(viewModel, "origin/main", BranchKind.Remote).Branches, alias);
+
+        Assert.Equal("SVK-362", Current(_backend));
+        Assert.Equal("SVK-362", Current(_vue));
+        Assert.NotEqual(0, TestGit.TryRun(_backend, "show-ref", "--verify", "--quiet", "refs/heads/" + alias).Exit);
+        Assert.Equal(priorConfig ? "old-origin" : "", Config($"branch.{alias}.remote"));
+        Assert.Equal(priorConfig ? "refs/heads/older" : "", Config($"branch.{alias}.merge"));
+        Assert.Equal(priorConfig ? "original description" : "", Config($"branch.{alias}.description"));
+        Assert.Equal("", Config($"branch.{alias}.rebase"));
+        Assert.Equal("another branch", Config($"branch.{alias}.child.description"));
+        Assert.Contains("✓ svk-digital-backend — возвращён в прежнее состояние", viewModel.ErrorDetails);
+    }
+
+    [Theory]
+    [InlineData("branch lock")]
+    [InlineData("missing config lock")]
+    [InlineData("replaced config lock")]
+    public async Task GroupRemoteRollback_ReportsWhichPartsWereRestoredWhenCleanupFails(string failure)
+    {
+        var failConfigPublication = failure != "branch lock";
+        Assert.SkipWhen(failConfigPublication && OperatingSystem.IsWindows(), "The fixture unlinks an open config lock on Unix.");
+        const string alias = "review.alias";
+        var viewModel = await OpenFailingRemoteCheckoutAsync(alias);
+        TestGit.Run(_backend, "config", $"branch.{alias}.remote", "old-origin");
+        var git = Path.Combine(_backend, ".git");
+        viewModel.RollbackPrompt = async _ =>
+        {
+            var hook = failConfigPublication ? "reference-transaction" : "post-checkout";
+            var replaceLock = failure == "replaced config lock" ? "printf %s replacement > .git/config.lock" : "";
+            var script = failConfigPublication ? $$"""
+                #!/bin/sh
+                [ "$1" = committed ] || exit 0
+                while read -r old new ref; do
+                    if [ "$ref" = refs/heads/review.alias ] && [ -z "$(printf %s "$new" | tr -d 0)" ]; then
+                        rm -f .git/config.lock
+                        {{replaceLock}}
+                    fi
+                done
+                """ : """
+                #!/bin/sh
+                : > .git/refs/heads/review.alias.lock
+                """;
+            await GitHookScript.WriteAsync(Path.Combine(git, "hooks", hook), script, default);
+            return true;
+        };
+
+        await viewModel.CheckoutBranchesAsync(Node(viewModel, "origin/main", BranchKind.Remote).Branches, alias);
+
+        Assert.Equal("SVK-362", Current(_backend));
+        var branch = TestGit.TryRun(_backend, "show-ref", "--verify", "--quiet", "refs/heads/" + alias);
+        Assert.Equal(failConfigPublication ? 1 : 0, branch.Exit);
+        Assert.Equal("origin", Config($"branch.{alias}.remote"));
+        Assert.Contains("Переключение отменено. Очистка временной ветки review.alias завершилась ошибкой", viewModel.ErrorDetails);
+        if (failConfigPublication)
+        {
+            Assert.Contains("Ветка review.alias удалена. Восстановление настроек отслеживания завершилось ошибкой", viewModel.ErrorDetails);
+            var recovery = Assert.Single(Directory.EnumerateFiles(git, ".branches-checkout-*"));
+            Assert.Equal("old-origin", TestGit.TryRun(_backend, "config", "--file", recovery, "--get", $"branch.{alias}.remote").Stdout.Trim());
+            Assert.Contains(recovery, viewModel.ErrorDetails);
+        }
+        if (failure == "replaced config lock")
+            Assert.Equal("replacement", await File.ReadAllTextAsync(Path.Combine(git, "config.lock")));
+    }
+
+    [Theory]
+    [InlineData("commit")]
+    [InlineData("restored tip")]
+    [InlineData("config")]
+    [InlineData("worktree")]
+    [InlineData("detached")]
+    public async Task GroupRemoteRollback_PreservesTheNewBranchWhenItsStateChangesIndependently(string change)
+    {
+        const string alias = "review.alias";
+        var viewModel = await OpenFailingRemoteCheckoutAsync(alias);
+        string? newTip = null;
+        var otherWorktree = Path.Combine(_root, "other-worktree");
+        viewModel.RollbackPrompt = _ =>
+        {
+            Assert.Equal(alias, Current(_backend));
+            switch (change)
+            {
+                case "commit":
+                    TestGit.Run(_backend, "commit", "--allow-empty", "-m", "Independent work");
+                    break;
+                case "restored tip":
+                    var appliedTip = TestGit.TryRun(_backend, "rev-parse", "HEAD").Stdout.Trim();
+                    TestGit.Run(_backend, "reset", "--soft", "SVK-362");
+                    TestGit.Run(_backend, "reset", "--soft", appliedTip);
+                    break;
+                case "config":
+                    TestGit.Run(_backend, "config", $"branch.{alias}.merge", "refs/heads/independent");
+                    break;
+                case "worktree":
+                    TestGit.Run(_backend, "switch", "SVK-362");
+                    TestGit.Run(_backend, "worktree", "add", otherWorktree, alias);
+                    break;
+                case "detached":
+                    TestGit.Run(_backend, "switch", "--detach", "origin/main");
+                    break;
+            }
+            newTip = TestGit.TryRun(_backend, "rev-parse", "refs/heads/" + alias).Stdout;
+            return Task.FromResult(true);
+        };
+
+        await viewModel.CheckoutBranchesAsync(Node(viewModel, "origin/main", BranchKind.Remote).Branches, alias);
+
+        Assert.NotNull(newTip);
+        Assert.Equal(newTip, TestGit.TryRun(_backend, "rev-parse", "refs/heads/" + alias).Stdout);
+        Assert.Equal("origin", Config($"branch.{alias}.remote"));
+        Assert.Equal(change == "config" ? "refs/heads/independent" : "refs/heads/main", Config($"branch.{alias}.merge"));
+        Assert.Equal(change switch { "worktree" => "SVK-362", "detached" => "", _ => alias }, Current(_backend));
+        if (change == "worktree") Assert.Equal(alias, Current(otherWorktree));
+        Assert.Contains("✗ svk-digital-backend", viewModel.ErrorDetails);
+        Assert.DoesNotContain("svk-digital-backend — возвращён в прежнее состояние", viewModel.ErrorDetails);
+    }
+
+    private string Config(string key) => TestGit.TryRun(_backend, "config", "--local", "--get", key).Stdout.Trim();
+
+    private async Task<MainWindowViewModel> OpenFailingRemoteCheckoutAsync(string alias)
+    {
+        foreach (var repo in new[] { _backend, _vue })
+        {
+            TestGit.Run(repo, "remote", "add", "origin", _docker);
+            TestGit.Run(repo, "update-ref", "refs/remotes/origin/main", "main");
+            Assert.NotEqual(0, TestGit.TryRun(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + alias).Exit);
+        }
+        var viewModel = await OpenAsync();
+        File.WriteAllText(Path.Combine(_vue, "b.txt"), "local edit blocks checkout");
+        return viewModel;
     }
 
     [Fact]

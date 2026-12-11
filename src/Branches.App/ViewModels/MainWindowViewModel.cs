@@ -22,7 +22,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly ProjectRefreshQueue _projectRefreshes;
     private long _repositorySelection;
     private Task _selectionTask = Task.CompletedTask;
-    private bool _gitAvailable = true;
+    private bool _nativeGitAvailable = true;
     private bool _trackExpansion = true;
     private bool _rebuildingTree;
     private CancellationTokenSource? _searchCts;
@@ -300,6 +300,8 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         CurrentBranchLabel = L.T("common.loading");
+        _settings.Repositories = [value.Path, .. _settings.Repositories.Where(path => !PathUtil.Comparer.Equals(path, value.Path))];
+        if (!value.IsPinned) MoveRepositoryToSavedPosition(value);
         _settings.SelectedRepository = value.Path;
         _selectionTask = SaveAndRefreshAsync(value, selection);
     }
@@ -403,21 +405,46 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(FileViewing));
         Keys = new KeyBindingMap(_settings.KeyBindings);
         ApplyLayout(_settings.Layout);
+        _settings.Repositories = _settings.Repositories.Select(SafeNormalize).Distinct(PathUtil.Comparer).ToList();
+        var known = _settings.Repositories.ToHashSet(PathUtil.Comparer);
+        _settings.PinnedRepositories = _settings.PinnedRepositories.Select(SafeNormalize)
+            .Where(known.Contains).Distinct(PathUtil.Comparer).ToList();
+        var pinned = _settings.PinnedRepositories.ToHashSet(PathUtil.Comparer);
         Repositories.Clear();
-        foreach (var path in _settings.Repositories.Select(SafeNormalize).Distinct(PathUtil.Comparer))
-            Repositories.Add(new RepositoryItemViewModel(path));
+        foreach (var path in RepositoryPathsInDisplayOrder())
+            Repositories.Add(new RepositoryItemViewModel(path) { IsPinned = pinned.Contains(path) });
         _loaded = true;
         OnPropertyChanged(nameof(ShowWelcome));
 
-        _gitAvailable = await _git.IsGitAvailableAsync();
-        if (!_gitAvailable)
-            ShowError(L.T("main.gitNotFound"), Git.NativeGitRunner.NotFoundMessage());
-
+        _nativeGitAvailable = await _git.IsGitAvailableAsync();
         SelectedRepository = Repositories.FirstOrDefault(r => PathUtil.Same(r.Path, _settings.SelectedRepository))
             ?? Repositories.FirstOrDefault();
+        if (!_nativeGitAvailable && SelectedRepository is null) ShowNativeGitNotFound();
         // After selecting a repository, open the first tab in its directory if no saved tabs exist.
         Terminal.Load(_settings.Terminal);
         await _selectionTask;
+    }
+
+    // Keep recency independently of pin order so an unpinned project returns to its previous place.
+    private IEnumerable<string> RepositoryPathsInDisplayOrder() =>
+        _settings.PinnedRepositories.Union(_settings.Repositories, PathUtil.Comparer);
+
+    private void MoveRepositoryToSavedPosition(RepositoryItemViewModel repository)
+    {
+        var from = Repositories.IndexOf(repository);
+        var to = RepositoryPathsInDisplayOrder().ToList().FindIndex(path => PathUtil.Comparer.Equals(path, repository.Path));
+        if (from >= 0 && to >= 0 && from != to) Repositories.Move(from, to);
+    }
+
+    public async Task ToggleRepositoryPinAsync(RepositoryItemViewModel repository)
+    {
+        if (!Repositories.Contains(repository)) return;
+        _settings.PinnedRepositories = repository.IsPinned
+            ? _settings.PinnedRepositories.Where(path => !PathUtil.Comparer.Equals(path, repository.Path)).ToList()
+            : [.. _settings.PinnedRepositories, repository.Path];
+        repository.IsPinned = !repository.IsPinned;
+        MoveRepositoryToSavedPosition(repository);
+        await SaveSettingsAsync();
     }
 
     /// <summary>
@@ -455,7 +482,6 @@ public partial class MainWindowViewModel : ObservableObject
         {
             existing = new RepositoryItemViewModel(root);
             Repositories.Add(existing);
-            _settings.Repositories.Add(root);
         }
 
         var alreadySelected = ReferenceEquals(SelectedRepository, existing);
@@ -509,7 +535,7 @@ public partial class MainWindowViewModel : ObservableObject
     /// Checks out a branch in all listed repositories (one in normal mode). Repositories where it is already current are skipped.
     /// If checkout fails in some repositories, offer to restore the others to their previous branches.
     /// </summary>
-    public async Task CheckoutBranchesAsync(IReadOnlyList<BranchInfo> branches, string? localName = null)
+    public async Task CheckoutBranchesAsync(IReadOnlyList<BranchInfo> branches, string? localName = null, bool useExistingTracking = false)
     {
         if (SelectedRepository is null) return;
         var targets = branches.Where(b => !b.IsCurrent && b.Kind != BranchKind.Tag).ToList();
@@ -523,31 +549,83 @@ public partial class MainWindowViewModel : ObservableObject
 
         var name = localName ?? targets[0].Name;
         var members = targets.Select(b => (Member: MemberOf(b.Repository), Branch: b)).Where(t => t.Member is not null).Select(t => (t.Member!, t.Branch)).ToList();
-        var previous = members.ToDictionary(t => t.Item1, t => t.Item1.CurrentBranch);
+        var previous = members.ToDictionary(t => t.Item1, t => t.Item1.State);
+        var created = new Dictionary<ProjectMember, (string Name, string? Tip, TrackingCheckoutState Before, TrackingCheckoutState? After)>();
         await RunOnMembersAsync(L.T("common.checkingOut", (localName ?? targets[0].Name)), members, async (member, branch, ct) =>
         {
-            // Check out a remote branch through its existing tracking branch, if one exists in this repository.
-            if (branch.Kind == BranchKind.Remote && FindTrackingLocal(branch.Name, member.Path) is { } tracking)
+            var matchingName = useExistingTracking ? null : localName?.Trim();
+            if (branch.Kind == BranchKind.Remote && FindTrackingLocal(branch.Name, member.Path, matchingName) is { } tracking)
             {
                 if (tracking.IsCurrent) return null;
                 branch = tracking;
             }
             var local = branch.Kind == BranchKind.Remote ? localName : null;
-            if (!await CheckoutAllowingLocalChangesAsync(member.Path, branch, local, member.Name, ct)) return ProjectOperationExecutor.Skip(L.T("common.checkoutCancelledLower"));
+            var createdName = members.Count > 1 && branch.Kind == BranchKind.Remote
+                ? GitService.TrackingCheckoutName(branch.Name, local)
+                : null;
+            TrackingCheckoutState? original = null;
+            string? expectedTip = null;
+            if (createdName is not null)
+            {
+                expectedTip = await _git.ResolveRevisionAsync(member.Path, branch.FullRef, ct);
+                original = await _git.ReadTrackingCheckoutStateAsync(member.Path, createdName, ct);
+                previous[member] = original.Repository;
+            }
+
+            var checkoutOutcome = await CheckoutAllowingLocalChangesAsync(member.Path, branch, local, member.Name, ct);
+            if (checkoutOutcome is not null) return checkoutOutcome;
+
+            if (createdName is not null && original is not null)
+            {
+                TrackingCheckoutState? current = null;
+                try { current = await _git.ReadTrackingCheckoutStateAsync(member.Path, createdName, CancellationToken.None); }
+                catch (Exception ex) when (ex is GitOperationException or RepositoryUnavailableException or IOException or UnauthorizedAccessException)
+                {
+                    _logger?.Invoke(ex);
+                }
+                if (current?.LocalBranch(createdName)?.UpstreamReference != branch.FullRef) current = null;
+                created[member] = (createdName, expectedTip, original, current);
+            }
             return null;
         }, results =>
         {
             if (results.All(r => r.Skipped)) return L.T("common.checkoutCancelled");
             return SelectedRepository?.CurrentBranch is { } current ? L.T("main.currentBranch", current) : L.T("main.checkedOut", name);
-        }, rollback: (member, ct) => previous.TryGetValue(member, out var before) && before is not null
-            ? _git.CheckoutAsync(member.Path, new BranchInfo(before, BranchKind.Local), cancellationToken: ct)
-            : Task.CompletedTask);
+        }, rollback: async (member, ct) =>
+        {
+            if (created.TryGetValue(member, out var checkout))
+            {
+                var actual = await _git.ReadTrackingCheckoutStateAsync(member.Path, checkout.Name, ct);
+                if (checkout.Tip is not { } tip || checkout.After is not { } after || checkout.Before.LocalBranch(checkout.Name) is not null ||
+                    after.Repository.CurrentBranch != checkout.Name || after.Repository.HeadCommit != tip ||
+                    actual.Repository.CurrentBranch != checkout.Name || actual.Repository.HeadCommit != tip ||
+                    actual.Repository.Operation != after.Repository.Operation ||
+                    actual.LocalReflog != after.LocalReflog ||
+                    !actual.Configuration.SequenceEqual(after.Configuration))
+                    throw new InvalidOperationException(L.T("project.trackingCheckoutChanged", checkout.Name));
+
+                await RestoreCheckoutAsync(member, previous[member], ct);
+                try
+                {
+                    await _git.RemoveCreatedTrackingBranchAsync(member.Path, checkout.Name, tip, checkout.Before, after, ct);
+                }
+                catch (Exception error) when (error is GitOperationException or IOException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    throw new TrackingCheckoutRollbackException(checkout.Name, error);
+                }
+            }
+            else await RestoreCheckoutAsync(member, previous[member], ct);
+        });
     }
 
+    private sealed class TrackingCheckoutRollbackException(string branch, Exception error)
+        : IOException(L.T("project.trackingCheckoutPartiallyRolledBack", branch), error);
+
     /// <summary>Local branch already tracking the remote branch (in the specified repository, or the first by default).</summary>
-    public BranchInfo? FindTrackingLocal(string remoteName, string? repositoryPath = null) =>
+    public BranchInfo? FindTrackingLocal(string remoteName, string? repositoryPath = null, string? localName = null) =>
         (repositoryPath is null ? LoadedMembers.FirstOrDefault() : MemberOf(repositoryPath))?.State?.Branches
-        .FirstOrDefault(b => b.Kind == BranchKind.Local && string.Equals(b.Upstream, remoteName, StringComparison.Ordinal));
+        .FirstOrDefault(b => b.Kind == BranchKind.Local && b.HasRemoteUpstream && b.Upstream == remoteName &&
+            (localName is null || b.Name == localName));
 
     public Task CheckoutRemoteAsync(string localName)
     {
@@ -569,7 +647,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (SelectedRepository is null || targets.Count == 0) return;
         var members = targets.Select(t => (Member: MemberOf(t.RepositoryPath), t.StartPoint)).Where(t => t.Member is not null).Select(t => (t.Member!, t.StartPoint)).ToList();
-        var previous = members.ToDictionary(t => t.Item1, t => t.Item1.CurrentBranch);
+        var previous = members.ToDictionary(t => t.Item1, t => t.Item1.State);
         await RunOnMembersAsync(L.T("main.creatingBranch", name), members, async (member, start, ct) =>
         {
             await _git.CreateBranchAsync(member.Path, name, start, checkout, ct);
@@ -578,8 +656,7 @@ public partial class MainWindowViewModel : ObservableObject
         rollback: async (member, ct) =>
         {
             // Roll back creation: return to the previous branch and delete the created branch to restore repository consistency.
-            if (checkout && previous.TryGetValue(member, out var before) && before is not null)
-                await _git.CheckoutAsync(member.Path, new BranchInfo(before, BranchKind.Local), cancellationToken: ct);
+            if (checkout) await RestoreCheckoutAsync(member, previous[member], ct);
             await _git.DeleteBranchAsync(member.Path, name, ct);
         });
     }
@@ -689,7 +766,8 @@ public partial class MainWindowViewModel : ObservableObject
         if (SelectedRepository is not { } item) return;
         var index = Repositories.IndexOf(item);
         Repositories.Remove(item);
-        _settings.Repositories.RemoveAll(p => PathUtil.Same(p, item.Path));
+        _settings.Repositories = _settings.Repositories.Where(path => !PathUtil.Comparer.Equals(path, item.Path)).ToList();
+        _settings.PinnedRepositories = _settings.PinnedRepositories.Where(path => !PathUtil.Comparer.Equals(path, item.Path)).ToList();
         _settings.Favorites.Remove(item.Path);
         SelectedRepository = Repositories.Count == 0 ? null : Repositories[Math.Min(index, Repositories.Count - 1)];
         _settings.SelectedRepository = SelectedRepository?.Path;
@@ -721,8 +799,17 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    private Task QueueRefreshAsync(RepositoryItemViewModel? repo, bool silent, bool notify = false) =>
-        repo is null || !_gitAvailable ? Task.CompletedTask : _projectRefreshes.EnqueueAsync(repo, _repositorySelection, silent, notify);
+    private Task QueueRefreshAsync(RepositoryItemViewModel? repo, bool silent, bool notify = false)
+    {
+        if (repo is null) return Task.CompletedTask;
+        if (_nativeGitAvailable || RepositoryLocation.Parse(repo.Path).IsWsl)
+            return _projectRefreshes.EnqueueAsync(repo, _repositorySelection, silent, notify);
+
+        if (!silent) ShowNativeGitNotFound();
+        return Task.CompletedTask;
+    }
+
+    private void ShowNativeGitNotFound() => ShowError(L.T("main.gitNotFound"), NativeGitRunner.NotFoundMessage());
 
     private async Task RefreshSelectedProjectAsync(RepositoryItemViewModel repo, long selection, bool silent, bool notify)
     {
@@ -780,6 +867,13 @@ public partial class MainWindowViewModel : ObservableObject
     {
         switch (ex)
         {
+            case TrackingCheckoutRollbackException partial:
+                var cleanup = Describe(partial.InnerException!);
+                return (partial.Message, cleanup.Details ?? cleanup.Title);
+            case SmartCheckoutRecoveryException recovery:
+                var checkout = Describe(recovery.InnerException!);
+                return (checkout.Title ?? L.T("main.operationCancelled"),
+                    string.IsNullOrWhiteSpace(checkout.Details) ? recovery.Message : checkout.Details + "\n\n" + recovery.Message);
             case OperationCanceledException:
                 return (null, null);
             case GitOperationException git:
@@ -799,13 +893,18 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    private async Task SaveSettingsAsync()
+    private async Task<string?> SaveSettingsAsync()
     {
-        try { await _settingsService.SaveAsync(_settings); }
+        try
+        {
+            await _settingsService.SaveAsync(_settings);
+            return null;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             _logger?.Invoke(ex);
             ShowError(L.T("main.failedSaveSettings"), ex.Message);
+            return ex.Message;
         }
     }
 

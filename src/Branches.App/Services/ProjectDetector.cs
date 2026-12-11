@@ -47,6 +47,8 @@ public static class ProjectDetector
         {
             var document = XDocument.Load(file);
             var result = new List<string>();
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            if (ResolvePhysicalDirectory(root) is not { } physicalRoot) return [];
             foreach (var mapping in document.Descendants("mapping"))
             {
                 if (!string.Equals((string?)mapping.Attribute("vcs"), "Git", StringComparison.OrdinalIgnoreCase)) continue;
@@ -54,8 +56,10 @@ public static class ProjectDetector
                 if (directory.Length == 0) continue;
                 var full = Path.GetFullPath(Path.Combine(folder, directory.Replace('/', Path.DirectorySeparatorChar)));
                 // IDEA permits mappings outside the project directory (../other), but opening those as part of this project would be unexpected.
-                if (!full.StartsWith(Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar, PathUtil.Comparison)) continue;
-                result.Add(full);
+                if (PathUtil.RelativeWithin(root, full) is not { Length: > 0 } || !Directory.Exists(full)) continue;
+                if (ResolvePhysicalDirectory(full) is not { } target ||
+                    PathUtil.RelativeWithin(physicalRoot, target) is not { Length: > 0 } relative) continue;
+                result.Add(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
             }
             return result;
         }
@@ -63,6 +67,22 @@ public static class ProjectDetector
         {
             return [];
         }
+    }
+
+    private static string? ResolvePhysicalDirectory(string path, int linksLeft = 40)
+    {
+        var root = Path.GetPathRoot(path)!;
+        var current = root;
+        foreach (var component in path[root.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var directory = new DirectoryInfo(Path.Combine(current, component));
+            current = directory.FullName;
+            if (!directory.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+            if (linksLeft == 0 || directory.ResolveLinkTarget(returnFinalTarget: false) is not DirectoryInfo target ||
+                ResolvePhysicalDirectory(target.FullName, --linksLeft) is not { } resolved) return null;
+            current = resolved;
+        }
+        return current;
     }
 
     private static List<string> Scan(string folder, int depth)
@@ -74,18 +94,17 @@ public static class ProjectDetector
         while (queue.Count > 0 && visited < MaxVisitedDirectories)
         {
             var (current, level) = queue.Dequeue();
-            IEnumerable<string> children;
-            try { children = Directory.EnumerateDirectories(current).Take(MaxVisitedDirectories - visited).ToList(); }
+            IEnumerable<DirectoryInfo> children;
+            try { children = new DirectoryInfo(current).EnumerateDirectories().Take(MaxVisitedDirectories - visited).ToList(); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
 
             foreach (var child in children)
             {
                 visited++;
-                var name = Path.GetFileName(child);
-                if (Skipped.Contains(name)) continue;
+                if (Skipped.Contains(child.Name) || child.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
                 // Do not descend into discovered repositories: nested repositories are their submodules or unrelated artifacts.
-                if (IsRepository(child)) found.Add(child);
-                else if (level + 1 < depth) queue.Enqueue((child, level + 1));
+                if (IsRepository(child.FullName)) found.Add(child.FullName);
+                else if (level + 1 < depth) queue.Enqueue((child.FullName, level + 1));
             }
         }
         return found;

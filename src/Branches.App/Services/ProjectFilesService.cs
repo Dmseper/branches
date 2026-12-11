@@ -11,7 +11,7 @@ namespace Branches.App.Services;
 public sealed class ProjectFilesService : IProjectFilesService
 {
     private readonly Func<string, IGitRunner> _runnerFor;
-    private readonly ConcurrentDictionary<string, Task<HashSet<string>>> _tracked = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Lazy<Task<HashSet<string>>>> _tracked = new(StringComparer.Ordinal);
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
     private const int MaxGitCharacters = 32 * 1024 * 1024;
     public const int MaxTextCharacters = 3_000_000;
@@ -27,14 +27,14 @@ public sealed class ProjectFilesService : IProjectFilesService
 
     internal static string FullPath(string root, string relative)
     {
-        var normalized = Path.GetFullPath(root);
+        var normalized = PathUtil.Normalize(root);
         var full = Path.GetFullPath(Path.Combine(normalized, relative));
-        var prefix = Path.EndsInDirectorySeparator(normalized) ? normalized : normalized + Path.DirectorySeparatorChar;
-        if (full != normalized && !full.StartsWith(prefix, PathUtil.Comparison)) throw new ArgumentException(nameof(relative));
+        if (PathUtil.RelativeWithin(normalized, full) is null) throw new ArgumentException(nameof(relative));
         return full;
     }
 
-    private static string Relative(string root, string full) => Path.GetRelativePath(root, full).Replace(Path.DirectorySeparatorChar, '/');
+    private static string Relative(string root, string full) =>
+        PathUtil.RelativeWithin(PathUtil.Normalize(root), full) ?? throw new ArgumentException(nameof(full));
 
     private static string? FindRepository(string directory, string root)
     {
@@ -52,6 +52,7 @@ public sealed class ProjectFilesService : IProjectFilesService
         CancellationToken cancellationToken = default)
     {
         var directory = FullPath(root, relativeDirectory);
+        var fileNames = PathUtil.FileNameComparer(root);
         var entries = await Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -59,7 +60,7 @@ public sealed class ProjectFilesService : IProjectFilesService
             foreach (var path in Directory.EnumerateFileSystemEntries(directory))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (Path.GetFileName(path).Equals(".git", StringComparison.OrdinalIgnoreCase)) continue;
+                if (fileNames.Equals(Path.GetFileName(path), ".git")) continue;
                 try
                 {
                     var attributes = File.GetAttributes(path);
@@ -73,11 +74,17 @@ public sealed class ProjectFilesService : IProjectFilesService
 
         if (!showIgnored && entries.Count > 0 && FindRepository(directory, root) is { } repository)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var runner = _runnerFor(repository);
-            var trackedTask = _tracked.GetOrAdd(repository, _ => ReadTrackedAsync(repository, runner, cancellationToken));
+            var lookup = _tracked.GetOrAdd(repository, key => new Lazy<Task<HashSet<string>>>(() => ReadTrackedAsync(key, runner)));
+            var trackedTask = lookup.Value;
             HashSet<string> tracked;
-            try { tracked = await trackedTask.ConfigureAwait(false); }
-            catch { _tracked.TryRemove(new KeyValuePair<string, Task<HashSet<string>>>(repository, trackedTask)); throw; }
+            try { tracked = await trackedTask.WaitAsync(cancellationToken).ConfigureAwait(false); }
+            catch when (trackedTask.IsFaulted || trackedTask.IsCanceled)
+            {
+                _tracked.TryRemove(new KeyValuePair<string, Lazy<Task<HashSet<string>>>>(repository, lookup));
+                throw;
+            }
             var candidates = entries.Select(e => Relative(repository, FullPath(root, e.RelativePath)))
                 .Where(p => !tracked.Contains(p)).ToList();
             var ignored = new HashSet<string>(StringComparer.Ordinal);
@@ -95,9 +102,9 @@ public sealed class ProjectFilesService : IProjectFilesService
         return entries.OrderByDescending(e => e.IsDirectory).ThenBy(e => e.Name, PathUtil.SortComparer).ToList();
     }
 
-    private static async Task<HashSet<string>> ReadTrackedAsync(string repository, IGitRunner runner, CancellationToken token)
+    private static async Task<HashSet<string>> ReadTrackedAsync(string repository, IGitRunner runner)
     {
-        var result = await runner.RunAsync(repository, ["ls-files", "--cached", "-z"], Timeout, token, MaxGitCharacters).ConfigureAwait(false);
+        var result = await runner.RunAsync(repository, ["ls-files", "--cached", "-z"], Timeout, CancellationToken.None, MaxGitCharacters).ConfigureAwait(false);
         if (!result.Success) throw new GitOperationException(L.T("projectFiles.readFailed"), result);
         var paths = new HashSet<string>(StringComparer.Ordinal);
         foreach (var path in result.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries))
@@ -138,8 +145,8 @@ public sealed class ProjectFilesService : IProjectFilesService
 
     public async Task<FileContent> ReadTextAsync(string root, string relativePath, CancellationToken cancellationToken = default)
     {
-        await using var stream = new FileStream(FullPath(root, relativePath), FileMode.Open, FileAccess.Read,
-            FileShare.ReadWrite | FileShare.Delete, 8192, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        cancellationToken.ThrowIfCancellationRequested();
+        await using var stream = WorkingTreeFile.OpenRead(FullPath(root, relativePath));
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         var text = new StringBuilder();
         var buffer = new char[8192];
@@ -158,8 +165,8 @@ public sealed class ProjectFilesService : IProjectFilesService
 
     public async Task<ImageFileContent> ReadImageAsync(string root, string relativePath, CancellationToken cancellationToken = default)
     {
-        await using var stream = new FileStream(FullPath(root, relativePath), FileMode.Open, FileAccess.Read,
-            FileShare.ReadWrite | FileShare.Delete, 8192, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        cancellationToken.ThrowIfCancellationRequested();
+        await using var stream = WorkingTreeFile.OpenRead(FullPath(root, relativePath));
         var revision = L.T("image.workingCopy");
         if (stream.Length > GitService.MaxImageBytes) return new(relativePath, revision, ImageContentState.TooLarge, SizeBytes: stream.Length);
         using var output = new MemoryStream();

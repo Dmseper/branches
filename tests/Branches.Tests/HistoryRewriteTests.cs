@@ -23,7 +23,7 @@ public sealed class HistoryRewriteTests : IDisposable
 
     public void Dispose()
     {
-        try { TestGit.DeleteDirectory(Path.GetDirectoryName(_root)!); }
+        try { TestGit.DeleteDirectory(_root); }
         catch (IOException) { }
     }
 
@@ -49,11 +49,79 @@ public sealed class HistoryRewriteTests : IDisposable
     [Fact]
     public async Task UndoCommit_IsASoftReset_ChangesStayStaged()
     {
-        await _git.UndoLastCommitAsync(_repo);
+        var head = Hash("HEAD");
+        await _git.UndoLastCommitAsync(_repo, head);
 
         Assert.Equal("C: subject", Subjects()[0]);
+        Assert.Equal(head, Hash("ORIG_HEAD"));
         Assert.Equal("A  D.txt", Status());
         Assert.Equal("D", File.ReadAllText(Path.Combine(_repo, "D.txt")));
+    }
+
+    [Fact]
+    public async Task UndoCommit_RefusesToUndoANewerHeadThanTheSelectedCommit()
+    {
+        var selectedHead = Hash("HEAD");
+        TestGit.Commit(_repo, "concurrent commit", "Dev", DateTime.Now, "new.txt", "new");
+        var currentHead = Hash("HEAD");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _git.UndoLastCommitAsync(_repo, selectedHead));
+
+        Assert.Equal(currentHead, Hash("HEAD"));
+        Assert.Equal("", Status());
+    }
+
+    [Fact]
+    public async Task UndoCommit_AtAShallowBoundaryPreservesTheBranch()
+    {
+        var clone = Path.Combine(_root, "shallow");
+        TestGit.Run(_root, "clone", "--depth=1", new Uri(_repo).AbsoluteUri, clone);
+        TestGit.Run(clone, "remote", "remove", "origin");
+        var head = Hash("HEAD");
+        Assert.Equal("true", TestGit.TryRun(clone, "rev-parse", "--is-shallow-repository").Stdout.Trim());
+
+        var error = await Record.ExceptionAsync(() => _git.UndoLastCommitAsync(clone, head));
+
+        Assert.Equal(head, TestGit.TryRun(clone, "rev-parse", "--verify", "refs/heads/main").Stdout.Trim());
+        Assert.IsType<GitOperationException>(error);
+        Assert.Equal("", TestGit.TryRun(clone, "status", "--porcelain").Stdout);
+    }
+
+    [Fact]
+    public async Task UndoCommit_AtTheActualRootLeavesItsFilesStaged()
+    {
+        TestGit.Run(_repo, "reset", "--hard", Hash("HEAD~4"));
+
+        await _git.UndoLastCommitAsync(_repo, Hash("HEAD"));
+
+        Assert.NotEqual(0, TestGit.TryRun(_repo, "rev-parse", "--verify", "HEAD").Exit);
+        Assert.Equal("A  file.txt", Status());
+    }
+
+    [Fact]
+    public async Task UndoCommit_DetachedHeadDoesNotMoveTheBranch()
+    {
+        var tip = Hash("HEAD");
+        var parent = Hash("HEAD~1");
+        TestGit.Run(_repo, "switch", "--detach", tip);
+
+        await _git.UndoLastCommitAsync(_repo, tip);
+
+        Assert.Equal(parent, Hash("HEAD"));
+        Assert.Equal(tip, Hash("main"));
+        Assert.Equal("A  D.txt", Status());
+    }
+
+    [Fact]
+    public async Task UndoCommit_AtADetachedRootPreservesHead()
+    {
+        var root = Hash("HEAD~4");
+        TestGit.Run(_repo, "switch", "--detach", root);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _git.UndoLastCommitAsync(_repo, root));
+
+        Assert.Equal(root, Hash("HEAD"));
+        Assert.Equal("", Status());
     }
 
     [Fact]
@@ -62,10 +130,36 @@ public sealed class HistoryRewriteTests : IDisposable
         File.WriteAllText(Path.Combine(_repo, "A.txt"), "staged edit");
         TestGit.Run(_repo, "add", "A.txt");
 
-        await _git.RewordHeadAsync(_repo, "D: new subject\n\n# not a comment");
+        await _git.RewordHeadAsync(_repo, Hash("HEAD"), "D: new subject\n\n# not a comment");
 
         Assert.Equal("D: new subject\n\n# not a comment", Message("HEAD"));
         Assert.Equal("M  A.txt", Status());
+    }
+
+    [Fact]
+    public async Task EditMessage_RefusesToAmendANewerHeadThanTheSelectedCommit()
+    {
+        var selectedHead = Hash("HEAD");
+        TestGit.Commit(_repo, "concurrent commit", "Dev", DateTime.Now, "new.txt", "new");
+        var currentHead = Hash("HEAD");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _git.RewordHeadAsync(_repo, selectedHead, "rename selected commit"));
+
+        Assert.Equal(currentHead, Hash("HEAD"));
+        Assert.Equal("concurrent commit", Message("HEAD"));
+    }
+
+    [Fact]
+    public async Task EditMessage_RefusesToAmendTheSameCommitOnADifferentBranch()
+    {
+        var head = Hash("HEAD");
+        var context = await _git.GetHistoryContextAsync(_repo, head);
+        TestGit.Run(_repo, "switch", "-c", "other");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _git.RewordHeadAsync(_repo, head, "rename selected commit",
+            expectedReference: context.HeadReference));
+
+        Assert.Equal(head, Hash("other"));
     }
 
     [Fact]
@@ -149,6 +243,22 @@ public sealed class HistoryRewriteTests : IDisposable
         await _git.RewriteHistoryAsync(_repo, history[0].Hash, steps);
 
         Assert.Equal(["B and C", "A: subject", "D: subject", "initial"], Subjects());
+    }
+
+    [Fact]
+    public async Task InteractiveRebase_RejectsAPlanThatOmitsANewerCommit()
+    {
+        var plan = (await HistoryFrom("HEAD~1")).Select(c => new RewriteStep(c.Hash, RewriteAction.Pick)).ToArray();
+        TestGit.Commit(_repo, "new external commit", "Dev", DateTime.Now, "new.txt", "preserve it");
+        var head = Hash("HEAD");
+
+        var error = await Record.ExceptionAsync(() => _git.RewriteHistoryAsync(_repo, plan[0].Hash, plan));
+
+        Assert.Equal(head, Hash("HEAD"));
+        Assert.Equal("preserve it", File.ReadAllText(Path.Combine(_repo, "new.txt")));
+        Assert.Equal("main", TestGit.TryRun(_repo, "symbolic-ref", "--short", "HEAD").Stdout.Trim());
+        Assert.Equal(RepositoryOperation.None, (await _git.GetStateAsync(_repo)).Operation);
+        Assert.IsType<InvalidOperationException>(error);
     }
 
     [Fact]

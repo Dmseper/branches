@@ -53,7 +53,6 @@ public partial class MainWindowViewModel
 
     public string Language => _settings.Language;
 
-    /// <summary>Saves the interface language; it takes effect on the next launch.</summary>
     /// <summary>Appearance: the settings window changes settings and ThemeService applies them immediately.</summary>
     public AppearanceSettings Appearance => _settings.Appearance;
 
@@ -290,8 +289,8 @@ public partial class MainWindowViewModel
         var previous = targets.ToDictionary(t => t.Member, t => t.Member.CurrentBranch!);
         return RunOnMembersAsync(L.T("operations.checkingOutRebasing", name), targets, async (member, branch, ct) =>
         {
-            if (!await CheckoutAllowingLocalChangesAsync(member.Path, branch, null, member.Name, ct)) return ProjectOperationExecutor.Skip(L.T("common.checkoutCancelledLower"));
-            return await _git.RebaseAsync(member.Path, "refs/heads/" + previous[member], ct);
+            var checkout = await CheckoutAllowingLocalChangesAsync(member.Path, branch, null, member.Name, ct);
+            return checkout ?? await _git.RebaseAsync(member.Path, "refs/heads/" + previous[member], ct);
         }, results => results.All(r => r.Skipped) ? L.T("common.checkoutCancelled")
             : results.Count == 1 ? L.T("operations.rebasedOnto", name, previous[results[0].Member])
             : L.T("operations.rebasedOntoPreviousCurrent", name));
@@ -299,23 +298,23 @@ public partial class MainWindowViewModel
 
     /// <summary>
     /// Branch checkout. If local changes block it and the window supports prompts, offer Smart Checkout
-    /// (stash, check out, restore) or Force Checkout. Returns false if the user cancels.
+    /// (archive, check out, restore) or Force Checkout. Returns an outcome when checkout was interrupted.
     /// </summary>
-    private Task<bool> CheckoutAllowingLocalChangesAsync(string path, BranchInfo branch, string? localName, string? repositoryName, CancellationToken ct) =>
+    private Task<OperationOutcome?> CheckoutAllowingLocalChangesAsync(string path, BranchInfo branch, string? localName, string? repositoryName, CancellationToken ct) =>
         SwitchAllowingLocalChangesAsync(path, branch.Name, repositoryName, force => force
             ? _git.ForceCheckoutAsync(path, branch, localName, ct)
             : _git.CheckoutAsync(path, branch, localName, ct), ct);
 
     /// <summary>The same Smart or Force Checkout choice for checking out a revision with detached HEAD.</summary>
-    private Task<bool> CheckoutRevisionAllowingLocalChangesAsync(string path, string hash, string? repositoryName, CancellationToken ct) =>
+    private Task<OperationOutcome?> CheckoutRevisionAllowingLocalChangesAsync(string path, string hash, string? repositoryName, CancellationToken ct) =>
         SwitchAllowingLocalChangesAsync(path, hash[..Math.Min(8, hash.Length)], repositoryName, force => _git.CheckoutRevisionAsync(path, hash, force, ct), ct);
 
-    private async Task<bool> SwitchAllowingLocalChangesAsync(string path, string targetName, string? repositoryName, Func<bool, Task> switchTo, CancellationToken ct)
+    private async Task<OperationOutcome?> SwitchAllowingLocalChangesAsync(string path, string targetName, string? repositoryName, Func<bool, Task> switchTo, CancellationToken ct)
     {
         try
         {
             await switchTo(false);
-            return true;
+            return null;
         }
         catch (GitOperationException ex) when (LocalChangesPrompt is not null && GitErrorFormatter.IsLocalChangesBlock(ex))
         {
@@ -325,42 +324,65 @@ public partial class MainWindowViewModel
             {
                 case LocalChangesChoice.Force:
                     await switchTo(true);
-                    return true;
+                    return null;
                 case LocalChangesChoice.Smart:
-                    await SmartSwitchAsync(path, targetName, switchTo, ct);
-                    return true;
+                    return await SmartSwitchAsync(path, targetName, switchTo, ct);
                 default:
-                    return false;
+                    return ProjectOperationExecutor.Skip(L.T("common.checkoutCancelledLower"));
             }
         }
     }
 
-    private async Task SmartSwitchAsync(string path, string targetName, Func<bool, Task> switchTo, CancellationToken ct)
+    private async Task<OperationOutcome?> SmartSwitchAsync(string path, string targetName, Func<bool, Task> switchTo, CancellationToken ct)
     {
-        var stashed = await _git.StashPushAsync(path, L.T("operations.branchesSmartCheckout", targetName), ct);
+        var shelf = await _git.CreateCheckoutShelfAsync(path, L.T("operations.smartCheckoutShelfName", targetName), ct);
         try
         {
             await switchTo(false);
         }
-        catch
+        catch (Exception checkoutError) when (shelf is not null)
         {
-            // Checkout failed: restore the changes so nothing is lost in the stash.
-            if (stashed)
+            // Complete restoration even if the caller canceled during checkout.
+            string? incomplete = null;
+            try
             {
-                try { await _git.StashPopAsync(path, CancellationToken.None); }
-                catch (Exception popError) { _logger?.Invoke(popError); }
+                var rollback = await _git.RestoreCheckoutShelfAsync(path, shelf, forceIndexRestore: true, CancellationToken.None);
+                if (rollback.HasConflicts) incomplete = rollback.Output;
             }
+            catch (Exception restoreError)
+            {
+                _logger?.Invoke(restoreError);
+                incomplete = RestoreErrorDetails(restoreError);
+            }
+            if (incomplete is not null)
+                throw new SmartCheckoutRecoveryException(checkoutError,
+                    RecoveryDetails(L.T("operations.smartCheckoutShelfRecovery", shelf.Name), incomplete));
             throw;
         }
 
-        if (!stashed) return;
-        var pop = await _git.StashPopAsync(path, ct);
-        if (pop.HasConflicts)
-            ShowError(L.T("operations.smartCheckoutConflictsWhile"),
-                L.T("operations.checkedOutButStashed", targetName) +
-                (IsMultiRepository && MemberOf(path) is { } member ? L.T("operations.repositoryLine", member.Name) : "") +
-                (pop.Output.Length > 0 ? L.T("common.gitOutputHeader") + pop.Output : ""));
+        if (shelf is null) return null;
+        var summary = L.T("operations.smartCheckoutIncomplete", targetName, shelf.Name);
+        OperationOutcome restored;
+        try { restored = await _git.RestoreCheckoutShelfAsync(path, shelf, forceIndexRestore: false, CancellationToken.None); }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException(RecoveryDetails(summary, RestoreErrorDetails(ex)), ex);
+        }
+        if (!restored.HasConflicts) return null;
+        var details = RecoveryDetails(summary, restored.Output);
+        if (!IsMultiRepository) ShowError(L.T("operations.smartCheckoutConflictsWhile"), details);
+        return new OperationOutcome(true, details);
+
+        string RecoveryDetails(string message, string output) => message +
+            (IsMultiRepository && MemberOf(path) is { } member ? L.T("operations.repositoryLine", member.Name) : "") +
+            (string.IsNullOrWhiteSpace(output) ? "" : L.T("common.gitOutputHeader") + output);
+
+        static string RestoreErrorDetails(Exception error) =>
+            error is GitOperationException git ? GitErrorFormatter.Describe(git).Details : error.Message;
     }
+
+    private sealed class SmartCheckoutRecoveryException(Exception checkoutError, string recovery)
+        : Exception(recovery, checkoutError);
 
     /// <summary>Compares a branch with its repository's current branch.</summary>
     public async Task<CompareResult?> LoadCompareAsync(BranchInfo branch)
@@ -408,10 +430,12 @@ public partial class MainWindowViewModel
     }
 
     /// <summary>Show Diff with Working Tree window: files differing from the selected branch.</summary>
-    public CompareViewModel? CreateWorkingTreeView(BranchInfo branch, IReadOnlyList<ChangedFile> files, string hash) =>
-        CreateWorkingTreeView(branch.Name, files, hash, branch.Repository);
+    public CompareViewModel? CreateWorkingTreeView(BranchInfo branch, IReadOnlyList<ChangedFile> files, string hash,
+        Func<string, string, int, Task<bool>>? goToProjectFile = null) =>
+        CreateWorkingTreeView(branch.Name, files, hash, branch.Repository, goToProjectFile);
 
-    public CompareViewModel? CreateWorkingTreeView(string name, IReadOnlyList<ChangedFile> files, string hash, string? repositoryPath = null)
+    public CompareViewModel? CreateWorkingTreeView(string name, IReadOnlyList<ChangedFile> files, string hash, string? repositoryPath = null,
+        Func<string, string, int, Task<bool>>? goToProjectFile = null)
     {
         if ((MemberOf(repositoryPath)?.Path ?? PrimaryPath) is not { } path) return null;
         var title = IsMultiRepository && MemberOf(path) is { } member ? L.T("operations.workingTreeVsBranchIn", member.Name, name) : L.T("operations.workingTreeVsBranch", name);
@@ -420,7 +444,11 @@ public partial class MainWindowViewModel
             L.T("operations.filesWorkingTreeDiffer", name),
             [], "", [], "", files, L.T("operations.changedFiles"), false,
             file => new DiffViewModel(_git, path, new DiffRequest(hash, file, WorkingTree: true),
-                $"{title} · {file.Path}", (f, line) => OpenFileInIde(path, f.Path, line)),
+                $"{title} · {file.Path}", (f, line) => OpenFileInIde(path, f.Path, line))
+            {
+                AllowWorkingFileEdit = true,
+                GoToProjectFile = goToProjectFile is null ? null : line => goToProjectFile(path, file.Path, line)
+            },
             showCommits: false);
     }
 

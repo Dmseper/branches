@@ -1,11 +1,15 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Branches.App.Localization;
 
 namespace Branches.App.Views;
 
-/// <param name="Repositories">Checked project repositories (null means no selection was offered).</param>
-public readonly record struct BranchInputResult(string Text, bool Checkout, IReadOnlyList<string>? Repositories = null);
+/// <param name="RepositoryPaths">Paths of checked project repositories (null means no selection was offered).</param>
+public readonly record struct BranchInputResult(string Text, bool Checkout, IReadOnlyList<string>? RepositoryPaths = null);
+
+public sealed record BranchRepositoryOption(string Path, string Label, string Detail);
 
 public partial class BranchInputDialog : Window
 {
@@ -14,15 +18,25 @@ public partial class BranchInputDialog : Window
     public BranchInputDialog() : this(L.T("branchDialog.branch"), L.T("branchDialog.branchName"), L.T("common.ready")) { }
 
     public BranchInputDialog(string title, string prompt, string acceptText, bool showCheckout = false,
-        string initialText = "", Func<string, Task<string?>>? validator = null, IReadOnlyList<(string Name, string Detail)>? repositories = null)
+        string initialText = "", Func<string, Task<string?>>? validator = null, IReadOnlyList<BranchRepositoryOption>? repositories = null)
     {
         InitializeComponent();
         if (repositories is { Count: > 1 })
         {
             // In a project, create the branch in every checked repository; all are checked by default.
             RepositoriesPanel.IsVisible = true;
-            foreach (var (name, detail) in repositories)
-                RepositoriesPanel.Children.Add(new CheckBox { Content = string.IsNullOrEmpty(detail) ? name : $"{name}  ·  {detail}", Tag = name, IsChecked = true });
+            foreach (var (path, label, detail) in repositories)
+            {
+                var text = string.IsNullOrEmpty(detail) ? label : $"{label}  ·  {detail}";
+                var checkBox = new CheckBox
+                {
+                    Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
+                    Tag = path,
+                    IsChecked = true
+                };
+                AutomationProperties.SetName(checkBox, text);
+                RepositoriesPanel.Children.Add(checkBox);
+            }
         }
         _validator = validator;
         Title = title;

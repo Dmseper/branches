@@ -11,6 +11,9 @@ public interface IGitService : IRepositoryStateReader, IGitHistoryReader, IGitFi
     Task<string?> ValidateBranchNameAsync(string path, string name, CancellationToken cancellationToken = default);
     Task CreateBranchAsync(string path, string name, string startPoint, bool checkout, CancellationToken cancellationToken = default);
     Task CheckoutAsync(string path, BranchInfo branch, string? localName = null, CancellationToken cancellationToken = default);
+    Task<TrackingCheckoutState> ReadTrackingCheckoutStateAsync(string path, string localName, CancellationToken cancellationToken = default);
+    Task RemoveCreatedTrackingBranchAsync(string path, string name, string expectedTip, TrackingCheckoutState before,
+        TrackingCheckoutState after, CancellationToken cancellationToken = default);
     Task RenameBranchAsync(string path, string oldName, string newName, CancellationToken cancellationToken = default);
     Task DeleteBranchAsync(string path, string name, CancellationToken cancellationToken = default);
     Task FetchAsync(string path, CancellationToken cancellationToken = default);
@@ -43,6 +46,8 @@ public interface IGitService : IRepositoryStateReader, IGitHistoryReader, IGitFi
     Task<bool> StashPushAsync(string path, string message, CancellationToken cancellationToken = default);
     /// <summary>Restores stashed changes; retains the stash if conflicts occur.</summary>
     Task<OperationOutcome> StashPopAsync(string path, CancellationToken cancellationToken = default);
+    Task<ShelfEntry?> CreateCheckoutShelfAsync(string path, string name, CancellationToken token = default);
+    Task<OperationOutcome> RestoreCheckoutShelfAsync(string path, ShelfEntry entry, bool forceIndexRestore, CancellationToken token = default);
     /// <summary>Switches branches while discarding local changes (<c>switch --discard-changes</c>).</summary>
     Task ForceCheckoutAsync(string path, BranchInfo branch, string? localName = null, CancellationToken cancellationToken = default);
     Task ForceDeleteBranchAsync(string path, string name, CancellationToken cancellationToken = default);
@@ -62,7 +67,7 @@ public interface IGitService : IRepositoryStateReader, IGitHistoryReader, IGitFi
     Task<OperationOutcome> CherryPickAsync(string path, IReadOnlyList<string> hashes, bool mainlineParent, CancellationToken cancellationToken = default);
     /// <summary>Reverts commits in the supplied order, newest first.</summary>
     Task<OperationOutcome> RevertAsync(string path, IReadOnlyList<string> hashes, bool mainlineParent, CancellationToken cancellationToken = default);
-    Task ResetAsync(string path, string hash, ResetMode mode, CancellationToken cancellationToken = default);
+    Task ResetAsync(string path, string hash, ResetMode mode, CancellationToken cancellationToken = default, ResetPreview? preview = null);
     Task<ResetPreview> GetResetPreviewAsync(string path, string hash, CancellationToken cancellationToken = default);
     /// <summary>Returns an error message, or null if the tag name is valid.</summary>
     Task<string?> ValidateTagNameAsync(string path, string name, CancellationToken cancellationToken = default);
@@ -84,8 +89,9 @@ public interface IGitService : IRepositoryStateReader, IGitHistoryReader, IGitFi
     Task<HistoryContext> GetHistoryContextAsync(string path, string hash, CancellationToken cancellationToken = default);
     /// <summary>Commits from <paramref name="hash"/> to HEAD, oldest first.</summary>
     Task<IReadOnlyList<HistoryCommit>> GetHistorySinceAsync(string path, string hash, CancellationToken cancellationToken = default);
-    Task UndoLastCommitAsync(string path, CancellationToken cancellationToken = default);
-    Task RewordHeadAsync(string path, string message, CancellationToken cancellationToken = default);
+    Task UndoLastCommitAsync(string path, string expectedHead, CancellationToken cancellationToken = default);
+    Task RewordHeadAsync(string path, string expectedHead, string message, CancellationToken cancellationToken = default,
+        string? expectedReference = null);
     Task<IReadOnlyList<string>> GetTrackedChangesAsync(string path, CancellationToken cancellationToken = default);
     Task<string> CommitTrackedChangesAsync(string path, string message, CancellationToken cancellationToken = default);
     Task<OperationOutcome> RewriteHistoryAsync(string path, string oldest, IReadOnlyList<RewriteStep> steps, CancellationToken cancellationToken = default);

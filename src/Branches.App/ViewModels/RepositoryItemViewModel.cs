@@ -11,6 +11,11 @@ public partial class RepositoryItemViewModel(string path) : ObservableObject
 {
     public string Path { get; } = path;
     public string DisplayName => new DirectoryInfo(Path).Name;
+    public string PinActionLabel => IsPinned ? L.T("main.unpinRepository") : L.T("main.pinRepository");
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PinActionLabel))]
+    private bool isPinned;
 
     public string Subtitle => !IsAvailable ? L.T("common.folderNotAvailable")
         : IsProject ? $"{Members!.Count} {L.Plural("plural.repository", Members.Count)}" + (CurrentBranch is null ? "" : $" · {CurrentBranch}")

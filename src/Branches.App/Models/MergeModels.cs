@@ -15,11 +15,20 @@ public sealed record MergeConflictData(
     bool IsBinary,
     string LineEnding,
     bool HasBom,
-    bool IsTooLarge = false)
+    bool IsTooLarge = false,
+    bool IsSpecialFile = false)
 {
+    internal MergeConflictSnapshot? Snapshot { get; init; }
+
     /// <summary>A text merge is possible only when both sides exist and the file is neither binary nor too large.</summary>
-    public bool CanMergeText => !IsBinary && !IsTooLarge && Ours is not null && Theirs is not null;
+    public bool CanMergeText => !IsBinary && !IsTooLarge && !IsSpecialFile && Ours is not null && Theirs is not null;
 }
+
+internal sealed record MergeConflictSnapshot(string Repository, string IndexVersion, MergeWorkingVersion WorkingVersion);
+
+internal readonly record struct MergeWorkingVersion(string? ContentHash, string? SpecialPath = null,
+    FileAttributes SpecialAttributes = default, string? LinkTarget = null, DateTime LastWriteTimeUtc = default,
+    string? NativeIdentity = null);
 
 /// <summary>How a conflict block was resolved.</summary>
 public enum MergeResolution

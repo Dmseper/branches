@@ -3,6 +3,26 @@ using Branches.App.Models;
 
 namespace Branches.Tests;
 
+public sealed class WorkingStatusParserTests
+{
+    [Theory]
+    [InlineData("1 X N... 100644 100644 100644 hH hI file.txt")]
+    [InlineData("2 R N... 100644 100644 100644 hH hI R100 new.txt\0old.txt")]
+    [InlineData("u U N... 100644 100644 100644 100644 h1 h2 h3 file.txt")]
+    public void ShortStatusCodes_AreSkippedAndReadingContinues(string malformed)
+    {
+        var change = Assert.Single(WorkingStatusParser.Parse(malformed + "\0?  keep.txt \0"));
+
+        Assert.Equal(" keep.txt ", change.Path);
+    }
+
+    [Fact]
+    public void TruncatedRename_DoesNotProduceAChangeWithoutItsOriginalPath()
+    {
+        Assert.Empty(WorkingStatusParser.Parse("2 R. N... 100644 100644 100644 hH hI R100 new.txt\0"));
+    }
+}
+
 public sealed class NameStatusParserTests
 {
     [Fact]
@@ -76,7 +96,7 @@ public sealed class NameStatusParserTests
 public sealed class CommitDetailsParserTests
 {
     private static string Output(string subject, string body, string parents = "p1") =>
-        string.Join('\u001f', "h123456789", parents, "Дмитрий", "d@x", "1792583077", "Committer", "c@x", "1792583099", subject, body);
+        string.Join('\0', "h123456789", parents, "Дмитрий", "d@x", "1792583077", "Committer", "c@x", "1792583099", subject, body, "");
 
     [Fact]
     public void Fields_AreParsed()
@@ -129,7 +149,7 @@ public sealed class CommitDetailsParserTests
     public void GarbageInput_GivesNull()
     {
         Assert.Null(CommitDetailsParser.Parse("", [], 0));
-        Assert.Null(CommitDetailsParser.Parse("only\u001ftwo", [], 0));
+        Assert.Null(CommitDetailsParser.Parse("only\0two\0", [], 0));
     }
 
     [Fact]

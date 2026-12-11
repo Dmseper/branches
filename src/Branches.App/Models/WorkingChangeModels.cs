@@ -41,7 +41,7 @@ public sealed record WorkingChange(string Path, char Index, char WorkTree, strin
 /// What to commit in one repository: whole files and files with only selected change blocks
 /// (a patch relative to HEAD).
 /// </summary>
-public sealed record CommitSelection(IReadOnlyList<WorkingChange> WholeFiles, IReadOnlyList<(WorkingChange File, string Patch)> PartialFiles)
+public sealed record CommitSelection(IReadOnlyList<WorkingChange> WholeFiles, IReadOnlyList<(WorkingChange File, byte[] Patch)> PartialFiles)
 {
     public bool IsEmpty => WholeFiles.Count == 0 && PartialFiles.Count == 0;
 }

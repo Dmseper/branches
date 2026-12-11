@@ -20,7 +20,7 @@ public sealed class CommitPanelTests : IDisposable
         {
             try
             {
-                TestGit.DeleteDirectory(Path.GetDirectoryName(_root)!);
+                TestGit.DeleteDirectory(_root);
                 return;
             }
             catch (IOException) when (attempt < 40)
@@ -99,6 +99,29 @@ public sealed class CommitPanelTests : IDisposable
         // The log already shows the new commit.
         for (var i = 0; i < 100 && viewModel.Log.Rows.FirstOrDefault()?.Subject != "add new file"; i++) await Task.Delay(20);
         Assert.Equal("add new file", viewModel.Log.Rows[0].Subject);
+    }
+
+    [AvaloniaFact]
+    public async Task Commit_SelectionSurvivesRefreshForATrackedDeletionAndUntrackedReplacement()
+    {
+        var repo = Repo();
+        TestGit.Run(repo, "rm", "--cached", "file.txt");
+        var workingFile = Path.Combine(repo, "file.txt");
+        await System.IO.File.WriteAllTextAsync(workingFile, "working replacement");
+        var viewModel = await OpenAsync(repo);
+        var panel = viewModel.CommitPanel;
+
+        await panel.RefreshAsync();
+
+        var deletion = Assert.Single(panel.AllFiles, file => file.IsDeleted);
+        var replacement = Assert.Single(panel.AllFiles, file => file.IsUntracked);
+        Assert.True(deletion.IsChecked);
+        Assert.False(replacement.IsChecked);
+        panel.Message = "tracked deletion only";
+        Assert.True(await viewModel.CommitChangesAsync());
+        Assert.NotEqual(0, TestGit.TryRun(repo, "cat-file", "-e", "HEAD:file.txt").Exit);
+        Assert.Equal("working replacement", await System.IO.File.ReadAllTextAsync(workingFile));
+        Assert.True(Assert.Single(panel.AllFiles).IsUntracked);
     }
 
     [AvaloniaFact]

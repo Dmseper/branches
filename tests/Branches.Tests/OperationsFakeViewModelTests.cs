@@ -232,7 +232,7 @@ public sealed class OperationsFakeViewModelTests
     // ---- Smart Checkout ----
 
     [Fact]
-    public async Task LocalChanges_SmartCheckout_StashesSwitchesAndRestores()
+    public async Task LocalChanges_SmartCheckout_ArchivesSwitchesAndRestores()
     {
         var git = new FakeGitService();
         git.CheckoutFailures.Enqueue(LocalChangesError());
@@ -246,7 +246,7 @@ public sealed class OperationsFakeViewModelTests
 
         await viewModel.CheckoutBranchAsync(Branch(viewModel, "feature/one"));
 
-        Assert.Equal(["checkout", "stashpush", "checkout", "stashpop"], Calls(git, "checkout", "stashpush", "stashpop", "forcecheckout"));
+        Assert.Equal(["checkout", "createcheckoutshelf", "checkout", "restorecheckoutshelf"], Calls(git, "checkout", "createcheckoutshelf", "restorecheckoutshelf", "forcecheckout"));
         Assert.Equal("feature/one", asked!.BranchName);
         Assert.Equal(["a.cs", "b.cs"], asked.Files);
         Assert.False(viewModel.HasError);
@@ -262,7 +262,7 @@ public sealed class OperationsFakeViewModelTests
 
         await viewModel.CheckoutBranchAsync(Branch(viewModel, "feature/one"));
 
-        Assert.Equal(["checkout", "forcecheckout"], Calls(git, "checkout", "stashpush", "stashpop", "forcecheckout"));
+        Assert.Equal(["checkout", "forcecheckout"], Calls(git, "checkout", "createcheckoutshelf", "restorecheckoutshelf", "forcecheckout"));
     }
 
     [Fact]
@@ -275,7 +275,7 @@ public sealed class OperationsFakeViewModelTests
 
         await viewModel.CheckoutBranchAsync(Branch(viewModel, "feature/one"));
 
-        Assert.Equal(["checkout"], Calls(git, "checkout", "stashpush", "stashpop", "forcecheckout"));
+        Assert.Equal(["checkout"], Calls(git, "checkout", "createcheckoutshelf", "restorecheckoutshelf", "forcecheckout"));
         Assert.Equal("Переключение отменено", viewModel.StatusText);
         Assert.False(viewModel.HasError);
     }
@@ -291,14 +291,35 @@ public sealed class OperationsFakeViewModelTests
 
         await viewModel.CheckoutBranchAsync(Branch(viewModel, "feature/one"));
 
-        Assert.Equal(["checkout", "stashpush", "checkout", "stashpop"], Calls(git, "checkout", "stashpush", "stashpop"));
+        Assert.Equal(["checkout", "createcheckoutshelf", "checkout", "restorecheckoutshelf"], Calls(git, "checkout", "createcheckoutshelf", "restorecheckoutshelf"));
         Assert.Equal("Не удалось переключить ветку.", viewModel.ErrorTitle);
     }
 
     [Fact]
-    public async Task SmartCheckout_ConflictOnRestore_IsReportedAndKeepsTheStash()
+    public async Task SmartCheckout_ReportsBothGitErrorsWhenRollbackFails()
     {
-        var git = new FakeGitService { OutcomeFor = call => call.StartsWith("stashpop:") ? new OperationOutcome(true, "CONFLICT (content)") : OperationOutcome.Done() };
+        var git = new FakeGitService
+        {
+            OperationException = new GitOperationException("Не удалось снять с полки.", new GitResult(false, "", "fixture restore failure", 1))
+        };
+        git.CheckoutFailures.Enqueue(LocalChangesError());
+        git.CheckoutFailures.Enqueue(new GitOperationException("Не удалось переключить ветку.",
+            new GitResult(false, "", "fixture switch failure", 128)));
+        var viewModel = await OpenAsync(git);
+        viewModel.LocalChangesPrompt = _ => Task.FromResult(LocalChangesChoice.Smart);
+
+        await viewModel.CheckoutBranchAsync(Branch(viewModel, "feature/one"));
+
+        Assert.Equal("Не удалось переключить ветку.", viewModel.ErrorTitle);
+        Assert.Contains("fixture switch failure", viewModel.ErrorDetails);
+        Assert.Contains("fixture restore failure", viewModel.ErrorDetails);
+        Assert.Contains("на полке", viewModel.ErrorDetails);
+    }
+
+    [Fact]
+    public async Task SmartCheckout_ConflictOnRestore_IsReportedAndKeepsTheShelf()
+    {
+        var git = new FakeGitService { OutcomeFor = call => call.StartsWith("restorecheckoutshelf:") ? new OperationOutcome(true, "CONFLICT (content)") : OperationOutcome.Done() };
         git.CheckoutFailures.Enqueue(LocalChangesError());
         var viewModel = await OpenAsync(git);
         viewModel.LocalChangesPrompt = _ => Task.FromResult(LocalChangesChoice.Smart);
@@ -306,12 +327,12 @@ public sealed class OperationsFakeViewModelTests
         await viewModel.CheckoutBranchAsync(Branch(viewModel, "feature/one"));
 
         Assert.StartsWith("Smart Checkout", viewModel.ErrorTitle);
-        Assert.Contains("git stash list", viewModel.ErrorDetails);
+        Assert.Contains("на полке", viewModel.ErrorDetails);
         Assert.Contains("CONFLICT (content)", viewModel.ErrorDetails);
     }
 
     [Fact]
-    public async Task SmartCheckout_WithNothingToStash_DoesNotPop()
+    public async Task SmartCheckout_WithNothingToArchive_DoesNotRestore()
     {
         var git = new FakeGitService { StashCreated = false };
         git.CheckoutFailures.Enqueue(LocalChangesError());
@@ -320,7 +341,22 @@ public sealed class OperationsFakeViewModelTests
 
         await viewModel.CheckoutBranchAsync(Branch(viewModel, "feature/one"));
 
-        Assert.Equal(["checkout", "stashpush", "checkout"], Calls(git, "checkout", "stashpush", "stashpop"));
+        Assert.Equal(["checkout", "createcheckoutshelf", "checkout"], Calls(git, "checkout", "createcheckoutshelf", "restorecheckoutshelf"));
+    }
+
+    [Fact]
+    public async Task CheckoutAndRebase_DoesNotRebaseWhenSmartCheckoutLeavesConflicts()
+    {
+        var git = new FakeGitService { OutcomeFor = call => call.StartsWith("restorecheckoutshelf:") ? new OperationOutcome(true, "fixture conflict") : OperationOutcome.Done() };
+        git.CheckoutFailures.Enqueue(LocalChangesError());
+        var viewModel = await OpenAsync(git);
+        viewModel.LocalChangesPrompt = _ => Task.FromResult(LocalChangesChoice.Smart);
+
+        await viewModel.CheckoutAndRebaseAsync(Branch(viewModel, "feature/one"));
+
+        Assert.Equal(["checkout", "createcheckoutshelf", "checkout", "restorecheckoutshelf"],
+            Calls(git, "checkout", "createcheckoutshelf", "restorecheckoutshelf", "rebase"));
+        Assert.Contains("fixture conflict", viewModel.ErrorDetails);
     }
 
     [Fact]

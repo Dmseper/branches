@@ -128,7 +128,7 @@ public partial class MainWindow
     internal async Task<IReadOnlyList<BranchInfo>?> PickBranchesAsync(IReadOnlyList<BranchInfo> branches, string verb)
     {
         if (!_viewModel.IsMultiRepository || branches.Count <= 1 || _viewModel.SyncBranches) return branches;
-        var names = branches.Select(b => _viewModel.MemberOf(b.Repository)?.Name ?? "?").ToList();
+        var names = RepositoryPickerLabels(branches.Select(b => _viewModel.MemberOf(b.Repository)).ToList());
         var choice = await new ChoiceDialog(L.T("branchActions.chooseRepository"),
             L.T("branchActions.branchExistsSeveralRepositories", branches[0].Name, verb),
             [.. names, L.T("branchActions.allRepositories")]).ChooseAsync(this);
@@ -159,7 +159,7 @@ public partial class MainWindow
             if (useExisting)
             {
                 // Use each repository's own tracking branch.
-                await _viewModel.CheckoutBranchesAsync(branches, existing.Name);
+                await _viewModel.CheckoutBranchesAsync(branches, existing.Name, useExistingTracking: true);
                 return;
             }
         }
@@ -174,27 +174,44 @@ public partial class MainWindow
     {
         if (_viewModel.SelectedRepository is null || !_viewModel.HasCommits) return;
         var members = (only ?? _viewModel.LoadedMembers.ToList()).Where(m => m.State is { HasCommits: true }).ToList();
-        if (members.Count == 0) return;
         var basis = members.Count == 1 ? members[0].CurrentBranch ?? "HEAD" : _viewModel.CurrentBranchName ?? L.T("branchActions.currentBranchesFrom");
-        var dialog = new BranchInputDialog(L.T("common.newBranch"), L.T("branchActions.newBranchName", basis), L.T("common.create"),
-            showCheckout: true, validator: _viewModel.ValidateBranchNameAsync,
-            repositories: members.Count > 1 ? members.Select(m => (m.Name, m.CurrentLabel)).ToList() : null);
-        if (await dialog.ShowDialog<BranchInputResult?>(this) is not { } result) return;
-        var chosen = members.Where(m => result.Repositories is null || result.Repositories.Contains(m.Name)).ToList();
-        await _viewModel.CreateBranchInAsync(result.Text, result.Checkout, chosen.Select(m => (m.Path, m.CurrentBranch ?? "HEAD")).ToList());
+        await CreateBranchForTargetsAsync(basis, members.Select(m => (m, m.CurrentBranch ?? "HEAD", m.CurrentLabel)).ToList());
     }
 
     private async Task CreateBranchFromNodeAsync(BranchNodeViewModel node)
     {
         if (node.Branch is not { } branch || !_viewModel.HasCommits) return;
         if (await PickBranchesAsync(node.Branches, L.T("branchActions.where.createBranch")) is not { } branches) return;
-        var names = branches.Select(b => (_viewModel.MemberOf(b.Repository)?.Name ?? "", "")).ToList();
-        var dialog = new BranchInputDialog(L.T("common.newBranch"), L.T("branchActions.newBranchName", branch.Name), L.T("common.create"),
-            showCheckout: true, validator: _viewModel.ValidateBranchNameAsync, repositories: names.Count > 1 ? names : null);
+        var targets = branches.Select(b => (Member: _viewModel.MemberOf(b.Repository), Start: b.Name))
+            .Where(target => target.Member is not null).Select(target => (target.Member!, target.Start, "")).ToList();
+        await CreateBranchForTargetsAsync(branch.Name, targets);
+    }
+
+    private async Task CreateBranchForTargetsAsync(string basis, IReadOnlyList<(ProjectMember Member, string Start, string Detail)> targets)
+    {
+        if (targets.Count == 0) return;
+        var labels = RepositoryPickerLabels(targets.Select(target => target.Member).ToList());
+        var options = targets.Zip(labels, (target, label) => new BranchRepositoryOption(target.Member.Path, label, target.Detail)).ToList();
+        var dialog = new BranchInputDialog(L.T("common.newBranch"), L.T("branchActions.newBranchName", basis), L.T("common.create"),
+            showCheckout: true, validator: _viewModel.ValidateBranchNameAsync, repositories: options);
         if (await dialog.ShowDialog<BranchInputResult?>(this) is not { } result) return;
-        var chosen = branches.Where(b => result.Repositories is null || result.Repositories.Contains(_viewModel.MemberOf(b.Repository)?.Name ?? "")).ToList();
-        await _viewModel.CreateBranchInAsync(result.Text, result.Checkout,
-            chosen.Select(b => (_viewModel.MemberOf(b.Repository)?.Path ?? _viewModel.PrimaryPath!, b.Name)).ToList());
+        var checkedPaths = result.RepositoryPaths?.ToHashSet(StringComparer.Ordinal);
+        var selected = targets.Where(target => checkedPaths is null || checkedPaths.Contains(target.Member.Path))
+            .Select(target => (target.Member.Path, target.Start)).ToList();
+        await _viewModel.CreateBranchInAsync(result.Text, result.Checkout, selected);
+    }
+
+    private IReadOnlyList<string> RepositoryPickerLabels(IReadOnlyList<ProjectMember?> members)
+    {
+        var duplicates = members.OfType<ProjectMember>().GroupBy(member => member.Name, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var root = _viewModel.SelectedRepository?.Path;
+        return members.Select(member => member switch
+        {
+            null => "?",
+            _ when duplicates.Contains(member.Name) => root is null ? member.Path : Path.GetRelativePath(root, member.Path),
+            _ => member.Name
+        }).ToList();
     }
 
     private async Task CheckoutAndRebaseNodeAsync(BranchNodeViewModel node)
@@ -229,7 +246,8 @@ public partial class MainWindow
                 candidates.Select(b => _viewModel.MemberOf(b.Repository)?.Name ?? "?").ToList()).ChooseAsync(this) is var i and >= 0 ? candidates[i] : null;
         if (branch is null) return;
         var changes = await _viewModel.LoadWorkingTreeChangesAsync(branch);
-        if (changes is { } c && _viewModel.CreateWorkingTreeView(branch, c.Files, c.Hash) is { } view) new CompareWindow(view, _filePreviews).Show(this);
+        if (changes is { } c && _viewModel.CreateWorkingTreeView(branch, c.Files, c.Hash, GoToProjectFileAsync) is { } view)
+            new CompareWindow(view, _filePreviews).Show(this);
     }
 
     private async Task MergeNodeAsync(BranchNodeViewModel node)

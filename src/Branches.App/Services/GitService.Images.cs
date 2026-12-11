@@ -80,8 +80,8 @@ public sealed partial class GitService
             var full = Path.GetFullPath(Path.Combine(root, file.Replace('/', Path.DirectorySeparatorChar)));
             if (!full.StartsWith(root, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
                 throw new IOException(L.T("git.failedReadFileRevision"));
-            await using var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
-                8192, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            token.ThrowIfCancellationRequested();
+            await using var stream = WorkingTreeFile.OpenRead(full);
             if (stream.Length > MaxImageBytes) return new(file, revision, ImageContentState.TooLarge, SizeBytes: stream.Length);
             using var bytes = new MemoryStream();
             var buffer = new byte[8192];

@@ -26,8 +26,8 @@ public partial class MainWindowViewModel
     public async Task ApplyStashAsync(StashItemViewModel item, bool pop, bool restoreIndex)
     {
         if (item.Stash is not { } stash) return;
-        await RunOnMembersAsync(pop ? L.T("stash.popping", stash.Ref) : L.T("stash.applying", stash.Ref), [(item.Member, stash.Index)],
-            async (member, index, ct) => (OperationOutcome?)await _git.ApplyStashAsync(member.Path, index, pop, restoreIndex, ct),
+        await RunOnMembersAsync(pop ? L.T("stash.popping", stash.Ref) : L.T("stash.applying", stash.Ref), [(item.Member, stash.Hash)],
+            async (member, hash, ct) => (OperationOutcome?)await _git.ApplyStashAsync(member.Path, hash, pop, restoreIndex, ct),
             _ => pop ? L.T("stash.popped", stash.Title) : L.T("stash.applied", stash.Title));
         await RefreshPanelsAfterStashAsync();
     }
@@ -35,9 +35,9 @@ public partial class MainWindowViewModel
     public async Task DropStashAsync(StashItemViewModel item)
     {
         if (item.Stash is not { } stash) return;
-        await RunOnMembersAsync(L.T("stash.dropping", stash.Ref), [(item.Member, stash.Index)], async (member, index, ct) =>
+        await RunOnMembersAsync(L.T("stash.dropping", stash.Ref), [(item.Member, stash.Hash)], async (member, hash, ct) =>
         {
-            await _git.DropStashAsync(member.Path, index, ct);
+            await _git.DropStashAsync(member.Path, hash, ct);
             return null;
         }, _ => L.T("stash.dropped", stash.Title));
         await StashPanel.RefreshAsync();
@@ -46,9 +46,9 @@ public partial class MainWindowViewModel
     public async Task StashToBranchAsync(StashItemViewModel item, string branch)
     {
         if (item.Stash is not { } stash) return;
-        await RunOnMembersAsync(L.T("stash.toBranch", branch), [(item.Member, stash.Index)], async (member, index, ct) =>
+        await RunOnMembersAsync(L.T("stash.toBranch", branch), [(item.Member, stash.Hash)], async (member, hash, ct) =>
         {
-            await _git.StashToBranchAsync(member.Path, index, branch, ct);
+            await _git.StashToBranchAsync(member.Path, hash, branch, ct);
             return null;
         }, _ => L.T("main.branchCreated", branch));
         await RefreshPanelsAfterStashAsync();

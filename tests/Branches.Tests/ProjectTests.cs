@@ -88,6 +88,41 @@ public sealed class ProjectDetectorTests : IDisposable
     }
 
     [Fact]
+    public void Discovery_DoesNotTreatDirectoryLinksAsAdditionalProjectMembers()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var project = Folder("p");
+        var app = Repo("p", "app");
+        var external = Repo("external", "api");
+        Directory.CreateSymbolicLink(Path.Combine(project, "alias"), app);
+        Directory.CreateSymbolicLink(Path.Combine(project, "external"), Path.GetDirectoryName(external)!);
+        Folder("p", ".idea");
+        File.WriteAllText(Path.Combine(project, ".idea", "vcs.xml"), """
+            <project>
+              <mapping directory="$PROJECT_DIR$/alias" vcs="Git" />
+              <mapping directory="$PROJECT_DIR$/external/api" vcs="Git" />
+            </project>
+            """);
+
+        Assert.Equal([app], ProjectDetector.FindRepositories(project));
+    }
+
+    [Fact]
+    public void IdeaMappings_KeepAnExplicitLinkToADeepRepositoryInsideTheProject()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var project = Folder("p");
+        var app = Repo("p", "services", "backend", "api");
+        Directory.CreateSymbolicLink(Path.Combine(project, "alias"), app);
+        Folder("p", ".idea");
+        File.WriteAllText(Path.Combine(project, ".idea", "vcs.xml"), """
+            <project><mapping directory="$PROJECT_DIR$/alias" vcs="Git" /></project>
+            """);
+
+        Assert.Equal([app], ProjectDetector.FindRepositories(project));
+    }
+
+    [Fact]
     public void BrokenVcsXml_FallsBackToScanning()
     {
         var project = Folder("p");

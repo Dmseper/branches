@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Branches.App.Models;
 
@@ -5,7 +6,7 @@ namespace Branches.App.ViewModels;
 
 internal static class LogQueryBuilder
 {
-    private static readonly Regex HashPattern = new("^[0-9a-fA-F]{7,40}$", RegexOptions.Compiled);
+    private static readonly Regex HashPattern = new("^[0-9a-fA-F]{7,64}$", RegexOptions.Compiled);
 
     internal static bool IsHashLike(string text) => HashPattern.IsMatch(text.Trim());
 
@@ -20,7 +21,5 @@ internal static class LogQueryBuilder
     }
 
     internal static string Signature(LogQuery query, string? repositoryFilter, IReadOnlyCollection<string>? branchSources) =>
-        string.Join('\u001f', string.Join(',', query.Refs), query.Text, query.Author, query.Since?.ToString("O"),
-            query.Until?.ToString("O"), string.Join(';', query.Paths ?? []), repositoryFilter,
-            branchSources is null ? "" : string.Join(';', branchSources));
+        JsonSerializer.Serialize(new { query, repositoryFilter, branchSources });
 }

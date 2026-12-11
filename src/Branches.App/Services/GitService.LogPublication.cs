@@ -14,12 +14,28 @@ public sealed partial class GitService
 
         try
         {
-            var remotes = await RunAsync(path, ["for-each-ref", "--count=1", "--format=%(objectname)", "refs/remotes"],
-                _timeout, token);
+            var hasHeadLabels = commits.Any(commit => commit.Refs.Any(reference => reference.Kind == RefKind.RemoteBranch &&
+                reference.Name.EndsWith("/HEAD", StringComparison.Ordinal)));
+            var remoteQuery = hasHeadLabels
+                ? new[] { "for-each-ref", RefAndTargetFormat, "refs/remotes" }
+                : ["for-each-ref", "--count=1", "--format=%(objectname)", "refs/remotes"];
+            var remotes = await RunAsync(path, remoteQuery, _timeout, token);
             if (!remotes.Success) return commits;
             // A repository without remote-tracking refs cannot have any verified published commits.
             if (string.IsNullOrWhiteSpace(remotes.StandardOutput))
                 return Mark(hashes);
+
+            if (hasHeadLabels)
+            {
+                var aliases = ReadReferences(remotes.StandardOutput)
+                    .Where(reference => IsRemoteHeadAlias(reference.Name, reference.Target))
+                    .Select(reference => RefDisplayName(reference.Name)).ToHashSet(StringComparer.Ordinal);
+                commits = commits.Select(commit => commit.Refs.Any(IsAlias)
+                    ? commit with { Refs = commit.Refs.Where(reference => !IsAlias(reference)).ToList() }
+                    : commit).ToList();
+
+                bool IsAlias(CommitRef reference) => reference.Kind == RefKind.RemoteBranch && aliases.Contains(reference.Name);
+            }
 
             // Compare the whole page in one Git walk. Use stdin to stay below Windows command-line limits.
             var local = await _runnerFor(path).RunWithInputAsync(path, ["rev-list", "--stdin", "--not", "--remotes"],

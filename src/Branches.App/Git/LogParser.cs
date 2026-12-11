@@ -5,25 +5,20 @@ namespace Branches.App.Git;
 /// <summary>Parses <c>git log --decorate=full</c> output in the <see cref="Format"/> format.</summary>
 public static class LogParser
 {
-    private const char RecordSeparator = '\u001e';
-    private const char FieldSeparator = '\u001f';
-
-    /// <summary>Hash, parents, author, email, author time (Unix), decorations, subject. The separators cannot occur in these fields.</summary>
-    public const string Format = "%x1e%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s";
+    /// <summary>Hash, parents, author, email, author time (Unix), decorations, subject. Git's <c>-z</c> terminates each record.</summary>
+    public const string Format = "%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%s";
 
     public static IReadOnlyList<CommitInfo> Parse(string output)
     {
         var commits = new List<CommitInfo>();
-        foreach (var record in output.Split(RecordSeparator, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var fields in GitRecords.Read(output, 7))
         {
-            var fields = record.TrimEnd('\r', '\n').Split(FieldSeparator, 7);
-            if (fields.Length < 7 || fields[0].Trim().Length == 0) continue;
+            if (fields[0].Length == 0 || !long.TryParse(fields[4], out var seconds)) continue;
 
             var parents = fields[1].Length == 0
                 ? (IReadOnlyList<string>)[]
                 : fields[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            long.TryParse(fields[4], out var seconds);
-            commits.Add(new CommitInfo(fields[0].Trim(), parents, fields[2], fields[3],
+            commits.Add(new CommitInfo(fields[0], parents, fields[2], fields[3],
                 DateTimeOffset.FromUnixTimeSeconds(seconds), ParseRefs(fields[5]), fields[6].Trim()));
         }
         return commits;
@@ -31,12 +26,13 @@ public static class LogParser
 
     /// <summary>
     /// "HEAD -> refs/heads/main, tag: refs/tags/v1, refs/remotes/origin/main" → HEAD, current branch, tag, remote branch.
-    /// Internal references (origin/HEAD, stash, and others) are skipped.
+    /// Only HEAD, branches, and tags produce labels. The service filters symbolic remote HEAD aliases.
     /// </summary>
     public static IReadOnlyList<CommitRef> ParseRefs(string decoration)
     {
         var refs = new List<CommitRef>();
-        foreach (var token in decoration.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        // Ref names may contain commas, but spaces are forbidden by Git.
+        foreach (var token in decoration.Split(", ", StringSplitOptions.RemoveEmptyEntries))
         {
             if (token.StartsWith("HEAD -> ", StringComparison.Ordinal))
             {
@@ -68,9 +64,7 @@ public static class LogParser
         }
         else if (fullName.StartsWith("refs/remotes/", StringComparison.Ordinal))
         {
-            var name = fullName["refs/remotes/".Length..];
-            // origin/HEAD is an internal reference to the default branch and only clutters the log.
-            if (!name.EndsWith("/HEAD", StringComparison.Ordinal)) result = new CommitRef(RefKind.RemoteBranch, name);
+            result = new CommitRef(RefKind.RemoteBranch, fullName["refs/remotes/".Length..]);
         }
         return result is not null;
     }

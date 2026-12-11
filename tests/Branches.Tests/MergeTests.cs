@@ -1,8 +1,16 @@
 using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Branches.App.Git;
+using Branches.App.Localization;
 using Branches.App.Models;
 using Branches.App.Services;
 using Branches.App.ViewModels;
+using Branches.App.Views;
 
 namespace Branches.Tests;
 
@@ -32,7 +40,7 @@ public sealed class MergeTests : IDisposable
 
     public void Dispose()
     {
-        try { TestGit.DeleteDirectory(Path.GetDirectoryName(_root)!); }
+        try { TestGit.DeleteDirectory(_root); }
         catch (IOException) { }
     }
 
@@ -127,6 +135,178 @@ public sealed class MergeTests : IDisposable
 
     private static string Unmerged(string repo) => TestGit.TryRun(repo, "diff", "--name-only", "--diff-filter=U").Stdout.Trim();
 
+    [Theory]
+    [InlineData(false, "working edit")]
+    [InlineData(true, "working edit")]
+    [InlineData(false, "new conflict")]
+    [InlineData(true, "new conflict")]
+    [InlineData(false, "new working file")]
+    [InlineData(true, "new working file")]
+    public async Task MergeDialogKeepsItsDraftAndRejectsNewerChanges(bool useWholeSide, string change)
+    {
+        var repo = Repository();
+        const string file = "code.cs";
+        Conflict(repo, file, "base\n", "ours\n", "theirs\n");
+        var path = Path.Combine(repo, file);
+        var previouslyReviewed = await File.ReadAllBytesAsync(path);
+        if (change == "new working file") File.Delete(path);
+        var resolved = false;
+        var editor = new MergeViewModel(new GitService(), repo, file, () => { resolved = true; return Task.CompletedTask; });
+        await editor.LoadAsync();
+        var draft = Assert.Single(editor.Conflicts);
+        draft.Resolve(MergeResolution.Ours);
+        Assert.True(editor.CanSave);
+
+        if (change == "new conflict")
+        {
+            TestGit.Run(repo, "merge", "--abort");
+            TestGit.Run(repo, "switch", "-c", "next-other", "other");
+            await File.WriteAllTextAsync(path, "another incoming change\n");
+            TestGit.Run(repo, "commit", "-am", "new conflicting version");
+            TestGit.Run(repo, "switch", "main");
+            Assert.NotEqual(0, TestGit.TryRun(repo, "merge", "next-other").Exit);
+            // The new conflict changed the index stages even if the working bytes are identical.
+            await File.WriteAllBytesAsync(path, previouslyReviewed);
+        }
+        else await File.WriteAllTextAsync(path, "external edits\n");
+
+        var disk = await File.ReadAllBytesAsync(path);
+        var index = TestGit.TryRun(repo, "ls-files", "--unmerged", "--", file).Stdout;
+        Assert.NotEmpty(index);
+
+        var result = useWholeSide ? await editor.ResolveWithSideAsync(ours: false) : await editor.SaveAsync();
+
+        Assert.False(result);
+        Assert.False(resolved);
+        Assert.Equal(L.T("merge.conflictChanged"), editor.Error);
+        Assert.True(editor.CanSave);
+        Assert.True(draft.IsResolved);
+        Assert.Equal(disk, await File.ReadAllBytesAsync(path));
+        Assert.Equal(index, TestGit.TryRun(repo, "ls-files", "--unmerged", "--", file).Stdout);
+    }
+
+    [Fact]
+    public async Task MergeDialogPreservesAWorkingDirectoryThatObstructsTheSelectedFile()
+    {
+        var repo = Repository();
+        const string file = "code.cs";
+        Conflict(repo, file, "base\n", "ours\n", "theirs\n");
+        var directory = Path.Combine(repo, file);
+        File.Delete(directory);
+        Directory.CreateDirectory(directory);
+        var child = Path.Combine(directory, "local.txt");
+        await File.WriteAllTextAsync(child, "before opening");
+        var editor = new MergeViewModel(new GitService(), repo, file);
+        await editor.LoadAsync();
+        Assert.True(editor.SideOnly);
+        await File.WriteAllTextAsync(child, "after opening");
+
+        Assert.False(await editor.ResolveWithSideAsync(ours: true));
+
+        Assert.Equal("after opening", await File.ReadAllTextAsync(child));
+        Assert.Equal(file, Unmerged(repo));
+        Assert.Equal(L.T("merge.pathObstructed", file), editor.Error);
+    }
+
+    [Fact]
+    public async Task MergeSideKeepsAnUnrelatedFileInPlaceOfTheConflictParentDirectory()
+    {
+        var repo = Repository();
+        const string file = "nested/code.cs";
+        var parent = Path.Combine(repo, "nested");
+        Directory.CreateDirectory(parent);
+        Conflict(repo, file, "base\n", "ours\n", "theirs\n");
+        Directory.Delete(parent, recursive: true);
+        await File.WriteAllTextAsync(parent, "local file");
+        var editor = new MergeViewModel(new GitService(), repo, file);
+        await editor.LoadAsync();
+        Assert.True(editor.SideOnly);
+
+        Assert.False(await editor.ResolveWithSideAsync(ours: false));
+
+        Assert.Equal("local file", await File.ReadAllTextAsync(parent));
+        Assert.Equal(file, Unmerged(repo));
+        Assert.Equal(L.T("merge.pathObstructed", "nested"), editor.Error);
+    }
+
+    [Fact]
+    public async Task MergeSideChecksASymbolicParentBeforeItsChildren()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fixture uses Unix symbolic links.");
+        var repo = Repository();
+        const string file = "nested/code.cs";
+        var parent = Path.Combine(repo, "nested");
+        Directory.CreateDirectory(parent);
+        Conflict(repo, file, "base\n", "ours\n", "theirs\n");
+        Directory.Delete(parent, recursive: true);
+        var other = Path.Combine(_root, "linked-directory");
+        Directory.CreateDirectory(other);
+        var child = Path.Combine(other, "code.cs");
+        File.CreateSymbolicLink(child, "unrelated");
+        Directory.CreateSymbolicLink(parent, other);
+        var editor = new MergeViewModel(new GitService(), repo, file);
+        await editor.LoadAsync();
+        Assert.True(editor.SideOnly);
+
+        Assert.False(await editor.ResolveWithSideAsync(ours: false));
+
+        Assert.Equal(other, new DirectoryInfo(parent).LinkTarget);
+        Assert.Equal("unrelated", new FileInfo(child).LinkTarget);
+        Assert.Equal(file, Unmerged(repo));
+        Assert.Equal(L.T("merge.pathObstructed", "nested"), editor.Error);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(760, 400)]
+    [InlineData(1320, 800)]
+    public async Task StaleMergeSaveShowsAnErrorAndKeepsTheDraftWindowOpen(int width, int height)
+    {
+        var repo = Repository();
+        const string file = "code.cs";
+        Conflict(repo, file, "base\n", "ours\n", "theirs\n");
+        var editor = new MergeViewModel(new GitService(), repo, file);
+        var window = new MergeWindow(editor) { Width = width, Height = height };
+        window.Show();
+        try
+        {
+            await WaitForAsync(() => !editor.IsLoading && editor.Conflicts.Count == 1);
+            editor.Conflicts.Single().Resolve(MergeResolution.Custom, "draft to keep");
+            var path = Path.Combine(repo, file);
+            await File.WriteAllTextAsync(path, "updated outside Branches\n");
+            var save = window.FindControl<Button>("SaveButton")!;
+            Assert.True(save.IsEnabled);
+            save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            await WaitForAsync(() => editor.HasError);
+            DesignSystemTests.Settle(window);
+            Assert.True(window.IsVisible);
+            var error = Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible &&
+                text.Text == L.T("merge.conflictChanged"));
+            var rows = window.FindControl<ListBox>("RowsList")!;
+            Assert.True(error.TranslatePoint(new(0, error.Bounds.Height), window)!.Value.Y <= rows.TranslatePoint(new(0, 0), window)!.Value.Y);
+            var reset = Assert.Single(window.GetVisualDescendants().OfType<Button>(), button => button.IsEffectivelyVisible &&
+                Equals(button.Content, L.T("merge.reset")));
+            var header = reset.FindAncestorOfType<Border>()!;
+            Assert.True(reset.TranslatePoint(new(reset.Bounds.Width, 0), header)!.Value.X <= header.Bounds.Width);
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible &&
+                text.Text == "draft to keep");
+            Assert.Equal("updated outside Branches\n", await File.ReadAllTextAsync(path));
+            Assert.Equal(file, Unmerged(repo));
+            DesignSnapshots.Save(window, "merge", $"stale-resolution-{width}.png");
+        }
+        finally { window.Close(); }
+
+        static async Task WaitForAsync(Func<bool> condition)
+        {
+            for (var attempt = 0; attempt < 300 && !condition(); attempt++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(10);
+            }
+            Assert.True(condition());
+        }
+    }
+
     [Fact]
     public async Task CrlfFileWithBom_MergesNonConflictingChanges_AndIsSavedWithTheSameEncoding()
     {
@@ -152,13 +332,13 @@ public sealed class MergeTests : IDisposable
         Assert.Contains("FIVE theirs", document.Chunks.Last().Lines);
 
         conflict.Resolution = MergeResolution.OursThenTheirs;
-        await git.SaveMergeResultAsync(repo, "code.cs", document.Result(data.LineEnding)!, data.HasBom);
+        await git.SaveMergeResultAsync(repo, "code.cs", document.Result(data.LineEnding)!, data.HasBom, expected: data);
 
         var bytes = File.ReadAllBytes(Path.Combine(repo, "code.cs"));
         Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]);
         Assert.Equal("one\r\nTWO ours\r\nTWO theirs\r\nthree\r\nfour\r\nFIVE theirs\r\n", Encoding.UTF8.GetString(bytes[3..]));
         Assert.Equal("", Unmerged(repo));
-        Assert.False(Directory.Exists(Path.Combine(repo, ".git", "branches-merge")));
+        Assert.Empty(Directory.EnumerateDirectories(Path.Combine(repo, ".git"), "branches-merge-*"));
     }
 
     [Fact]
@@ -203,6 +383,119 @@ public sealed class MergeTests : IDisposable
 
         Assert.Equal("theirs\0", File.ReadAllText(Path.Combine(repo, "image.bin")));
         Assert.Equal("", Unmerged(repo));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MergeDialogStagesTheSelectedSubmoduleCommit(bool takeOurs)
+    {
+        var source = TestGit.CreateRepository(_root, "submodule-source");
+        TestGit.Run(source, "switch", "-c", "ours");
+        TestGit.Commit(source, "ours", "A", DateTime.Now, "file.txt", "our version");
+        var ours = TestGit.TryRun(source, "rev-parse", "HEAD").Stdout.Trim();
+        TestGit.Run(source, "switch", "-c", "theirs", "main");
+        TestGit.Commit(source, "theirs", "A", DateTime.Now, "file.txt", "their version");
+        var theirs = TestGit.TryRun(source, "rev-parse", "HEAD").Stdout.Trim();
+        TestGit.Run(source, "switch", "main");
+
+        var repo = Repository();
+        const string file = "deps/lib, shared";
+        TestGit.Run(repo, "-c", "protocol.file.allow=always", "submodule", "add", "--", source, file);
+        TestGit.Run(repo, "commit", "-m", "base submodule");
+        var submodule = Path.Combine(repo, file);
+        TestGit.Run(repo, "switch", "-c", "incoming");
+        UpdateSubmodule(theirs);
+        TestGit.Run(repo, "switch", "main");
+        UpdateSubmodule(ours);
+        Assert.NotEqual(0, TestGit.TryRun(repo, "merge", "incoming").Exit);
+        // Make the checked-out working revision differ from the requested side.
+        var working = takeOurs ? theirs : ours;
+        TestGit.Run(submodule, "switch", "--detach", working);
+        var editor = new MergeViewModel(new GitService(), repo, file);
+        await editor.LoadAsync();
+        Assert.True(editor.SideOnly);
+
+        Assert.True(await editor.ResolveWithSideAsync(takeOurs), editor.Error);
+
+        Assert.Equal(takeOurs ? ours : theirs, TestGit.TryRun(repo, "rev-parse", ":" + file).Stdout.Trim());
+        Assert.Equal(working, TestGit.TryRun(submodule, "rev-parse", "HEAD").Stdout.Trim());
+        Assert.Empty(Unmerged(repo));
+
+        void UpdateSubmodule(string commit)
+        {
+            TestGit.Run(submodule, "switch", "--detach", commit);
+            TestGit.Run(repo, "add", "--", file);
+            TestGit.Run(repo, "commit", "-m", "update submodule");
+        }
+    }
+
+    [Fact]
+    public async Task ResolveWithSide_DoesNotRemoveAFileThatHasAlreadyBeenResolved()
+    {
+        var repo = Repository();
+        Conflict(repo, "code.cs", "base\n", "ours\n", "theirs\n");
+        TestGit.Run(repo, "add", "code.cs");
+        var file = Path.Combine(repo, "code.cs");
+        var preserved = await File.ReadAllTextAsync(file);
+        var git = new GitService();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => git.ResolveWithSideAsync(repo, "code.cs", ours: true));
+
+        Assert.Equal(preserved, await File.ReadAllTextAsync(file));
+    }
+
+    [Fact]
+    public async Task ConflictList_PreservesALiteralBackslashOnUnix()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "A backslash is a path separator on Windows.");
+        var repo = Repository();
+        const string file = "release\\notes.txt";
+        Conflict(repo, file, "base\n", "ours\n", "theirs\n");
+        var git = new GitService();
+
+        var conflicted = Assert.Single(await git.GetConflictedFilesAsync(repo));
+        Assert.Equal(file, conflicted);
+        await git.ResolveWithSideAsync(repo, conflicted, ours: false);
+
+        Assert.Equal("theirs\n", await File.ReadAllTextAsync(Path.Combine(repo, file)));
+        Assert.Empty(await git.GetConflictedFilesAsync(repo));
+    }
+
+    [Fact]
+    public async Task SymlinkConflict_OffersWholeSidesAndPreservesTheLinkedFile()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The fixture uses Unix symbolic links.");
+        var repo = Repository();
+        var link = Path.Combine(repo, "link.txt");
+        var git = new GitService();
+        foreach (var side in new[] { "base", "ours", "theirs" })
+            await File.WriteAllTextAsync(Path.Combine(repo, side + ".txt"), side + " text\n");
+        File.CreateSymbolicLink(link, "base.txt");
+        TestGit.Run(repo, "add", "--all");
+        TestGit.Run(repo, "commit", "-m", "base link");
+        TestGit.Run(repo, "switch", "-c", "other");
+        CommitLink("theirs");
+        TestGit.Run(repo, "switch", "main");
+        CommitLink("ours");
+        Assert.NotEqual(0, TestGit.TryRun(repo, "merge", "other").Exit);
+
+        var data = await git.GetMergeConflictAsync(repo, "link.txt");
+        Assert.False(data.CanMergeText);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => git.SaveMergeResultAsync(repo, "link.txt", "draft text", withBom: false));
+        await git.ResolveWithSideAsync(repo, "link.txt", ours: false);
+
+        Assert.Equal("theirs.txt", new FileInfo(link).LinkTarget);
+        Assert.Equal("ours text\n", await File.ReadAllTextAsync(Path.Combine(repo, "ours.txt")));
+        Assert.Equal("theirs text\n", await File.ReadAllTextAsync(Path.Combine(repo, "theirs.txt")));
+
+        void CommitLink(string side)
+        {
+            File.Delete(link);
+            File.CreateSymbolicLink(link, side + ".txt");
+            TestGit.Run(repo, "add", "link.txt");
+            TestGit.Run(repo, "commit", "-m", side + " link");
+        }
     }
 
     // --- Window model ---

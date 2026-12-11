@@ -27,7 +27,7 @@ public sealed class WorkingChangesTests : IDisposable
 
     public void Dispose()
     {
-        try { TestGit.DeleteDirectory(Path.GetDirectoryName(_root)!); }
+        try { TestGit.DeleteDirectory(_root); }
         catch (IOException) { }
     }
 
@@ -59,6 +59,21 @@ public sealed class WorkingChangesTests : IDisposable
         Assert.Contains(changes, c => c is { Path: "new folder/новый.txt", IsUntracked: true, Group: WorkingChangeGroup.Unversioned });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StageSelectedFile_TreatsBracketsAsPartOfTheName(bool addToVcs)
+    {
+        Write("[a].txt", "selected\n");
+        Write("a.txt", "leave unstaged\n");
+
+        if (addToVcs) await _git.AddToVcsAsync(_repo, ["[a].txt"]);
+        else await _git.StageFileAsync(_repo, "[a].txt");
+
+        Assert.True((await Change("[a].txt")).IsStaged);
+        Assert.False((await Change("a.txt")).IsStaged);
+    }
+
     [Fact]
     public async Task Commit_TakesOnlySelectedFiles_EvenIfOthersWereStaged()
     {
@@ -76,6 +91,168 @@ public sealed class WorkingChangesTests : IDisposable
         Assert.Contains(await _git.GetWorkingChangesAsync(_repo), c => c.Path == "b.txt");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RejectedCommit_PreservesTheOriginalIndexAndWorkingFiles(bool splitIndex)
+    {
+        if (splitIndex)
+        {
+            TestGit.Run(_repo, "config", "core.splitIndex", "true");
+            TestGit.Run(_repo, "config", "splitIndex.maxPercentChange", "0");
+            TestGit.Run(_repo, "config", "splitIndex.sharedIndexExpire", "now");
+            TestGit.Run(_repo, "update-index", "--split-index");
+        }
+        Write("a.txt", "selected\n");
+        Write("b.txt", "staged content\n");
+        TestGit.Run(_repo, "add", "b.txt");
+        Write("b.txt", "different working content\n");
+        Write("new.txt", "new and untracked\n");
+        var hook = Path.Combine(_repo, ".git", "hooks", "pre-commit");
+        await File.WriteAllTextAsync(hook, "#!/bin/sh\nexit 1\n");
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        TestGit.Run(_repo, "config", "core.hooksPath", Path.GetDirectoryName(hook)!);
+        var selection = new CommitSelection([await Change("a.txt"), await Change("new.txt")], []);
+        var head = TestGit.TryRun(_repo, "rev-parse", "HEAD").Stdout;
+        var index = Path.Combine(_repo, ".git", "index");
+        var original = await File.ReadAllBytesAsync(index);
+
+        await Assert.ThrowsAsync<GitOperationException>(() => _git.CommitAsync(_repo, selection, "reject", amend: false));
+
+        Assert.Equal(original, await File.ReadAllBytesAsync(index));
+        Assert.Equal(head, TestGit.TryRun(_repo, "rev-parse", "HEAD").Stdout);
+        Assert.Equal("staged content\n", Show(":b.txt"));
+        Assert.Equal("different working content\n", await File.ReadAllTextAsync(Path.Combine(_repo, "b.txt")));
+        Assert.True((await Change("new.txt")).IsUntracked);
+        Assert.False(File.Exists(index + ".lock"));
+    }
+
+    [Theory]
+    [InlineData(null, 'H')]
+    [InlineData("--skip-worktree", 'S')]
+    [InlineData("--assume-unchanged", 'h')]
+    public async Task SuccessfulCommit_LeavesAnExcludedStagedVersionIntact(string? flag, char status)
+    {
+        Write("a.txt", "selected\n");
+        Write("b.txt", "staged content\n");
+        TestGit.Run(_repo, "add", "b.txt");
+        Write("b.txt", "different working content\n");
+        if (flag is not null) TestGit.Run(_repo, "update-index", flag, "b.txt");
+
+        await _git.CommitAsync(_repo, new CommitSelection([await Change("a.txt")], []), "one file", amend: false);
+
+        Assert.Equal(["a.txt"], CommittedFiles());
+        Assert.Equal("staged content\n", Show(":b.txt"));
+        Assert.Equal($"{status} b.txt", TestGit.TryRun(_repo, "ls-files", "-v", "--", "b.txt").Stdout.Trim());
+        Assert.Equal("different working content\n", await File.ReadAllTextAsync(Path.Combine(_repo, "b.txt")));
+    }
+
+    [Fact]
+    public async Task Commit_DeletesASelectedStagedPathAndKeepsItsUntrackedReplacement()
+    {
+        TestGit.Run(_repo, "rm", "--cached", "b.txt");
+        Write("b.txt", "untracked replacement\n");
+        var deletion = Assert.Single(await _git.GetWorkingChangesAsync(_repo), c => c.Path == "b.txt" && c.Index == 'D');
+
+        await _git.CommitAsync(_repo, new CommitSelection([deletion], []), "remove from Git", amend: false);
+
+        Assert.NotEqual(0, TestGit.TryRun(_repo, "cat-file", "-e", "HEAD:b.txt").Exit);
+        Assert.Equal("untracked replacement\n", await File.ReadAllTextAsync(Path.Combine(_repo, "b.txt")));
+        Assert.True((await Change("b.txt")).IsUntracked);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Commit_DeletesOnlyTheSelectedPathWhenADirectoryReplacesIt(bool stagedChild)
+    {
+        File.Delete(Path.Combine(_repo, "b.txt"));
+        Write("b.txt/child.txt", "independent child\n");
+        if (stagedChild)
+        {
+            TestGit.Run(_repo, "add", "--all", "--", "b.txt");
+            Write("b.txt/child.txt", "different working bytes\n");
+        }
+        var deletion = Assert.Single(await _git.GetWorkingChangesAsync(_repo), c => c.Path == "b.txt" && c.Kind == ChangeKind.Deleted);
+
+        await _git.CommitAsync(_repo, new CommitSelection([deletion], []), "remove file only", amend: false);
+
+        Assert.Equal(["b.txt"], CommittedFiles());
+        var child = await Change("b.txt/child.txt");
+        Assert.Equal(stagedChild, child.IsStaged);
+        if (stagedChild) Assert.Equal("independent child\n", Show(":b.txt/child.txt"));
+    }
+
+    [Fact]
+    public async Task Commit_PreservesStagingRequestedByThePostCommitHook()
+    {
+        Write("a.txt", "selected\n");
+        var hook = Path.Combine(_repo, ".git", "hooks", "post-commit");
+        await File.WriteAllTextAsync(hook, "#!/bin/sh\nprintf 'generated\\n' > generated.txt\ngit add generated.txt\n");
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        TestGit.Run(_repo, "config", "core.hooksPath", Path.GetDirectoryName(hook)!);
+
+        await _git.CommitAsync(_repo, new CommitSelection([await Change("a.txt")], []), "one file", amend: false);
+
+        Assert.Equal(["a.txt"], CommittedFiles());
+        Assert.Equal("generated\n", Show(":generated.txt"));
+    }
+
+    [Fact]
+    public async Task Commit_PreservesAnIndexFlagSetByThePostCommitHook()
+    {
+        Write("a.txt", "selected\n");
+        Write("b.txt", "staged content\n");
+        TestGit.Run(_repo, "add", "b.txt");
+        var hook = Path.Combine(_repo, ".git", "hooks", "post-commit");
+        await File.WriteAllTextAsync(hook, "#!/bin/sh\ngit update-index --assume-unchanged b.txt\n");
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        TestGit.Run(_repo, "config", "core.hooksPath", Path.GetDirectoryName(hook)!);
+
+        await _git.CommitAsync(_repo, new CommitSelection([await Change("a.txt")], []), "one file", amend: false);
+
+        Assert.Equal("staged content\n", Show(":b.txt"));
+        Assert.Equal("h b.txt", TestGit.TryRun(_repo, "ls-files", "-v", "--", "b.txt").Stdout.Trim());
+    }
+
+    [Fact]
+    public async Task Commit_KeepsAnExplicitSplitIndex()
+    {
+        TestGit.Run(_repo, "update-index", "--split-index");
+        Write("a.txt", "selected\n");
+        Assert.NotEmpty(TestGit.TryRun(_repo, "rev-parse", "--shared-index-path").Stdout.Trim());
+
+        await _git.CommitAsync(_repo, new CommitSelection([await Change("a.txt")], []), "one file", amend: false);
+
+        Assert.Equal(["a.txt"], CommittedFiles());
+        Assert.NotEmpty(TestGit.TryRun(_repo, "rev-parse", "--shared-index-path").Stdout.Trim());
+    }
+
+    [Fact]
+    public async Task Commit_PreservesBothIndexesWhenPostCommitStagingOverlapsAnExcludedFile()
+    {
+        Write("a.txt", "selected\n");
+        Write("generated", "staged before commit\n");
+        TestGit.Run(_repo, "add", "--", "generated");
+        var gitDir = Path.Combine(_repo, ".git");
+        var hook = Path.Combine(gitDir, "hooks", "post-commit");
+        await File.WriteAllTextAsync(hook, "#!/bin/sh\nrm -f generated\nmkdir generated\nprintf 'hook output\\n' > generated/child.txt\ngit add generated/child.txt\n");
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        TestGit.Run(_repo, "config", "core.hooksPath", Path.GetDirectoryName(hook)!);
+        var selection = new CommitSelection([await Change("a.txt")], []);
+
+        var error = await Assert.ThrowsAsync<IOException>(() => _git.CommitAsync(_repo, selection, "one file", amend: false));
+
+        Assert.Equal(["a.txt"], CommittedFiles());
+        Assert.Equal("staged before commit\n", Show(":generated"));
+        var recovery = Path.Combine(Assert.Single(Directory.GetDirectories(gitDir, "branches-commit-*")), "index");
+        Assert.Contains(recovery, error.Message);
+        var contents = await new NativeGitRunner().RunAsync(_repo, ["show", ":generated/child.txt"], TimeSpan.FromSeconds(10), default, indexFile: recovery);
+        Assert.True(contents.Success, contents.StandardError);
+        Assert.Equal("hook output\n", contents.StandardOutput);
+        Assert.False(File.Exists(Path.Combine(gitDir, "index.lock")));
+    }
+
     [Fact]
     public async Task PartialCommit_TakesOnlyTheSelectedHunks()
     {
@@ -84,8 +261,8 @@ public sealed class WorkingChangesTests : IDisposable
         lines[35] = "line 36 changed";
         Write("long.txt", string.Join("\n", lines) + "\n");
 
-        var raw = await _git.GetWorkingFileDiffAsync(_repo, "long.txt");
-        Assert.Equal(2, UnifiedDiffParser.Parse(raw).Hunks.Count);
+        var raw = await _git.GetWorkingFilePatchAsync(_repo, "long.txt");
+        Assert.Equal(2, UnifiedDiffParser.Parse(System.Text.Encoding.UTF8.GetString(raw)).Hunks.Count);
         var patch = PatchBuilder.Build(raw, [1])!;
 
         await _git.CommitAsync(_repo, new CommitSelection([], [(await Change("long.txt"), patch)]), "only the second hunk", amend: false);
@@ -106,7 +283,7 @@ public sealed class WorkingChangesTests : IDisposable
         TestGit.Run(_repo, "commit", "-m", "crlf");
         Write("crlf.txt", "ONE\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix\r\nseven\r\neight\r\nnine\r\nTEN\r\n");
 
-        var raw = await _git.GetWorkingFileDiffAsync(_repo, "crlf.txt");
+        var raw = await _git.GetWorkingFilePatchAsync(_repo, "crlf.txt");
         await _git.CommitAsync(_repo, new CommitSelection([], [(await Change("crlf.txt"), PatchBuilder.Build(raw, [0])!)]), "crlf first", amend: false);
 
         var committed = TestGit.TryRun(_repo, "show", "HEAD:crlf.txt").Stdout;
@@ -173,6 +350,41 @@ public sealed class WorkingChangesTests : IDisposable
         Assert.DoesNotContain(await _git.GetWorkingChangesAsync(_repo), c => c.Path == "debug.log");
     }
 
+    [Theory]
+    [InlineData("report[1].txt", "report1.txt")]
+    [InlineData("notes*.txt", "notes-copy.txt")]
+    [InlineData("trail ", "trail")]
+    [InlineData("with\\slash", "withslash")]
+    public async Task Ignore_UsesALiteralFilename(string selected, string neighbor)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() && (selected.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || selected.EndsWith(' ')),
+            "This filename is not available on Windows.");
+        Write(selected, "selected");
+        Write(neighbor, "neighbor");
+        File.WriteAllText(Path.Combine(_repo, ".gitignore"), "# existing\r\n# final line");
+
+        await _git.IgnoreAsync(_repo, [selected, selected]);
+        await _git.IgnoreAsync(_repo, [selected]);
+
+        Assert.Equal(0, TestGit.TryRun(_repo, "check-ignore", "--", selected).Exit);
+        Assert.Equal(1, TestGit.TryRun(_repo, "check-ignore", "--", neighbor).Exit);
+        var ignore = File.ReadAllText(Path.Combine(_repo, ".gitignore"));
+        Assert.StartsWith("# existing\r\n# final line\r\n", ignore);
+        Assert.Equal(4, ignore.Split("\r\n").Length);
+    }
+
+    [Fact]
+    public async Task Ignore_KeepsTheTargetOfASymbolicIgnoreFileIntact()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symbolic links may require privileges on Windows.");
+        Write("rules.txt", "local content\n");
+        File.CreateSymbolicLink(Path.Combine(_repo, ".gitignore"), "rules.txt");
+
+        await Assert.ThrowsAnyAsync<IOException>(() => _git.IgnoreAsync(_repo, ["debug.log"]));
+
+        Assert.Equal("local content\n", File.ReadAllText(Path.Combine(_repo, "rules.txt")));
+    }
+
     [Fact]
     public async Task UntrackedFileDiff_ShowsTheWholeFileAsAdded()
     {
@@ -184,5 +396,5 @@ public sealed class WorkingChangesTests : IDisposable
 
     [Fact]
     public void Patch_WithNoSelectedHunks_IsNull() =>
-        Assert.Null(PatchBuilder.Build("diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\n", []));
+        Assert.Null(PatchBuilder.Build("diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\n"u8, []));
 }

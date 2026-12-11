@@ -136,13 +136,123 @@ public sealed class AuditGitRegressionTests : IDisposable
         var panel = Panel(path, _git);
         await panel.RefreshAsync();
         var node = Assert.Single(panel.AllFiles);
-        var raw = await _git.GetWorkingFileDiffAsync(path, "long.cs");
+        var raw = await _git.GetWorkingFilePatchAsync(path, "long.cs");
         panel.SetPartial(node, [0], 2, PatchBuilder.Fingerprint(raw));
         lines[0] = "new earlier hunk";
         File.WriteAllText(Path.Combine(path, "long.cs"), string.Join('\n', lines) + "\n");
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => panel.BuildSelectionAsync());
         Assert.Empty(TestGit.TryRun(path, "diff", "--cached").Stdout);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PartialSelection_PreservesAndChecksNonUtf8PatchBytes(bool changedAfterPreview)
+    {
+        var path = Repo();
+        var lines = PrepareTwoHunks(path);
+        var file = Path.Combine(path, "long.cs");
+        lines[15] = "café";
+        await File.WriteAllTextAsync(file, string.Join('\n', lines) + "\n", Encoding.Latin1);
+        var panel = Panel(path, _git);
+        await panel.RefreshAsync();
+        var node = Assert.Single(panel.AllFiles);
+        var head = TestGit.TryRun(path, "rev-parse", "HEAD").Stdout.Trim();
+        var document = await _git.GetDiffAsync(path, new DiffRequest(head, node.Change!.AsChangedFile(), WorkingTree: true));
+        Assert.Equal(2, document.Hunks.Count);
+        panel.SetPartial(node, [0], 2, document.PatchFingerprint);
+
+        if (changedAfterPreview)
+        {
+            // UTF-8 display replaces both bytes with the same character.
+            lines[15] = "cafè";
+            await File.WriteAllTextAsync(file, string.Join('\n', lines) + "\n", Encoding.Latin1);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => panel.BuildSelectionAsync());
+            Assert.Empty(TestGit.TryRun(path, "diff", "--cached").Stdout);
+            return;
+        }
+
+        var selection = Assert.Single(await panel.BuildSelectionAsync()).Selection;
+        await _git.CommitAsync(path, selection, "first hunk only", amend: false);
+
+        var result = await new NativeGitRunner().RunBinaryAsync(path, ["show", "HEAD:long.cs"], TimeSpan.FromSeconds(10), default, 4096);
+        Assert.True(result.Success, result.StandardError);
+        var committed = Encoding.Latin1.GetString(result.StandardOutput).Split('\n');
+        Assert.Equal("café", committed[15]);
+        Assert.Equal("line 45", committed[45]);
+        Assert.Contains("second change", await File.ReadAllTextAsync(file, Encoding.Latin1));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PartialSelection_ProtectsExistingStagedHunksOfTheSameFile(bool overlaps)
+    {
+        var path = Repo();
+        var working = PrepareTwoHunks(path);
+        var staged = working.ToArray();
+        staged[15] = "staged first version";
+        staged[45] = "line 45";
+        var file = Path.Combine(path, "long.cs");
+        await File.WriteAllTextAsync(file, string.Join('\n', staged) + "\n");
+        TestGit.Run(path, "add", "long.cs");
+        await File.WriteAllTextAsync(file, string.Join('\n', working) + "\n");
+        var panel = Panel(path, _git);
+        await panel.RefreshAsync();
+        var node = Assert.Single(panel.AllFiles);
+        var head = TestGit.TryRun(path, "rev-parse", "HEAD").Stdout.Trim();
+        var doc = await _git.GetDiffAsync(path, new DiffRequest(head, node.Change!.AsChangedFile(), WorkingTree: true));
+        panel.SetPartial(node, [overlaps ? 0 : 1], 2, doc.PatchFingerprint);
+        var selection = Assert.Single(await panel.BuildSelectionAsync()).Selection;
+
+        if (overlaps)
+        {
+            await Assert.ThrowsAsync<GitOperationException>(() => _git.CommitAsync(path, selection, "conflicting first change", amend: false));
+            Assert.Equal(head, TestGit.TryRun(path, "rev-parse", "HEAD").Stdout.Trim());
+            Assert.Contains("staged first version", TestGit.TryRun(path, "show", ":long.cs").Stdout);
+            Assert.Contains("first change", await File.ReadAllTextAsync(file));
+            return;
+        }
+
+        await _git.CommitAsync(path, selection, "second change only", amend: false);
+
+        var committed = TestGit.TryRun(path, "show", "HEAD:long.cs").Stdout.Split('\n');
+        var index = TestGit.TryRun(path, "show", ":long.cs").Stdout.Split('\n');
+        Assert.Equal("line 15", committed[15]);
+        Assert.Equal("second change", committed[45]);
+        Assert.Equal("staged first version", index[15]);
+        Assert.Equal("second change", index[45]);
+        Assert.Contains("first change", await File.ReadAllTextAsync(file));
+    }
+
+    [Fact]
+    public async Task PartialSelection_PreservesPostCommitHunkChangesWhileRestoringUnselectedStaging()
+    {
+        var path = Repo();
+        PrepareTwoHunks(path);
+        TestGit.Run(path, "add", "long.cs");
+        var hook = Path.Combine(path, ".git", "hooks", "post-commit");
+        await File.WriteAllTextAsync(hook, "#!/bin/sh\ngit show HEAD^:long.cs > long.cs\ngit add long.cs\n");
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        TestGit.Run(path, "config", "core.hooksPath", Path.GetDirectoryName(hook)!);
+        var panel = Panel(path, _git);
+        await panel.RefreshAsync();
+        var node = Assert.Single(panel.AllFiles);
+        var head = TestGit.TryRun(path, "rev-parse", "HEAD").Stdout.Trim();
+        var doc = await _git.GetDiffAsync(path, new DiffRequest(head, node.Change!.AsChangedFile(), WorkingTree: true));
+        panel.SetPartial(node, [0], 2, doc.PatchFingerprint);
+        var selection = Assert.Single(await panel.BuildSelectionAsync()).Selection;
+
+        await _git.CommitAsync(path, selection, "first change only", amend: false);
+
+        var committed = TestGit.TryRun(path, "show", "HEAD:long.cs").Stdout.Split('\n');
+        var index = TestGit.TryRun(path, "show", ":long.cs").Stdout.Split('\n');
+        Assert.Equal("first change", committed[15]);
+        Assert.Equal("line 45", committed[45]);
+        Assert.Equal("line 15", index[15]);
+        Assert.Equal("second change", index[45]);
     }
 
     [Fact]

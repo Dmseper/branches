@@ -26,7 +26,7 @@ public sealed class StashPanelTests : IDisposable
         {
             try
             {
-                TestGit.DeleteDirectory(Path.GetDirectoryName(_root)!);
+                TestGit.DeleteDirectory(_root);
                 return;
             }
             catch (IOException) when (attempt < 40)
@@ -94,6 +94,60 @@ public sealed class StashPanelTests : IDisposable
         Assert.Empty(viewModel.StashPanel.Stashes);
     }
 
+    [Theory]
+    [InlineData("apply")]
+    [InlineData("pop")]
+    [InlineData("drop")]
+    [InlineData("branch")]
+    public async Task AStashSelectedBeforeATerminalPush_RemainsTheActionTarget(string action)
+    {
+        Write("file.txt", "selected edits");
+        TestGit.Run(_repo, "stash", "push", "-m", "selected stash");
+        var viewModel = await OpenAsync();
+        var item = Assert.Single(viewModel.StashPanel.Stashes);
+
+        Write("file.txt", "terminal edits");
+        TestGit.Run(_repo, "stash", "push", "-m", "terminal stash");
+
+        await RunStashActionAsync(viewModel, item, action);
+
+        Assert.Equal(action == "drop" ? "initial" : "selected edits", File.ReadAllText(Path.Combine(_repo, "file.txt")));
+        Assert.Equal(action == "branch" ? "from-stash" : "main", TestGit.TryRun(_repo, "branch", "--show-current").Stdout.Trim());
+        Assert.Equal(action == "apply" ? ["terminal stash", "selected stash"] : new[] { "terminal stash" },
+            viewModel.StashPanel.Stashes.Select(stash => stash.Title));
+    }
+
+    [Theory]
+    [InlineData("apply")]
+    [InlineData("pop")]
+    [InlineData("drop")]
+    [InlineData("branch")]
+    public async Task AStashRemovedByTheTerminal_DoesNotAffectTheRemainingStash(string action)
+    {
+        Write("file.txt", "older edits");
+        TestGit.Run(_repo, "stash", "push", "-m", "older stash");
+        Write("file.txt", "selected edits");
+        TestGit.Run(_repo, "stash", "push", "-m", "selected stash");
+        var viewModel = await OpenAsync();
+        var item = viewModel.StashPanel.Stashes.Single(stash => stash.Title == "selected stash");
+        TestGit.Run(_repo, "stash", "drop");
+
+        await RunStashActionAsync(viewModel, item, action);
+
+        Assert.Equal("initial", File.ReadAllText(Path.Combine(_repo, "file.txt")));
+        Assert.Equal("main", TestGit.TryRun(_repo, "branch", "--show-current").Stdout.Trim());
+        Assert.Equal("older stash", Assert.Single(viewModel.StashPanel.Stashes).Title);
+    }
+
+    private static Task RunStashActionAsync(MainWindowViewModel viewModel, StashItemViewModel item, string action) => action switch
+    {
+        "apply" => viewModel.ApplyStashAsync(item, pop: false, restoreIndex: false),
+        "pop" => viewModel.ApplyStashAsync(item, pop: true, restoreIndex: false),
+        "drop" => viewModel.DropStashAsync(item),
+        "branch" => viewModel.StashToBranchAsync(item, "from-stash"),
+        _ => throw new ArgumentOutOfRangeException(nameof(action))
+    };
+
     [Fact]
     public async Task Shelve_FromTheCommitPanel_ShowsTheShelf_AndUnshelveReturnsIt()
     {
@@ -115,6 +169,52 @@ public sealed class StashPanelTests : IDisposable
         await viewModel.UnshelveAsync(shelf, remove: true);
         Assert.Equal("to the shelf", File.ReadAllText(Path.Combine(_repo, "file.txt")));
         Assert.Empty(viewModel.StashPanel.Shelves);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(760, 480)]
+    [InlineData(1200, 640)]
+    public async Task SmartCheckoutConflict_LeavesAnInspectableRecoveryShelf(int width, int height)
+    {
+        TestGit.Run(_repo, "switch", "-c", "topic");
+        Write("file.txt", "topic version\n");
+        TestGit.Run(_repo, "commit", "-am", "topic change");
+        TestGit.Run(_repo, "switch", "main");
+        Write("file.txt", "local draft\n");
+        var viewModel = new MainWindowViewModel(new GitService(),
+            new MemorySettingsService(new AppSettings { Repositories = [_repo], SelectedRepository = _repo }));
+        var window = new MainWindow(viewModel) { Width = width, Height = height };
+        window.Show();
+        try
+        {
+            await viewModel.InitializeAsync();
+            viewModel.LocalChangesPrompt = _ => Task.FromResult(LocalChangesChoice.Smart);
+            await viewModel.CheckoutBranchAsync(new BranchInfo("topic", BranchKind.Local, Repository: _repo));
+
+            Assert.Equal("topic", viewModel.CurrentBranchName);
+            Assert.True(viewModel.HasError);
+            viewModel.ToggleLeftPanel(LeftPanelMode.Stash);
+            await viewModel.StashPanel.RefreshAsync();
+            var shelf = Assert.Single(viewModel.StashPanel.Shelves);
+            Assert.Contains(shelf.Title, viewModel.ErrorDetails);
+            viewModel.StashPanel.SelectedShelf = shelf;
+            for (var i = 0; i < 100 && viewModel.StashPanel.Files.Count == 0; i++) await Task.Delay(10);
+            var diff = viewModel.StashPanel.CreateDiff(Assert.Single(viewModel.StashPanel.Files))!;
+            await diff.LoadAsync();
+            Assert.Contains(diff.UnifiedRows, row => row.LineText == "local draft");
+            Assert.Empty(viewModel.StashPanel.Stashes);
+
+            if (Environment.GetEnvironmentVariable("BRANCHES_SCREENSHOT_DIR") is { } directory)
+            {
+                Directory.CreateDirectory(directory);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+#pragma warning disable CS0618
+                window.CaptureRenderedFrame()!.Save(Path.Combine(directory, $"smart-checkout-recovery-{width}x{height}.png"));
+#pragma warning restore CS0618
+            }
+        }
+        finally { window.Close(); }
     }
 
     [AvaloniaFact]

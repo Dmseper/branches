@@ -17,7 +17,7 @@ public sealed class LogIntegrationTests : IDisposable
     {
         var repo = Path.Combine(_root, "history");
         Directory.CreateDirectory(repo);
-        TestGit.Run(repo, "init", "-b", "main");
+        TestGit.Run(repo, "init", "-b", "main", "--object-format=sha1");
         TestGit.Run(repo, "config", "user.email", "t@example.invalid");
         TestGit.Run(repo, "config", "user.name", "T");
         TestGit.Commit(repo, "c1: первый", "Dmitry", new DateTime(2026, 1, 10, 12, 0, 0), "a.txt", "1");
@@ -94,6 +94,185 @@ public sealed class LogIntegrationTests : IDisposable
         Assert.Contains(new CommitRef(RefKind.LocalBranch, "main", IsCurrent: true), tip.Refs);
         Assert.Contains(new CommitRef(RefKind.Tag, "v1"), commits.Single(c => c.Subject.StartsWith("c1")).Refs);
         Assert.Contains(new CommitRef(RefKind.LocalBranch, "feature"), commits.Single(c => c.Subject.StartsWith("f1")).Refs);
+    }
+
+    [Fact]
+    public async Task State_KeepsExactNamesAndUpstreamWhenBranchTagAndRemoteNamesCollide()
+    {
+        var repo = CreateHistory();
+        TestGit.Run(repo, "tag", "main");
+        TestGit.Run(repo, "branch", "origin/main", "HEAD");
+        TestGit.Run(repo, "remote", "add", "origin", ".");
+        TestGit.Run(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+        TestGit.Run(repo, "config", "branch.main.remote", "origin");
+        TestGit.Run(repo, "config", "branch.main.merge", "refs/heads/main");
+
+        var state = await _git.GetStateAsync(repo);
+
+        var branch = Assert.Single(state.Branches, b => b is { Kind: BranchKind.Local, IsCurrent: true });
+        Assert.Equal("main", branch.Name);
+        Assert.Equal("origin/main", branch.Upstream);
+        Assert.Contains(state.Branches, b => b is { Name: "main", Kind: BranchKind.Tag, FullRef: "refs/tags/main" });
+        Assert.Contains(state.Branches, b => b is { Name: "origin/main", Kind: BranchKind.Remote, FullRef: "refs/remotes/origin/main" });
+        Assert.Contains(state.Branches, b => b is { Name: "origin/main", Kind: BranchKind.Local, FullRef: "refs/heads/origin/main" });
+    }
+
+    [Fact]
+    public async Task PushPreview_DoesNotTreatAnUpstreamLocalBranchAsARemote()
+    {
+        var repo = CreateHistory();
+        TestGit.Run(repo, "branch", "origin/main", "HEAD");
+        TestGit.Run(repo, "remote", "add", "origin", ".");
+        TestGit.Run(repo, "update-ref", "refs/remotes/origin/main", "HEAD~1");
+        TestGit.Run(repo, "config", "branch.main.remote", ".");
+        TestGit.Run(repo, "config", "branch.main.merge", "refs/heads/origin/main");
+        var state = await _git.GetStateAsync(repo);
+        var branch = Assert.Single(state.Branches, b => b.IsCurrent);
+
+        var preview = await _git.GetPushPreviewAsync(repo, branch);
+
+        Assert.Equal("origin/main", branch.Upstream);
+        Assert.Null(preview.UpstreamRemote);
+        Assert.Null(preview.UpstreamBranch);
+    }
+
+    [Fact]
+    public async Task Queries_KeepRealHeadSuffixedRefsAndHideTheRemoteAlias()
+    {
+        var repo = CreateHistory();
+        TestGit.Run(repo, "branch", "topic/HEAD");
+        TestGit.Run(repo, "tag", "release/HEAD");
+        TestGit.Run(repo, "update-ref", "refs/remotes/team/origin/main", "HEAD");
+        TestGit.Run(repo, "update-ref", "refs/remotes/team/origin/topic/HEAD", "HEAD");
+        TestGit.Run(repo, "symbolic-ref", "refs/remotes/team/origin/HEAD", "refs/remotes/team/origin/main");
+        var head = TestGit.TryRun(repo, "rev-parse", "HEAD").Stdout.Trim();
+
+        var state = await _git.GetStateAsync(repo);
+        var containing = await _git.GetContainingRefsAsync(repo, head);
+        var tip = Assert.Single((await _git.GetLogAsync(repo, LogQuery.All, 0, 1)).Commits);
+
+        Assert.Contains(state.Branches, b => b is { Name: "topic/HEAD", Kind: BranchKind.Local });
+        Assert.Contains(state.Branches, b => b is { Name: "release/HEAD", Kind: BranchKind.Tag });
+        Assert.Contains(state.Branches, b => b is { Name: "team/origin/topic/HEAD", Kind: BranchKind.Remote });
+        Assert.DoesNotContain(state.Branches, b => b.Name == "team/origin/HEAD");
+        Assert.Contains("topic/HEAD", containing);
+        Assert.Contains("team/origin/topic/HEAD", containing);
+        Assert.DoesNotContain("team/origin/HEAD", containing);
+        Assert.Contains(new CommitRef(RefKind.LocalBranch, "topic/HEAD"), tip.Refs);
+        Assert.Contains(new CommitRef(RefKind.Tag, "release/HEAD"), tip.Refs);
+        Assert.Contains(new CommitRef(RefKind.RemoteBranch, "team/origin/topic/HEAD"), tip.Refs);
+        Assert.DoesNotContain(new CommitRef(RefKind.RemoteBranch, "team/origin/HEAD"), tip.Refs);
+    }
+
+    [Fact]
+    public async Task Log_DecoratesTheCompleteBranchAndTagNamesContainingCommas()
+    {
+        var repo = CreateHistory();
+        TestGit.Run(repo, "switch", "-c", "feature,one");
+        TestGit.Run(repo, "tag", "release,one");
+
+        var tip = Assert.Single((await _git.GetLogAsync(repo, LogQuery.All, 0, 1)).Commits);
+
+        Assert.Contains(new CommitRef(RefKind.LocalBranch, "feature,one", IsCurrent: true), tip.Refs);
+        Assert.Contains(new CommitRef(RefKind.Tag, "release,one"), tip.Refs);
+    }
+
+    [Fact]
+    public async Task ResolveRevision_AcceptsGitBranchNamesWithPunctuationAndUnicode()
+    {
+        var repo = CreateHistory();
+        const string branch = "release,ветка";
+        TestGit.Run(repo, "branch", branch);
+        var head = TestGit.TryRun(repo, "rev-parse", "HEAD").Stdout.Trim();
+
+        Assert.Equal(head, await _git.ResolveRevisionAsync(repo, branch));
+        Assert.Equal(head, await _git.ResolveRevisionAsync(repo, "refs/heads/" + branch));
+    }
+
+    [Theory]
+    [InlineData("log search")]
+    [InlineData("recent branches")]
+    public async Task Sha256CommitId_IsRecognizedInReferenceQueries(string query)
+    {
+        Directory.CreateDirectory(_root);
+        TestGit.Run(_root, "init", "-b", "main", "--object-format=sha256");
+        TestGit.Run(_root, "config", "user.email", "t@example.invalid");
+        TestGit.Run(_root, "config", "user.name", "T");
+        TestGit.Commit(_root, "first", "Dev", new DateTime(2026, 1, 1));
+        var first = TestGit.TryRun(_root, "rev-parse", "HEAD").Stdout.Trim();
+        TestGit.Commit(_root, "second", "Dev", new DateTime(2026, 1, 2));
+
+        Assert.Equal(64, first.Length);
+        if (query == "log search")
+        {
+            var log = new LogViewModel(_git);
+            log.SetRepository(_root);
+            await log.ReloadAsync();
+            log.TextFilter = first;
+
+            Assert.Null(log.BuildQuery().Text);
+            Assert.Equal(first, log.SelectedRow?.Commit.Hash);
+        }
+        else
+        {
+            TestGit.Run(_root, "checkout", "--detach", first);
+
+            Assert.Equal(["main"], await _git.GetRecentBranchesAsync(_root, count: 1));
+        }
+    }
+
+    [Fact]
+    public async Task RecentBranches_KeepsA64HexBranchNameInASha1Repository()
+    {
+        var repo = CreateHistory();
+        var branch = new string('b', 64);
+        TestGit.Run(repo, "switch", "-c", branch);
+
+        Assert.Equal([branch], await _git.GetRecentBranchesAsync(repo, count: 1));
+    }
+
+    [Theory]
+    [InlineData("log")]
+    [InlineData("details")]
+    [InlineData("compare")]
+    [InlineData("rewrite plan")]
+    public async Task CommitQueries_PreserveControlCharactersInOrdinaryMetadata(string query)
+    {
+        var repo = CreateHistory();
+        const string author = "Dev\u001fTeam";
+        const string subject = "part one\u001epart two\u001fpart three";
+        const string message = subject + "\n\nbody\u001ftext\u001eend";
+        var before = TestGit.TryRun(repo, "rev-parse", "HEAD").Stdout.Trim();
+        TestGit.Commit(repo, message, author, new DateTime(2026, 6, 1));
+        var head = TestGit.TryRun(repo, "rev-parse", "HEAD").Stdout.Trim();
+
+        switch (query)
+        {
+            case "log":
+                var page = await _git.GetLogAsync(repo, LogQuery.All, 0, 1);
+                var tip = Assert.Single(page.Commits);
+                Assert.True(page.HasMore);
+                Assert.Equal(author, tip.Author);
+                Assert.Equal(subject, tip.Subject);
+                break;
+            case "details":
+                var details = await _git.GetCommitDetailsAsync(repo, head);
+                Assert.Equal(author, details.Author);
+                Assert.Equal(subject, details.Subject);
+                Assert.Equal("body\u001ftext\u001eend", details.Body);
+                break;
+            case "compare":
+                var compare = await _git.CompareAsync(repo, before, head);
+                var summary = Assert.Single(compare.OnlyRight);
+                Assert.Equal(author, summary.Author);
+                Assert.Equal(subject, summary.Subject);
+                break;
+            case "rewrite plan":
+                var commit = Assert.Single(await _git.GetHistorySinceAsync(repo, head));
+                Assert.Equal(author, commit.Author);
+                Assert.Equal(message, commit.Message);
+                break;
+        }
     }
 
     [Fact]

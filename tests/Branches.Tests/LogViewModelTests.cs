@@ -1,4 +1,5 @@
 using System.Collections.Specialized;
+using Avalonia.Headless.XUnit;
 using Branches.App.Models;
 using Branches.App.ViewModels;
 
@@ -113,6 +114,26 @@ public sealed class LogViewModelTests
         var calls = git.Calls.Where(c => c.StartsWith("log:")).Skip(before).ToList();
         Assert.Single(calls);
         Assert.Contains("|fix|", calls[0]);
+    }
+
+    [AvaloniaFact]
+    public async Task BranchFilter_ReloadsWhenCommasBelongToDifferentRefs()
+    {
+        string[] first = ["refs/heads/a,refs/heads/b", "refs/heads/c"];
+        string[] second = ["refs/heads/a", "refs/heads/b,refs/heads/c"];
+        var git = new FakeGitService
+        {
+            LogFilter = query => query.Refs.SequenceEqual(first) ? [Commit("first", "First")] :
+                query.Refs.SequenceEqual(second) ? [Commit("second", "Second")] : []
+        };
+        var log = await LoadedAsync(git);
+        log.SetBranchFilter(first, "Selected branches");
+        await WaitUntil(() => log.Rows.Any(row => row.Commit.Hash == "first"));
+
+        log.SetBranchFilter(second, "Selected branches");
+
+        await WaitUntil(() => log.Rows.Any(row => row.Commit.Hash == "second"));
+        Assert.Equal("second", Assert.Single(log.Rows).Commit.Hash);
     }
 
     [Fact]

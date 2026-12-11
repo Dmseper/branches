@@ -416,7 +416,7 @@ public sealed partial class LogViewModel : ObservableObject
         CommitRowViewModel? row = null;
         foreach (var candidate in Rows)
         {
-            if (repositoryPath is not null && !string.Equals(candidate.RepositoryPath, repositoryPath, PathUtil.Comparison)) continue;
+            if (repositoryPath is not null && !PathUtil.Comparer.Equals(candidate.RepositoryPath, repositoryPath)) continue;
             if (candidate.Commit.Hash == hashOrPrefix)
             {
                 row = candidate;
@@ -601,7 +601,7 @@ public sealed partial class LogViewModel : ObservableObject
 
     /// <summary>Repositories included in loading, accounting for Repository and Branch filters.</summary>
     private List<LogSource> ActiveSources() =>
-        Sources.Where(s => RepositoryFilter?.Path is not { } only || string.Equals(s.Path, only, PathUtil.Comparison))
+        Sources.Where(s => RepositoryFilter?.Path is not { } only || PathUtil.Comparer.Equals(s.Path, only))
             .Where(s => _branchSources is null || BranchRefs.Count == 0 || _branchSources.Contains(s.Path, PathUtil.Comparer))
             .ToList();
 

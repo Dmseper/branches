@@ -5,6 +5,7 @@ using Branches.App.Ide;
 using Branches.App.Models;
 using Branches.App.Platform;
 using Branches.App.Services;
+using Branches.App.ViewModels;
 
 namespace Branches.Tests;
 
@@ -25,6 +26,36 @@ public sealed class PlatformTests : IDisposable
         ShellLauncher.CommandExists = _commands.Contains;
     }
 
+    [Fact]
+    public async Task SmartCheckout_CleansBothCaseDistinctFilesOnACaseSensitiveWorktree()
+    {
+        var root = TestGit.NewRoot("checkout-case-sensitive");
+        try
+        {
+            var repo = TestGit.CreateRepository(root, "repo");
+            var upper = Path.Combine(repo, "Icon");
+            var lower = Path.Combine(repo, "icon");
+            File.WriteAllText(upper, "upper base");
+            Assert.SkipWhen(File.Exists(lower), "This test requires a case-sensitive filesystem.");
+            File.WriteAllText(lower, "lower base");
+            TestGit.Run(repo, "add", "--all");
+            TestGit.Run(repo, "commit", "-m", "case-distinct files");
+            File.WriteAllText(upper, "upper draft");
+            File.WriteAllText(lower, "lower draft");
+            OsPlatform.Override = OsPlatform.Kind.MacOS;
+
+            await new GitService().CreateCheckoutShelfAsync(repo, "case-distinct files");
+
+            Assert.Equal("upper base", File.ReadAllText(upper));
+            Assert.Equal("lower base", File.ReadAllText(lower));
+        }
+        finally
+        {
+            OsPlatform.Override = null;
+            TestGit.DeleteDirectory(root);
+        }
+    }
+
     public void Dispose()
     {
         OsPlatform.Override = null;
@@ -38,14 +69,129 @@ public sealed class PlatformTests : IDisposable
     }
 
     [Fact]
-    public void PathComparison_IsCaseSensitiveOnlyOnLinux()
+    public void PathComparison_UsesTheDefaultLinuxAndWindowsPolicies()
     {
         OsPlatform.Override = OsPlatform.Kind.Linux;
         Assert.False(PathUtil.Comparer.Equals("/home/dev/Repo", "/home/dev/repo"));
-        OsPlatform.Override = OsPlatform.Kind.MacOS;
-        Assert.True(PathUtil.Comparer.Equals("/Users/dev/Repo", "/Users/dev/repo"));
         OsPlatform.Override = OsPlatform.Kind.Windows;
         Assert.True(PathUtil.Comparer.Equals(@"C:\Repo", @"c:\repo"));
+    }
+
+    [Fact]
+    public async Task MacProjectDiscoveryAndSettingsKeepBothCaseDistinctRepositories()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(), "Requires a Unix filesystem.");
+        var root = TestGit.NewRoot("mac-case-sensitive-project");
+        try
+        {
+            var upper = TestGit.CreateRepository(root, "Repo");
+            Assert.SkipWhen(Directory.Exists(Path.Combine(root, "repo")), "Requires a case-sensitive filesystem.");
+            var lower = TestGit.CreateRepository(root, "repo");
+            TestGit.Run(upper, "branch", "-m", "upper");
+            TestGit.Run(lower, "branch", "-m", "lower");
+            OsPlatform.Override = OsPlatform.Kind.MacOS;
+
+            var loader = new ProjectRepositoryLoader(new GitService());
+            var settings = new AppSettings();
+            var (paths, isProject) = await loader.ResolveMembersAsync(root, settings.ProjectExclusions);
+            Assert.True(isProject);
+            Assert.Equal([upper, lower], paths.Order(StringComparer.Ordinal).ToArray());
+            var states = await loader.ReadStatesAsync(paths);
+            Assert.Equal(["lower", "upper"], states.Select(entry => Assert.IsType<string>(entry.State?.CurrentBranch)).Order().ToArray());
+            Assert.Equal("file.txt", PathUtil.RelativeWithin(upper, Path.Combine(upper, "file.txt")));
+            Assert.Null(PathUtil.RelativeWithin(upper, Path.Combine(lower, "file.txt")));
+            Assert.False(PathUtil.FileNameComparer(root).Equals("File.txt", "file.txt"));
+
+            settings.ProjectExclusions[root] = new HashSet<string>(PathUtil.Comparer) { upper };
+            settings.Favorites[upper] = ["upper"];
+            settings.Favorites[lower] = ["lower"];
+            settings.Editor.RepositoryIdes[upper] = "upper-editor";
+            settings.Editor.RepositoryIdes[lower] = "lower-editor";
+            var store = new JsonSettingsService(Path.Combine(root, "settings.json"));
+            await store.SaveAsync(settings);
+            var loaded = await store.LoadAsync();
+            Assert.Equal("upper", Assert.Single(loaded.Favorites[upper]));
+            Assert.Equal("lower", Assert.Single(loaded.Favorites[lower]));
+            Assert.Equal("upper-editor", loaded.Editor.RepositoryIdes[upper]);
+            Assert.Equal("lower-editor", loaded.Editor.RepositoryIdes[lower]);
+            Assert.Equal(lower, Assert.Single((await loader.ResolveMembersAsync(root, loaded.ProjectExclusions)).Paths));
+        }
+        finally { TestGit.DeleteDirectory(root); }
+    }
+
+    [Fact]
+    public void MacPathComparerChecksTheParentPolicyAtAVolumeBoundary()
+    {
+        var root = Path.GetPathRoot(Path.GetFullPath("."))!;
+        var volumes = Path.Combine(root, "Volumes");
+        var work = Path.Combine(volumes, "Work");
+        var alternateWork = Path.Combine(volumes, "work");
+        var mounted = true;
+        var comparer = new MacPathComparer(directory =>
+        {
+            if (mounted && StringComparer.OrdinalIgnoreCase.Equals(directory, work)) return true;
+            if (directory == volumes || directory == root) return false;
+            return null;
+        });
+
+        var repo = Path.Combine(work, "Repo", "source");
+        var alias = Path.Combine(alternateWork, "Repo", "source");
+        var other = Path.Combine(alternateWork, "repo", "source");
+        Assert.True(comparer.Equals(repo, alias));
+        Assert.Equal(comparer.GetHashCode(repo), comparer.GetHashCode(alias));
+        Assert.False(comparer.Equals(repo, other));
+        mounted = false;
+        Assert.False(comparer.Equals(other, repo));
+        Assert.False(comparer.Equals(Path.Combine(work, "Missing", "Name"), Path.Combine(work, "Missing", "name")));
+        Assert.True(comparer.Equals(Path.Combine(root, "Users", "Missing", "Name"), Path.Combine(root, "Users", "Missing", "name")));
+    }
+
+    [Fact]
+    public void MacPathComparerKeepsSeparateSettingsBeforeAnExternalVolumeMounts()
+    {
+        var root = Path.GetPathRoot(Path.GetFullPath("."))!;
+        var volumes = Path.Combine(root, "Volumes");
+        var mounted = Path.Combine(volumes, "Work");
+        bool? caseSensitive = null;
+        var comparer = new MacPathComparer(directory => directory == mounted ? caseSensitive :
+            directory == volumes || directory == root ? false : null);
+        var upper = Path.Combine(mounted, "Repo");
+        var lower = Path.Combine(mounted, "repo");
+
+        var settings = new Dictionary<string, string>(comparer) { [upper] = "upper-editor", [lower] = "lower-editor" };
+        Assert.Equal(2, settings.Count);
+        Assert.Equal("upper-editor", settings[upper]);
+        Assert.Equal("lower-editor", settings[lower]);
+
+        caseSensitive = false;
+        Assert.True(comparer.Equals(upper, lower));
+        caseSensitive = null;
+        Assert.True(comparer.Equals(upper, lower));
+        caseSensitive = true;
+        Assert.False(comparer.Equals(upper, lower));
+    }
+
+    [Fact]
+    public void MacDefaultVolumeStillDeduplicatesAliases()
+    {
+        Assert.SkipUnless(OperatingSystem.IsMacOS(), "Requires a native macOS filesystem query.");
+        var root = TestGit.NewRoot("mac-case-insensitive-project");
+        try
+        {
+            var repo = TestGit.CreateRepository(root, "Repo");
+            var alias = Path.Combine(root, "repo");
+            Assert.SkipUnless(Directory.Exists(alias), "Requires a case-insensitive filesystem.");
+            var idea = Directory.CreateDirectory(Path.Combine(root, ".idea"));
+            File.WriteAllText(Path.Combine(idea.FullName, "vcs.xml"), """
+                <project><mapping directory="$PROJECT_DIR$/repo" vcs="Git" /></project>
+                """);
+
+            Assert.Equal(repo, Assert.Single(ProjectDetector.FindRepositories(root)));
+            Assert.True(PathUtil.Same(repo, alias));
+            Assert.Equal("file.txt", PathUtil.RelativeWithin(repo, Path.Combine(alias, "file.txt")));
+            Assert.True(PathUtil.FileNameComparer(repo).Equals("FILE.TXT", "file.txt"));
+        }
+        finally { TestGit.DeleteDirectory(root); }
     }
 
     [Fact]
@@ -55,6 +201,73 @@ public sealed class PlatformTests : IDisposable
         Assert.False(RepositoryLocation.Parse(@"\\wsl.localhost\Ubuntu\home\dev").IsWsl);
         OsPlatform.Override = OsPlatform.Kind.Windows;
         Assert.True(RepositoryLocation.Parse(@"\\wsl.localhost\Ubuntu\home\dev").IsWsl);
+    }
+
+    [Fact]
+    public void WindowsPathIdentity_MergesWslAliasesButPreservesLinuxCase()
+    {
+        OsPlatform.Override = OsPlatform.Kind.Windows;
+        const string repo = @"\\wsl.localhost\Ubuntu\home\User\Repo";
+        const string alias = "//WSL$/ubuntu/home/User/Repo/";
+        const string other = @"\\wsl$\Ubuntu\home\User\repo";
+        var paths = new HashSet<string>(PathUtil.Comparer) { repo, alias, other };
+
+        Assert.Equal(2, paths.Count);
+        Assert.Contains(alias, paths);
+        Assert.Contains(other, paths);
+        Assert.DoesNotContain(@"\\wsl$\Debian\home\User\Repo", paths);
+    }
+
+    [Fact]
+    public void WindowsWslDescendants_UseExactLinuxPrefixes()
+    {
+        OsPlatform.Override = OsPlatform.Kind.Windows;
+        const string root = @"\\wsl$\Ubuntu\home\User\Repo";
+
+        Assert.Equal("Src/File.cs", PathUtil.RelativeWithin(root, @"\\wsl.localhost\ubuntu\home\User\Repo\Src\File.cs"));
+        Assert.Equal("", PathUtil.RelativeWithin(root, @"\\wsl.localhost\Ubuntu\home\User\Repo"));
+        Assert.Null(PathUtil.RelativeWithin(root, @"\\wsl.localhost\Ubuntu\home\User\repo\Src\File.cs"));
+        Assert.Null(PathUtil.RelativeWithin(root, @"\\wsl$\Ubuntu\home\User\Repo2\File.cs"));
+        Assert.Null(PathUtil.RelativeWithin(root, @"\\wsl$\Debian\home\User\Repo\File.cs"));
+        Assert.False(PathUtil.FileNameComparer(root).Equals("File.cs", "file.cs"));
+        Assert.True(PathUtil.FileNameComparer(@"C:\Repo").Equals("File.cs", "file.cs"));
+    }
+
+    [Fact]
+    public void GitChangedFileTreesKeepCaseDistinctDirectoriesOnWindows()
+    {
+        OsPlatform.Override = OsPlatform.Kind.Windows;
+        ChangedFile[] files = [new(ChangeKind.Added, "Src/one.txt"), new(ChangeKind.Added, "src/two.txt")];
+
+        var root = Assert.Single(ChangedFilesTree.Build(files, "repo", flat: false));
+
+        Assert.Equal(["Src", "src"], root.Children.Select(child => child.Title));
+    }
+
+    [Fact]
+    public async Task WslProjectsCanRefreshWithoutNativeGit()
+    {
+        OsPlatform.Override = OsPlatform.Kind.Windows;
+        var git = new FakeGitService { NativeGitAvailable = false };
+        var model = new MainWindowViewModel(git, new MemorySettingsService(new AppSettings()));
+        var wsl = new RepositoryItemViewModel(@"\\wsl$\Ubuntu\home\user\Repo");
+        var local = new RepositoryItemViewModel(FakeGitService.RepoPath);
+        await model.InitializeAsync();
+        model.Repositories.Add(wsl);
+        model.Repositories.Add(local);
+
+        model.SelectedRepository = wsl;
+        await model.RefreshAsync();
+
+        Assert.False(model.HasError, model.ErrorDetails);
+        Assert.Equal("main", model.CurrentBranchName);
+        Assert.Contains($"state:{wsl.Path}", git.Calls);
+
+        model.SelectedRepository = local;
+        await model.RefreshAsync();
+
+        Assert.True(model.HasError);
+        Assert.DoesNotContain($"state:{local.Path}", git.Calls);
     }
 
     [Fact]

@@ -50,10 +50,11 @@ public sealed partial class GitService
     }
 
     /// <summary>The raw working-tree diff against HEAD, including staged changes, used to extract hunks for partial commits.</summary>
-    public async Task<string> GetWorkingFileDiffAsync(string path, string file, CancellationToken cancellationToken = default)
+    public async Task<byte[]> GetWorkingFilePatchAsync(string path, string file, CancellationToken cancellationToken = default)
     {
-        var result = await RequireAsync(path, ["--literal-pathspecs", "-c", "core.quotepath=false", "diff", "HEAD", "--no-color", "--no-ext-diff", "-U3", "--", file],
-            L.T("git.failedGetFileChanges"), cancellationToken, outputLimit: MaxDiffCharacters);
+        var result = await ReadPatchAsync(path, ["--literal-pathspecs", "-c", "core.quotepath=false", "diff", "HEAD", "--no-color",
+            "--no-ext-diff", "--no-textconv", "-M", "-U3", "--", file], cancellationToken);
+        if (result.OutputTruncated) throw new InvalidOperationException(L.T("git.patchTooLarge"));
         return result.StandardOutput;
     }
 
@@ -69,62 +70,282 @@ public sealed partial class GitService
     }
 
     /// <summary>
-    /// Commits the selection. Entire files are passed to <c>commit --include</c>; partially selected files have
-    /// only their selected hunks staged. Previously staged but unselected files are unstaged so the commit contains
-    /// exactly the selection. Git hooks (pre-commit and others) run as usual.
+    /// Commit preparation uses a private index. A rejected commit leaves the caller's index untouched.
+    /// Unselected staged entries are merged back into the index after Git and its hooks finish.
     /// </summary>
     public async Task CommitAsync(string path, CommitSelection selection, string message, bool amend, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException(L.T("history.emptyMessage"));
-        var all = await GetWorkingChangesAsync(path, cancellationToken);
         if (selection.IsEmpty && !amend) throw new ArgumentException(L.T("changes.nothingSelected"));
 
-        // 1. Unstage unselected files while preserving their working-tree changes.
-        var unstage = CommitCommands.UnselectedStagedPaths(all, selection);
-        if (unstage.Count > 0) await RestoreStagedAsync(path, unstage, cancellationToken);
-
-        // 2. Partially selected files: reset the index version to HEAD, then apply only selected hunks.
-        // A rebase may leave messages for later steps. A regular commit needs a separate temporary directory.
         var gitDir = await GitDirAsync(path, cancellationToken);
+        var index = Path.Combine(gitDir.Windows, "index");
         var scratchName = "branches-commit-" + Guid.NewGuid().ToString("N");
         var folder = Path.Combine(gitDir.Windows, scratchName);
         var nativeFolder = gitDir.Native.TrimEnd('/', '\\') + "/" + scratchName;
-        Directory.CreateDirectory(folder);
+        var workingIndex = Path.Combine(folder, "index");
+        var nativeIndex = nativeFolder + "/index";
+        var runner = _runnerFor(path);
+        // Git recognizes this lock from other clients, including from inside WSL.
+        var indexLock = new FileStream(index + ".lock", FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        var keepRecoveryIndex = false;
+        var published = false;
         try
         {
+            Directory.CreateDirectory(folder);
+            if (File.Exists(index)) File.Copy(index, workingIndex);
+            var previous = await ReadCommitTargetAsync(path, cancellationToken);
+            var previousHead = previous.Commit;
+            var shared = await runner.RunAsync(path, ["rev-parse", "--shared-index-path"], _timeout, cancellationToken);
+            Check(shared, L.T("git.failedReadWorkingTree"));
+            var selected = CommitCommands.PathsIncludingRenameSources(selection.WholeFiles)
+                .Concat(selection.PartialFiles.Select(partial => partial.File.Path)).ToHashSet(StringComparer.Ordinal);
+            var partial = selection.PartialFiles.Select(item => item.File.Path).ToHashSet(StringComparer.Ordinal);
+            var original = await ReadCommitIndexChangesAsync(runner, path, nativeIndex, previousHead, cancellationToken);
+            var excluded = original.Where(change => !selected.Contains(change.Path)).ToArray();
+            var originalEntries = excluded.Length == 0 ? null : await ReadCommitIndexAsync(runner, path, nativeIndex, cancellationToken);
+            var stagedPartial = await SaveStagedPartialPatchesAsync(runner, path, nativeIndex, nativeFolder, previousHead,
+                original.Where(change => partial.Contains(change.Path)), cancellationToken);
+            var stage = CommitCommands.WholePathsToStage(selection);
+            var stagedPaths = stage.ToHashSet(StringComparer.Ordinal);
+            var stagedDirectories = stage.SelectMany(ParentPaths).ToHashSet(StringComparer.Ordinal);
+            if (excluded.Any(change => !change.After.IsDeleted &&
+                (stagedDirectories.Contains(change.Path) || ParentPaths(change.Path).Any(stagedPaths.Contains))))
+                throw new InvalidOperationException(L.T("git.commitPathsOverlap"));
+
+            await WriteCommitIndexEntriesAsync(runner, path, nativeIndex,
+                original.Where(change => !selected.Contains(change.Path) || partial.Contains(change.Path))
+                    .Select(change => (change.Path, change.Before)), cancellationToken);
+
             for (var i = 0; i < selection.PartialFiles.Count; i++)
             {
-                var (file, patch) = selection.PartialFiles[i];
-                await RestoreStagedAsync(path, [file.Path], cancellationToken);
                 var name = $"partial-{i}.patch";
-                await File.WriteAllTextAsync(Path.Combine(folder, name), patch, new UTF8Encoding(false), cancellationToken);
-                await RequireAsync(path, ["apply", "--cached", "--recount", "--whitespace=nowarn", nativeFolder + "/" + name],
-                    L.T("git.failedStageChanges"), cancellationToken);
+                await File.WriteAllBytesAsync(Path.Combine(folder, name), selection.PartialFiles[i].Patch, cancellationToken);
+                Check(await runner.RunAsync(path, ["apply", "--cached", "--recount", "--whitespace=nowarn", nativeFolder + "/" + name],
+                    _timeout, cancellationToken, indexFile: nativeIndex), L.T("git.failedStageChanges"));
             }
 
-            // 3. Fully selected new files must be known to git before commit --include will accept them.
-            var untracked = CommitCommands.UntrackedPaths(selection);
-            if (untracked.Count > 0) await RequireAsync(path, ["--literal-pathspecs", "add", "--", .. untracked], L.T("git.failedStageChanges"), cancellationToken);
+            var deletions = CommitCommands.WholePathsToDelete(selection);
+            await RunCommitIndexInputAsync(runner, path, nativeIndex, ["update-index", "--force-remove", "-z", "--stdin"],
+                JoinPaths(deletions), cancellationToken);
+            await RunCommitIndexInputAsync(runner, path, nativeIndex,
+                ["--literal-pathspecs", "add", "--all", "--pathspec-from-file=-", "--pathspec-file-nul"], JoinPaths(stage), cancellationToken);
+
+            var prepared = await ReadCommitIndexChangesAsync(runner, path, nativeIndex, previousHead, cancellationToken);
+            if (prepared.Any(change => !selected.Contains(change.Path)))
+                throw new InvalidOperationException(L.T("git.commitPathsOverlap"));
+            var stagedRemainder = await PrepareUnselectedHunksAsync(runner, path, workingIndex, nativeIndex, nativeFolder,
+                stagedPartial, cancellationToken);
 
             const string messageFile = "commit-message";
             await File.WriteAllTextAsync(Path.Combine(folder, messageFile), message.Replace("\r\n", "\n"), new UTF8Encoding(false), cancellationToken);
-            var args = CommitCommands.BuildCommitArguments(selection, nativeFolder + "/" + messageFile, amend);
-            await RequireAsync(path, args, L.T("git.failedCommitChanges"), cancellationToken, LongTimeout);
+            await PrepareCommitGuardAsync(path, folder, nativeFolder, previous, cancellationToken);
+            if (await ReadCommitTargetAsync(path, cancellationToken) != previous)
+                throw new InvalidOperationException(L.T("git.commitHeadChanged"));
+
+            string[] args = ["-c", CommitHeadGuard.ConfigArgument(nativeFolder), .. CommitCommands.BuildCommitArguments(nativeFolder + "/" + messageFile, amend)];
+            // Once Git starts the commit, finish publishing its index even if the caller cancels.
+            cancellationToken.ThrowIfCancellationRequested();
+            var result = await runner.RunAsync(path, args, LongTimeout, CancellationToken.None, indexFile: nativeIndex);
+            if (!result.Success && CommitHeadGuard.WasRejected(folder))
+                throw new InvalidOperationException(L.T("git.commitHeadChanged"));
+            keepRecoveryIndex = result.Success || result.TimedOut;
+            if (!result.Success)
+            {
+                if (!result.TimedOut) Check(result, L.T("git.failedCommitChanges"));
+                var target = await ReadCommitTargetAsync(path, CancellationToken.None);
+                var next = target.Commit;
+                // An identical amend can run its hooks without changing HEAD's object ID.
+                if (target.Reference != previous.Reference || next == previousHead || next is null || !File.Exists(workingIndex))
+                    Check(result, L.T("git.failedCommitChanges"));
+                var check = await runner.RunAsync(path, ["diff", "--cached", "--quiet", next!], _timeout,
+                    CancellationToken.None, indexFile: nativeIndex);
+                if (!check.Success) Check(result, L.T("git.failedCommitChanges"));
+            }
+
+            if (originalEntries is not null)
+                await RestoreExcludedIndexEntriesAsync(runner, path, nativeIndex, excluded, originalEntries);
+            if (stagedRemainder is not null)
+                await ApplyStagedPatchAsync(runner, path, nativeIndex, stagedRemainder, CancellationToken.None);
+            if (!string.IsNullOrWhiteSpace(shared.StandardOutput))
+                await RestoreSplitIndexAsync(runner, path, nativeIndex);
+            await PublishIndexAsync(workingIndex, index, indexLock);
+            published = true;
+        }
+        catch (Exception ex) when (keepRecoveryIndex && !published && File.Exists(workingIndex) &&
+                                  ex is IOException or UnauthorizedAccessException or GitOperationException)
+        {
+            throw new IOException(L.T("git.commitIndexRecovery", workingIndex), ex);
         }
         finally
         {
-            try { Directory.Delete(folder, recursive: true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            indexLock.Dispose();
+            if (!published) File.Delete(indexLock.Name);
+            if (!keepRecoveryIndex || published)
+            {
+                try { Directory.Delete(folder, recursive: true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
         }
     }
 
-    private async Task RestoreStagedAsync(string path, IReadOnlyList<string> files, CancellationToken token)
+    private static string JoinPaths(IReadOnlyCollection<string> paths) => paths.Count == 0 ? "" : string.Join('\0', paths) + '\0';
+
+    private async Task PrepareCommitGuardAsync(string path, string folder, string nativeFolder,
+        (string? Commit, string Reference) target, CancellationToken token)
     {
-        // A repository without commits has no HEAD; simply remove files from the index.
-        if (await HasHeadAsync(path, token))
-            await RequireAsync(path, ["--literal-pathspecs", "restore", "--staged", "--", .. files], L.T("git.failedStageChanges"), token);
-        else await RequireAsync(path, ["--literal-pathspecs", "rm", "--cached", "--quiet", "--force", "-r", "--", .. files], L.T("git.failedStageChanges"), token);
+        var hooks = await CommitHeadGuard.WriteAsync(folder, nativeFolder, target.Reference, target.Commit, token);
+        if (RepositoryLocation.Parse(path).IsWsl)
+            await RequireAsync(path, ["-c", "alias.branches-hook-permissions=!chmod +x --", "branches-hook-permissions", .. hooks],
+                L.T("git.failedCommitChanges"), token);
+    }
+
+    private async Task<(string? Commit, string Reference)> ReadCommitTargetAsync(string path, CancellationToken token)
+    {
+        var result = await RunAsync(path, ["symbolic-ref", "--quiet", "HEAD"], _timeout, token);
+        var reference = "HEAD";
+        if (result.Success) reference = result.StandardOutput.Trim();
+        else if (result.TimedOut || result.ExitCode != 1) Check(result, L.T("git.failedReadCommit"));
+        return (await ReadCommitHeadAsync(path, token, reference), reference);
+    }
+
+    private async Task<string?> ReadCommitHeadAsync(string path, CancellationToken token, string reference = "HEAD")
+    {
+        var result = await RunAsync(path, ["rev-parse", "--verify", "--quiet", reference], _timeout, token);
+        if (!result.Success && !result.TimedOut && result.ExitCode == 1 && result.StandardError.Length == 0) return null;
+        Check(result, L.T("git.failedReadCommit"));
+        return result.StandardOutput.Trim();
+    }
+
+    private async Task<CommitIndexChange[]> ReadCommitIndexChangesAsync(IGitRunner runner, string path, string index,
+        string? head, CancellationToken token)
+    {
+        var args = new List<string> { "diff", "--cached", "--raw", "--no-renames", "--no-abbrev", "--ignore-submodules=none", "-z" };
+        if (head is not null) args.Add(head);
+        args.Add("--");
+        var result = await runner.RunAsync(path, args, _timeout, token, indexFile: index);
+        Check(result, L.T("git.failedReadWorkingTree"));
+        return CommitIndexEntries.ReadChanges(result.StandardOutput).ToArray();
+    }
+
+    private async Task RunCommitIndexInputAsync(IGitRunner runner, string path, string index, IReadOnlyList<string> args,
+        string input, CancellationToken token)
+    {
+        if (input.Length == 0) return;
+        var result = await runner.RunWithInputAsync(path, args, input, _timeout, token, indexFile: index);
+        Check(result, L.T("git.failedStageChanges"));
+    }
+
+    private Task WriteCommitIndexEntriesAsync(IGitRunner runner, string path, string index,
+        IEnumerable<(string Path, CommitIndexEntry Entry)> updates, CancellationToken token) =>
+        RunCommitIndexInputAsync(runner, path, index, ["update-index", "-z", "--index-info"], CommitIndexEntries.WriteUpdates(updates), token);
+
+    private async Task<List<string>> SaveStagedPartialPatchesAsync(IGitRunner runner, string path, string index,
+        string nativeFolder, string? head, IEnumerable<CommitIndexChange> changes, CancellationToken token)
+    {
+        var patches = new List<string>();
+        foreach (var change in changes)
+        {
+            var patch = $"{nativeFolder}/staged-partial-{patches.Count}.patch";
+            var args = new List<string> { "--literal-pathspecs", "diff", "--cached", "--binary", "--no-color", "--no-ext-diff",
+                "--no-textconv", "--no-renames", "--output=" + patch };
+            if (head is not null) args.Add(head);
+            args.AddRange(["--", change.Path]);
+            Check(await runner.RunAsync(path, args, LongTimeout, token, indexFile: index), L.T("git.failedGetFileChanges"));
+            patches.Add(patch);
+        }
+        return patches;
+    }
+
+    private async Task<string?> PrepareUnselectedHunksAsync(IGitRunner runner, string path, string workingIndex,
+        string nativeIndex, string nativeFolder, IReadOnlyList<string> patches, CancellationToken token)
+    {
+        if (patches.Count == 0) return null;
+        // Preview the merge in a disposable index and save only the hunks missing from the selected tree.
+        // Applying the entire original patch after the commit would undo some changes made by hooks.
+        var selectedTree = await WriteTreeAsync(nativeIndex);
+        const string preflight = "partial-preflight";
+        var preflightIndex = nativeFolder + "/" + preflight;
+        File.Copy(workingIndex, Path.Combine(Path.GetDirectoryName(workingIndex)!, preflight));
+        foreach (var patch in patches)
+            await ApplyStagedPatchAsync(runner, path, preflightIndex, patch, token);
+        var mergedTree = await WriteTreeAsync(preflightIndex);
+        if (mergedTree == selectedTree) return null;
+
+        var remainder = nativeFolder + "/staged-remainder.patch";
+        var args = new[] { "diff", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
+            "--output=" + remainder, selectedTree, mergedTree, "--" };
+        Check(await runner.RunAsync(path, args, LongTimeout, token, indexFile: preflightIndex), L.T("git.failedGetFileChanges"));
+        return remainder;
+
+        async Task<string> WriteTreeAsync(string index)
+        {
+            var result = await runner.RunAsync(path, ["write-tree"], LongTimeout, token, indexFile: index);
+            Check(result, L.T("git.failedStageChanges"));
+            return result.StandardOutput.Trim();
+        }
+    }
+
+    private async Task ApplyStagedPatchAsync(IGitRunner runner, string path, string index, string patch, CancellationToken token)
+    {
+        var result = await runner.RunAsync(path, ["apply", "--cached", "--3way", "--whitespace=nowarn", patch],
+            LongTimeout, token, indexFile: index);
+        Check(result, L.T("git.failedStageChanges"));
+    }
+
+    private async Task<Dictionary<string, CommitIndexStatus>> ReadCommitIndexAsync(IGitRunner runner, string path, string index,
+        CancellationToken token)
+    {
+        var result = await runner.RunAsync(path, ["ls-files", "--stage", "-v", "-z"], _timeout, token, indexFile: index);
+        Check(result, L.T("git.failedStageChanges"));
+        return CommitIndexEntries.ReadStageIndex(result.StandardOutput);
+    }
+
+    private async Task RestoreExcludedIndexEntriesAsync(IGitRunner runner, string path, string index,
+        IReadOnlyCollection<CommitIndexChange> excluded, IReadOnlyDictionary<string, CommitIndexStatus> original)
+    {
+        var token = CancellationToken.None;
+        var current = await ReadCommitIndexAsync(runner, path, index, token);
+
+        // Post-commit hooks can stage further changes. Preserve any entry a hook updated explicitly.
+        var restore = excluded.Where(change => current.TryGetValue(change.Path, out var status) ? status.Entry == change.Before : change.Before.IsDeleted).ToArray();
+        var removed = restore.Where(change => change.After.IsDeleted).Select(change => change.Path).ToHashSet(StringComparer.Ordinal);
+        var retained = current.Keys.Where(file => !removed.Contains(file)).ToHashSet(StringComparer.Ordinal);
+        var directories = retained.SelectMany(ParentPaths).ToHashSet(StringComparer.Ordinal);
+        if (restore.Any(change => !change.After.IsDeleted && (directories.Contains(change.Path) || ParentPaths(change.Path).Any(retained.Contains))))
+            throw new IOException(L.T("git.commitPathsOverlap"));
+
+        await WriteCommitIndexEntriesAsync(runner, path, index, restore.Select(change => (change.Path, change.After)), token);
+        var flags = restore.Select(change => (change.Path, Original: original.GetValueOrDefault(change.Path).Flag,
+            Current: current.GetValueOrDefault(change.Path).Flag)).ToArray();
+        var skip = flags.Where(item => char.ToUpperInvariant(item.Original) == 'S' || char.ToUpperInvariant(item.Current) == 'S')
+            .Select(item => item.Path).ToList();
+        var assume = flags.Where(item => char.IsLower(item.Original) || char.IsLower(item.Current)).Select(item => item.Path).ToList();
+        await RunCommitIndexInputAsync(runner, path, index, ["update-index", "--skip-worktree", "-z", "--stdin"], JoinPaths(skip), token);
+        await RunCommitIndexInputAsync(runner, path, index, ["update-index", "--assume-unchanged", "-z", "--stdin"], JoinPaths(assume), token);
+    }
+
+    private async Task RestoreSplitIndexAsync(IGitRunner runner, string path, string nativeIndex)
+    {
+        // Keep the user's split-index format without expiring the original backing file before publication.
+        var result = await runner.RunAsync(path, ["-c", "core.splitIndex=true", "-c", "splitIndex.sharedIndexExpire=never",
+            "update-index", "--split-index"], _timeout, CancellationToken.None, indexFile: nativeIndex);
+        Check(result, L.T("git.failedStageChanges"));
+    }
+
+    private static async Task PublishIndexAsync(string sourceIndex, string targetIndex, FileStream indexLock)
+    {
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(indexLock.Name, File.GetUnixFileMode(sourceIndex));
+        await using (var source = File.OpenRead(sourceIndex)) await source.CopyToAsync(indexLock, CancellationToken.None);
+        indexLock.Flush(flushToDisk: true);
+        indexLock.Dispose();
+        File.Move(indexLock.Name, targetIndex, overwrite: true);
+    }
+
+    private static void Check(GitResult result, string message)
+    {
+        if (!result.Success) throw new GitOperationException(message, result);
     }
 
     private async Task<bool> HasHeadAsync(string path, CancellationToken token) =>
@@ -159,20 +380,47 @@ public sealed partial class GitService
     }
 
     public async Task AddToVcsAsync(string path, IReadOnlyList<string> files, CancellationToken cancellationToken = default) =>
-        await RequireAsync(path, ["add", "--", .. files], L.T("git.failedStageChanges"), cancellationToken);
+        await RequireAsync(path, ["--literal-pathspecs", "add", "--", .. files], L.T("git.failedStageChanges"), cancellationToken);
 
     /// <summary>Appends paths to .gitignore at the repository root, like Add to .gitignore in IDEA.</summary>
     public async Task IgnoreAsync(string path, IReadOnlyList<string> files, CancellationToken cancellationToken = default)
     {
-        var gitignore = Path.Combine(path, ".gitignore");
-        var existing = File.Exists(gitignore) ? await File.ReadAllTextAsync(gitignore, cancellationToken) : "";
-        var lines = existing.Split('\n').Select(l => l.TrimEnd('\r')).ToHashSet(StringComparer.Ordinal);
-        var builder = new StringBuilder();
-        if (existing.Length > 0 && !existing.EndsWith('\n')) builder.Append(existing.Contains("\r\n") ? "\r\n" : "\n");
-        var newline = existing.Contains("\r\n") ? "\r\n" : "\n";
-        foreach (var file in files.Select(f => "/" + f.TrimStart('/')).Where(f => !lines.Contains(f)))
-            builder.Append(file).Append(newline);
-        if (builder.Length > 0) await File.AppendAllTextAsync(gitignore, builder.ToString(), new UTF8Encoding(false), cancellationToken);
+        if (files.Count == 0) return;
+        var rules = files.Select(LiteralIgnoreRule).Distinct(StringComparer.Ordinal).ToList();
+        await _ignoreGate.WaitAsync(cancellationToken);
+        try
+        {
+            await using var stream = WorkingTreeFile.OpenOrCreateForEdit(Path.Combine(path, ".gitignore"));
+            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+            var existing = (await reader.ReadToEndAsync(cancellationToken)).TrimStart('\uFEFF');
+            var lines = existing.Split('\n').Select(line => line.TrimEnd('\r')).ToHashSet(StringComparer.Ordinal);
+            rules.RemoveAll(lines.Contains);
+            if (rules.Count == 0) return;
+
+            var newline = existing.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+            var prefix = existing.Length > 0 && !existing.EndsWith('\n') ? newline : "";
+            var append = Encoding.UTF8.GetBytes(prefix + string.Join(newline, rules) + newline);
+            stream.Position = stream.Length;
+            await stream.WriteAsync(append, cancellationToken);
+        }
+        finally { _ignoreGate.Release(); }
+    }
+
+    private readonly SemaphoreSlim _ignoreGate = new(1);
+
+    private static string LiteralIgnoreRule(string path)
+    {
+        if (path.AsSpan().ContainsAny('\0', '\n') || path.Split('/').Any(part => part is "" or "." or ".."))
+            throw new ArgumentException(L.T("changes.invalidIgnorePath"));
+
+        var rule = new StringBuilder("/");
+        foreach (var character in path)
+        {
+            if (character == '\r') { rule.Append("[\r]"); continue; }
+            if (character is '\\' or '*' or '?' or '[' or ']' or ' ') rule.Append('\\');
+            rule.Append(character);
+        }
+        return rule.ToString();
     }
 
     /// <summary>The latest commit message for Amend, or null if no commits exist.</summary>

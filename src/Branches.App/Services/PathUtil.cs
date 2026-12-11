@@ -1,22 +1,51 @@
+using Branches.App.Git;
 using Branches.App.Platform;
 
 namespace Branches.App.Services;
 
 public static class PathUtil
 {
-    /// <summary>
-    /// Path comparison: case-insensitive on Windows and macOS, whose default file systems are case-insensitive,
-    /// and case-sensitive on Linux, where <c>Repo</c> and <c>repo</c> are different directories.
-    /// </summary>
-    public static StringComparison Comparison => OsPlatform.IsLinux ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+    private static StringComparison Comparison => OsPlatform.IsLinux ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 
-    public static StringComparer Comparer => OsPlatform.IsLinux ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+    public static IEqualityComparer<string?> Comparer => OsPlatform.Current switch
+    {
+        OsPlatform.Kind.Windows => WindowsPathComparer.Instance,
+        OsPlatform.Kind.MacOS => MacPathComparer.Instance,
+        _ => StringComparer.Ordinal
+    };
+
+    internal static StringComparer FileNameComparer(string root) => OsPlatform.Current switch
+    {
+        OsPlatform.Kind.Linux => StringComparer.Ordinal,
+        OsPlatform.Kind.Windows when RepositoryLocation.ParseWsl(root) is not null => StringComparer.Ordinal,
+        OsPlatform.Kind.MacOS when MacPathComparer.Instance.IsCaseSensitive(root) => StringComparer.Ordinal,
+        _ => StringComparer.OrdinalIgnoreCase
+    };
+
+    private sealed class WindowsPathComparer : IEqualityComparer<string?>
+    {
+        public static readonly WindowsPathComparer Instance = new();
+
+        public bool Equals(string? x, string? y)
+        {
+            if (ReferenceEquals(x, y)) return true;
+            if (x is null || y is null) return false;
+            var left = RepositoryLocation.ParseWsl(x);
+            var right = RepositoryLocation.ParseWsl(y);
+            return left is null && right is null ? StringComparer.OrdinalIgnoreCase.Equals(x, y)
+                : left is not null && right is not null && StringComparer.OrdinalIgnoreCase.Equals(left.Distro, right.Distro)
+                    && StringComparer.Ordinal.Equals(left.LinuxPath, right.LinuxPath);
+        }
+
+        public int GetHashCode(string path) => RepositoryLocation.ParseWsl(path) is { } wsl
+            ? HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(wsl.Distro!), StringComparer.Ordinal.GetHashCode(wsl.LinuxPath!))
+            : StringComparer.OrdinalIgnoreCase.GetHashCode(path);
+    }
 
     /// <summary>
-    /// Display ordering for files and directories: case-insensitive, while preserving distinct names differing only in case on Linux
-    /// (use an exact comparison to break case-insensitive ties).
+    /// Display ordering for files and directories: case-insensitive, with an exact comparison to distinguish names that differ only in case.
     /// </summary>
-    public static IComparer<string> SortComparer => OsPlatform.IsLinux ? IgnoreCaseThenOrdinal.Instance : StringComparer.OrdinalIgnoreCase;
+    public static IComparer<string> SortComparer => IgnoreCaseThenOrdinal.Instance;
 
     private sealed class IgnoreCaseThenOrdinal : IComparer<string>
     {
@@ -40,7 +69,29 @@ public static class PathUtil
     public static string TrimSeparators(string path) => path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
     public static bool Same(string? a, string? b) =>
-        a is not null && b is not null && string.Equals(Normalize(a), Normalize(b), Comparison);
+        !string.IsNullOrEmpty(a) && !string.IsNullOrEmpty(b) && Comparer.Equals(Normalize(a), Normalize(b));
+
+    /// <summary>Returns a slash-separated path within an absolute, normalized root, or null when the path is outside it.</summary>
+    internal static string? RelativeWithin(string root, string full)
+    {
+        if (OsPlatform.IsWindows && RepositoryLocation.ParseWsl(root) is { } wslRoot)
+        {
+            if (RepositoryLocation.ParseWsl(full) is not { } wslPath ||
+                !StringComparer.OrdinalIgnoreCase.Equals(wslRoot.Distro, wslPath.Distro)) return null;
+            return Descendant(wslRoot.LinuxPath!, wslPath.LinuxPath!, '/', StringComparison.Ordinal);
+        }
+
+        var relative = Descendant(root, full, Path.DirectorySeparatorChar, Comparison);
+        if (relative is not null && OsPlatform.IsMac && !MacPathComparer.Instance.Equals(root, full[..root.Length])) return null;
+        return relative?.Replace(Path.DirectorySeparatorChar, '/');
+    }
+
+    private static string? Descendant(string root, string full, char separator, StringComparison comparison)
+    {
+        if (string.Equals(root, full, comparison)) return "";
+        var prefix = root.EndsWith(separator) ? root : root + separator;
+        return full.StartsWith(prefix, comparison) ? full[prefix.Length..] : null;
+    }
 
     /// <summary>
     /// Resolves symbolic links in every path component: on macOS, temporary directories are behind a link
@@ -72,5 +123,5 @@ public static class PathUtil
 
     /// <summary>Whether paths refer to the same directory after resolving symbolic links, for a user-selected folder and git's reported path.</summary>
     public static bool SameLocation(string? a, string? b) =>
-        a is not null && b is not null && (Same(a, b) || string.Equals(Canonical(a), Canonical(b), Comparison));
+        !string.IsNullOrEmpty(a) && !string.IsNullOrEmpty(b) && (Same(a, b) || Comparer.Equals(Canonical(a), Canonical(b)));
 }

@@ -57,8 +57,11 @@ public sealed partial class ChangeNodeViewModel : ObservableObject
     /// <summary>The Changes section is bold, like the default changelist in IDEA.</summary>
     public bool IsBold { get; init; }
 
-    /// <summary>Key for preserving selection and expansion between refreshes: repository and file path.</summary>
-    public string Key => _key ?? (Change is null ? RepositoryPath + "|" + Title : RepositoryPath + "|" + Change.Path);
+    /// <summary>Key for preserving selection and expansion between refreshes.</summary>
+    public string Key => _key ?? (Change is { } file ? FileKey(RepositoryPath, file) : RepositoryPath + "|" + Title);
+
+    internal static string FileKey(string repository, WorkingChange file) =>
+        $"file|{repository.Length}|{repository}|{(file.IsUntracked ? 'U' : 'T')}|{file.Path}";
 
     public ChangeKind Kind => Change?.Kind ?? ChangeKind.Other;
     public bool IsAdded => Change is { Kind: ChangeKind.Added, IsUntracked: false };
@@ -200,6 +203,7 @@ public sealed partial class CommitPanelViewModel(IGitCommitReader git, Func<IRea
 
         var nodes = CommitChangeTree.Build(results, project, _checked, _partial.Keys.ToHashSet(StringComparer.Ordinal),
             GroupTitle, L.Files);
+        if (CommitChangeTree.HasSameRows(Nodes, nodes)) return;
         foreach (var group in nodes.SelectMany(Flatten).Where(node => !node.IsFile))
             if (expanded.TryGetValue(group.Key, out var open)) group.IsExpanded = open;
 
@@ -275,8 +279,9 @@ public sealed partial class CommitPanelViewModel(IGitCommitReader git, Func<IRea
     /// What to commit in each repository. Build the selected-block patch only from the diff version
     /// shown to the user; if the file changes, blocks must be selected again.
     /// </summary>
-    public Task<IReadOnlyList<(string RepositoryPath, CommitSelection Selection)>> BuildSelectionAsync(CancellationToken cancellationToken = default) =>
-        CommitSelectionBuilder.BuildAsync(git, AllFiles, _partial, cancellationToken);
+    public Task<IReadOnlyList<(string RepositoryPath, CommitSelection Selection)>> BuildSelectionAsync(
+        CancellationToken cancellationToken = default, Func<ChangeNodeViewModel, bool>? include = null) =>
+        CommitSelectionBuilder.BuildAsync(git, include is null ? AllFiles : AllFiles.Where(include), _partial, cancellationToken);
 
     /// <summary>Amend fills in the latest commit message if no custom message has been entered yet.</summary>
     partial void OnAmendChanged(bool value)

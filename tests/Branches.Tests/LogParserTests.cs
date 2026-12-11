@@ -6,7 +6,7 @@ namespace Branches.Tests;
 public sealed class LogParserTests
 {
     private static string Record(string hash, string parents, string author, string refs, string subject, long time = 1792583077) =>
-        $"\u001e{hash}\u001f{parents}\u001f{author}\u001f{author.Replace(' ', '.')}@x\u001f{time}\u001f{refs}\u001f{subject}\n";
+        $"{hash}\0{parents}\0{author}\0{author.Replace(' ', '.')}@x\0{time}\0{refs}\0{subject}\0";
 
     [Fact]
     public void Commits_AreParsedWithParentsAuthorAndDate()
@@ -43,7 +43,7 @@ public sealed class LogParserTests
     [Fact]
     public void MalformedRecords_AreSkippedInsteadOfBreakingTheWholeLog()
     {
-        var output = "\u001ebroken\u001frecord\n" + Record("ok", "", "A", "", "fine");
+        var output = string.Join('\0', "bad", "", "A", "A@x", "invalid time", "", "broken", "") + Record("ok", "", "A", "", "fine");
 
         Assert.Equal("ok", LogParser.Parse(output).Single().Hash);
     }
@@ -72,7 +72,6 @@ public sealed class LogParserTests
     }
 
     [Theory]
-    [InlineData("refs/remotes/origin/HEAD")]
     [InlineData("refs/stash")]
     [InlineData("refs/notes/commits")]
     [InlineData("")]

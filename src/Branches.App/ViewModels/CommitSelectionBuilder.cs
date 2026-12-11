@@ -17,7 +17,7 @@ internal static class CommitSelectionBuilder
         foreach (var repository in files.Where(file => file.IsChecked != false).GroupBy(file => file.RepositoryPath))
         {
             var whole = new List<WorkingChange>();
-            var partial = new List<(WorkingChange, string)>();
+            var partial = new List<(WorkingChange, byte[])>();
             foreach (var file in repository)
             {
                 var change = file.Change!;
@@ -29,7 +29,7 @@ internal static class CommitSelectionBuilder
 
                 if (!partialSelections.TryGetValue(file.Key, out var selection) || selection.Fingerprint is null)
                     throw Outdated(change);
-                var raw = await git.GetWorkingFileDiffAsync(repository.Key, change.Path, cancellationToken);
+                var raw = await git.GetWorkingFilePatchAsync(repository.Key, change.Path, cancellationToken);
                 if (BuildPartialPatch(change, raw, selection) is { } patch) partial.Add((change, patch));
             }
             result.Add((repository.Key, new CommitSelection(whole, partial)));
@@ -37,7 +37,7 @@ internal static class CommitSelectionBuilder
         return result;
     }
 
-    private static string? BuildPartialPatch(WorkingChange change, string raw, CommitPartialSelection selection)
+    private static byte[]? BuildPartialPatch(WorkingChange change, byte[] raw, CommitPartialSelection selection)
     {
         if (PatchBuilder.Fingerprint(raw) != selection.Fingerprint) throw Outdated(change);
         return PatchBuilder.Build(raw, selection.Hunks);

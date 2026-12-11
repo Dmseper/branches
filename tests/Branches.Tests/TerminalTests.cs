@@ -395,6 +395,24 @@ public sealed class TerminalTests : IDisposable
     }
 
     [Fact]
+    public void Restore_RemovedDistribution_UsesDefaultShellAtHome()
+    {
+        var panel = Panel([]);
+        panel.Load(new TerminalSettings
+        {
+            Visible = true,
+            Tabs = [new TerminalTabState { Root = new TerminalNodeState
+            {
+                ProfileId = "wsl:Removed", Folder = @"\\wsl.localhost\Removed\home\user\repo"
+            } }]
+        });
+
+        var pane = Assert.Single(panel.Tabs).ActivePane;
+        Assert.Equal(Pwsh, pane.Profile);
+        Assert.Null(pane.Folder);
+    }
+
+    [Fact]
     public void KeyBindings_TerminalCommandsHaveIdeaLikeDefaults()
     {
         var map = new KeyBindingMap();

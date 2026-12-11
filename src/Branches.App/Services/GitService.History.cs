@@ -21,7 +21,7 @@ public sealed partial class GitService
     public async Task<HistoryContext> GetHistoryContextAsync(string path, string hash, CancellationToken cancellationToken = default)
     {
         RequireHash(hash);
-        var onBranch = (await RunAsync(path, ["symbolic-ref", "-q", "HEAD"], _timeout, cancellationToken)).Success;
+        var symbolic = await RunAsync(path, ["symbolic-ref", "-q", "HEAD"], _timeout, cancellationToken);
         var head = (await RunAsync(path, ["rev-parse", "HEAD"], _timeout, cancellationToken)).StandardOutput.Trim();
         var inBranch = (await RunAsync(path, ["merge-base", "--is-ancestor", hash, "HEAD"], _timeout, cancellationToken)).ExitCode == 0;
 
@@ -35,30 +35,38 @@ public sealed partial class GitService
         }
 
         var pushed = await RunAsync(path, ["for-each-ref", "--count=1", "--contains", hash, "--format=%(refname)", "refs/remotes"], _timeout, cancellationToken);
-        var upstream = await RunAsync(path, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"], _timeout, cancellationToken);
-        var upstreamName = upstream.Success ? upstream.StandardOutput.Trim() : null;
-        var inUpstream = upstreamName is { Length: > 0 } &&
+        var upstream = await RunAsync(path, ["rev-parse", "--symbolic-full-name", "@{upstream}"], _timeout, cancellationToken);
+        var upstreamName = ReadRemoteUpstream(upstream);
+        var inUpstream = upstreamName is not null &&
                          (await RunAsync(path, ["merge-base", "--is-ancestor", hash, "@{upstream}"], _timeout, cancellationToken)).ExitCode == 0;
 
-        return new HistoryContext(onBranch, inBranch, string.Equals(head, hash, StringComparison.OrdinalIgnoreCase), merges,
-            pushed.Success && pushed.StandardOutput.Trim().Length > 0, string.IsNullOrEmpty(upstreamName) ? null : upstreamName, inUpstream);
+        return new HistoryContext(symbolic.Success, inBranch, string.Equals(head, hash, StringComparison.OrdinalIgnoreCase), merges,
+            pushed.Success && pushed.StandardOutput.Trim().Length > 0, upstreamName, inUpstream)
+        {
+            HeadReference = symbolic.Success ? symbolic.StandardOutput.Trim() : null
+        };
     }
 
-    private async Task<bool> IsRootAsync(string path, string hash, CancellationToken token) =>
-        !(await RunAsync(path, ["rev-parse", "--verify", "--quiet", hash + "^"], _timeout, token)).Success;
+    private async Task<bool> IsRootAsync(string path, string hash, CancellationToken token)
+    {
+        // A shallow boundary hides parents from revision walking even when the commit names them.
+        var commit = await RequireAsync(path, ["cat-file", "commit", hash], L.T("git.failedReadCommit"), token);
+        using var headers = new StringReader(commit.StandardOutput);
+        while (headers.ReadLine() is { Length: > 0 } header)
+            if (header.StartsWith("parent ", StringComparison.Ordinal)) return false;
+        return true;
+    }
 
     /// <summary>Commits from <paramref name="hash"/> (inclusive) to HEAD, oldest first, with full messages.</summary>
     public async Task<IReadOnlyList<HistoryCommit>> GetHistorySinceAsync(string path, string hash, CancellationToken cancellationToken = default)
     {
         RequireHash(hash);
         var range = await IsRootAsync(path, hash, cancellationToken) ? new[] { "HEAD" } : [$"{hash}^..HEAD"];
-        var result = await RequireAsync(path, ["log", "--reverse", "--topo-order", "--format=%H%x1f%P%x1f%an%x1f%at%x1f%B%x1e", .. range],
+        var result = await RequireAsync(path, ["log", "-z", "--reverse", "--topo-order", "--format=%H%x00%P%x00%an%x00%at%x00%B", .. range],
             L.T("git.failedReadListCommits"), cancellationToken, LongTimeout);
         var commits = new List<HistoryCommit>();
-        foreach (var record in result.StandardOutput.Split('\x1e', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var fields in GitRecords.Read(result.StandardOutput, 5))
         {
-            var fields = record.TrimStart('\n', '\r').Split('\x1f');
-            if (fields.Length < 5) continue;
             var message = fields[4].TrimEnd();
             var subject = message.Split('\n', 2)[0].Trim();
             var parents = fields[1].Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
@@ -67,22 +75,78 @@ public sealed partial class GitService
         return commits;
     }
 
-    /// <summary>Undo Commit: removes the latest commit while keeping its changes staged (reset --soft).</summary>
-    public async Task UndoLastCommitAsync(string path, CancellationToken cancellationToken = default)
+    /// <summary>Undo Commit: moves HEAD back while keeping its changes staged.</summary>
+    public async Task UndoLastCommitAsync(string path, string expectedHead, CancellationToken cancellationToken = default)
     {
-        if (await IsRootAsync(path, "HEAD", cancellationToken))
-            await RequireAsync(path, ["update-ref", "-d", "HEAD"], L.T("git.failedUndoCommit"), cancellationToken);
-        else
-            await RequireAsync(path, ["reset", "--soft", "HEAD~1"], L.T("git.failedUndoCommit"), cancellationToken);
+        RequireHash(expectedHead);
+        var message = L.T("git.failedUndoCommit");
+        var head = await RequireMatchingHeadAsync(path, expectedHead, cancellationToken);
+        var gitDir = await GitDirAsync(path, cancellationToken);
+        var unmerged = await RequireAsync(path, ["ls-files", "--unmerged", "-z"], message, cancellationToken);
+        if (File.Exists(Path.Combine(gitDir.Windows, "MERGE_HEAD")) || unmerged.StandardOutput.Length != 0)
+            throw new InvalidOperationException(L.T("git.cannotUndoDuringMerge"));
+
+        if (await IsRootAsync(path, head.Commit, cancellationToken))
+        {
+            if (head.Reference == "HEAD") throw new InvalidOperationException(L.T("git.cannotUndoDetachedRoot"));
+            await RequireAsync(path, ["update-ref", "-d", head.Reference, head.Commit], message, cancellationToken);
+            return;
+        }
+
+        // Resolve the selected commit's parent before touching any ref. Git refuses shallow boundaries here.
+        var parent = (await RequireAsync(path, ["rev-parse", "--verify", head.Commit + "~1"], message, cancellationToken)).StandardOutput.Trim();
+        // Move HEAD and save its previous value together, conditional on HEAD still being the selected commit.
+        var result = await _runnerFor(path).RunWithInputAsync(path, ["update-ref", "-m", "reset: moving to HEAD~1", "--stdin"],
+            $"update ORIG_HEAD {head.Commit}\nupdate HEAD {parent} {head.Commit}\n", _timeout, cancellationToken);
+        if (!result.Success) throw new GitOperationException(message, result);
     }
 
     /// <summary>Changes the latest commit message using amend without the index (<c>--only</c>), excluding staged changes.</summary>
-    public async Task RewordHeadAsync(string path, string message, CancellationToken cancellationToken = default)
+    public async Task RewordHeadAsync(string path, string expectedHead, string message, CancellationToken cancellationToken = default,
+        string? expectedReference = null)
     {
-        var (_, nativeFolder) = await PrepareRewriteFolderAsync(path, cancellationToken);
-        var file = await WriteRewriteFileAsync(path, "message-head", message, cancellationToken);
-        await RequireAsync(path, ["commit", "--amend", "--only", "--allow-empty", "--cleanup=whitespace", "-F", nativeFolder + "/" + file],
-            L.T("git.failedEditMessage"), cancellationToken, LongTimeout);
+        RequireHash(expectedHead);
+        var head = await ReadCommitTargetAsync(path, cancellationToken);
+        if (!string.Equals(head.Commit, expectedHead, StringComparison.OrdinalIgnoreCase) ||
+            expectedReference is not null && head.Reference != expectedReference)
+            throw new InvalidOperationException(L.T("git.historyHeadChanged"));
+
+        var gitDir = await GitDirAsync(path, cancellationToken);
+        var name = "branches-reword-" + Guid.NewGuid().ToString("N");
+        var folder = Path.Combine(gitDir.Windows, name);
+        var nativeFolder = gitDir.Native.TrimEnd('/', '\\') + "/" + name;
+        try
+        {
+            await PrepareCommitGuardAsync(path, folder, nativeFolder, head, cancellationToken);
+            var result = await _runnerFor(path).RunWithInputAsync(path,
+                ["-c", CommitHeadGuard.ConfigArgument(nativeFolder), "commit", "--amend", "--only", "--allow-empty", "--cleanup=whitespace", "-F", "-"],
+                message.Replace("\r\n", "\n"), LongTimeout, cancellationToken);
+            if (!result.Success && CommitHeadGuard.WasRejected(folder))
+                throw new InvalidOperationException(L.T("git.historyHeadChanged"));
+            if (!result.Success) throw new GitOperationException(L.T("git.failedEditMessage"), result);
+        }
+        finally
+        {
+            try { Directory.Delete(folder, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private async Task<(string Commit, string Reference)> ReadHeadAsync(string path, string message, CancellationToken token)
+    {
+        var result = await RequireAsync(path, ["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"], message, token);
+        var lines = result.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines is not [var commit, var reference]) throw new GitOperationException(message, result);
+        return (commit, reference);
+    }
+
+    private async Task<(string Commit, string Reference)> RequireMatchingHeadAsync(string path, string expectedHead, CancellationToken token)
+    {
+        var message = L.T("git.historyHeadChanged");
+        var head = await ReadHeadAsync(path, message, token);
+        if (!string.Equals(head.Commit, expectedHead, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException(message);
+        return head;
     }
 
     /// <summary>Local changes to tracked files, used by Fixup and Squash Into.</summary>
@@ -113,6 +177,8 @@ public sealed partial class GitService
         if (steps.FirstOrDefault(s => s.Action != RewriteAction.Drop) is { Action: RewriteAction.Squash or RewriteAction.Fixup })
             throw new ArgumentException(L.T("git.firstCommitCannotBeSquashed"));
 
+        var start = await IsRootAsync(path, oldest, cancellationToken) ? "--root" : oldest + "^";
+        await VerifyRewritePlanAsync(path, oldest, start, steps, cancellationToken);
         var (_, nativeFolder) = await PrepareRewriteFolderAsync(path, cancellationToken);
         var todo = new StringBuilder();
         for (var i = 0; i < steps.Count; i++)
@@ -136,12 +202,30 @@ public sealed partial class GitService
         }
         await WriteRewriteFileAsync(path, "todo", todo.ToString(), cancellationToken);
 
-        var start = await IsRootAsync(path, oldest, cancellationToken) ? "--root" : oldest + "^";
         var outcome = await RunOperationAsync(path,
-            ["-c", "sequence.editor=cp " + ShellQuote(nativeFolder + "/todo"), "rebase", "-i", "--autostash", "--no-autosquash", start],
+            ["-c", "rebase.missingCommitsCheck=error", "-c", "sequence.editor=cp " + ShellQuote(nativeFolder + "/todo"),
+                "rebase", "-i", "--autostash", "--no-autosquash", start],
             L.T("git.failedRebase"), cancellationToken);
         if (!outcome.HasConflicts && !await IsRebaseInProgressAsync(path, cancellationToken)) await CleanRewriteFolderAsync(path, cancellationToken);
         return outcome;
+    }
+
+    private async Task VerifyRewritePlanAsync(string path, string oldest, string start, IReadOnlyList<RewriteStep> steps, CancellationToken token)
+    {
+        var range = start == "--root" ? "HEAD" : start + "..HEAD";
+        var history = await RequireAsync(path, ["rev-list", "--parents", range], L.T("git.failedReadListCommits"), token, LongTimeout);
+        var commits = history.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(line => line.Split(' ')).ToList();
+        var error = L.T("git.rewritePlanChanged");
+        if (commits.Count != steps.Count || commits.Any(parts => parts.Length > 2)) throw new InvalidOperationException(error);
+
+        var expected = commits.Select(parts => parts[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!expected.Contains(await FullCommitIdAsync(oldest))) throw new InvalidOperationException(error);
+        foreach (var step in steps)
+            if (!expected.Remove(await FullCommitIdAsync(step.Hash))) throw new InvalidOperationException(error);
+
+        async Task<string> FullCommitIdAsync(string hash) => hash.Length == commits[0][0].Length ? hash :
+            (await RequireAsync(path, ["rev-parse", "--verify", hash + "^{commit}"], error, token)).StandardOutput.Trim();
     }
 
     /// <summary>
@@ -176,9 +260,10 @@ public sealed partial class GitService
     public async Task PushUpToAsync(string path, string hash, CancellationToken cancellationToken = default)
     {
         RequireHash(hash);
-        var upstream = await RequireAsync(path, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"], L.T("git.noUpstreamForPush"), cancellationToken);
+        var upstream = await RequireAsync(path, ["rev-parse", "--symbolic-full-name", "@{upstream}"], L.T("git.noUpstreamForPush"), cancellationToken);
         var remotes = await GetRemotesAsync(path, cancellationToken);
-        if (RemoteNames.Split(upstream.StandardOutput.Trim(), remotes) is not { } target) throw new InvalidOperationException(L.T("git.noUpstreamForPush"));
+        if (ReadRemoteUpstream(upstream) is not { } upstreamName || RemoteNames.Split(upstreamName, remotes) is not { } target)
+            throw new InvalidOperationException(L.T("git.noUpstreamForPush"));
         await RequireAsync(path, ["push", target.Remote, $"{hash}:refs/heads/{target.Branch}"], L.T("git.failedPushChanges"), cancellationToken, LongTimeout);
     }
 
@@ -187,17 +272,23 @@ public sealed partial class GitService
     {
         var remotes = await GetRemotesAsync(path, cancellationToken);
         if (remotes.Count == 0) return null;
-        var upstream = await RunAsync(path, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"], _timeout, cancellationToken);
-        var remote = (upstream.Success ? RemoteNames.Split(upstream.StandardOutput.Trim(), remotes)?.Remote : null)
+        var upstream = await RunAsync(path, ["rev-parse", "--symbolic-full-name", "@{upstream}"], _timeout, cancellationToken);
+        var remote = (ReadRemoteUpstream(upstream) is { } upstreamName ? RemoteNames.Split(upstreamName, remotes)?.Remote : null)
                      ?? (remotes.Contains("origin") ? "origin" : remotes[0]);
         var url = await RunAsync(path, ["remote", "get-url", remote], _timeout, cancellationToken);
         return url.Success ? url.StandardOutput.Trim() : null;
     }
 
+    private static string? ReadRemoteUpstream(GitResult result)
+    {
+        var reference = result.StandardOutput.TrimEnd('\r', '\n');
+        return result.Success && reference.StartsWith("refs/remotes/", StringComparison.Ordinal) ? RefDisplayName(reference) : null;
+    }
+
     private async Task<(string Windows, string Native)> GitDirAsync(string path, CancellationToken token)
     {
         var result = await RequireAsync(path, ["rev-parse", "--absolute-git-dir"], L.T("git.failedReadWorkingTree"), token);
-        var native = result.StandardOutput.Trim();
+        var native = GitRecords.RemoveFinalLineFeed(result.StandardOutput);
         return (ToWindowsPath(path, native), native);
     }
 

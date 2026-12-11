@@ -89,13 +89,13 @@ public partial class MainWindowViewModel
     }
 
     /// <summary>Commits the selection; returns true if every repository committed successfully (for Commit and Push).</summary>
-    public async Task<bool> CommitChangesAsync()
+    public async Task<bool> CommitChangesAsync(Func<ChangeNodeViewModel, bool>? include = null)
     {
         var panel = CommitPanel;
         var message = panel.Message.Trim();
         if (message.Length == 0) return false;
         IReadOnlyList<(string RepositoryPath, CommitSelection Selection)> selections;
-        try { selections = await panel.BuildSelectionAsync(); }
+        try { selections = await panel.BuildSelectionAsync(include: include); }
         catch (Exception ex)
         {
             HandleException(ex);

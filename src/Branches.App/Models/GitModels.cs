@@ -17,6 +17,10 @@ public sealed record BranchInfo(
     /// <summary>Path of the repository the branch was read from (distinguishes same-named branches in a project with multiple repositories).</summary>
     public string? RepositoryPath => Repository;
 
+    internal string? UpstreamReference { get; init; }
+    internal bool HasRemoteUpstream => Upstream is not null &&
+        (UpstreamReference is null || UpstreamReference.StartsWith("refs/remotes/", StringComparison.Ordinal));
+
     /// <summary>Full reference name (<c>refs/heads/x</c>, <c>refs/remotes/origin/x</c>, <c>refs/tags/x</c>) for git log queries.</summary>
     public string FullRef => Kind switch
     {
@@ -39,6 +43,14 @@ public sealed record RepositoryState(
     string? GitDir = null,
     RepositoryOperation Operation = RepositoryOperation.None,
     string? HeadCommit = null);
+
+/// <summary>Local branch and repository settings observed before or after a tracking checkout.</summary>
+public sealed record TrackingCheckoutState(RepositoryState Repository, IReadOnlyList<KeyValuePair<string, string?>> Configuration,
+    string? LocalReflog = null)
+{
+    public BranchInfo? LocalBranch(string name) => Repository.Branches.FirstOrDefault(branch =>
+        branch.Kind == BranchKind.Local && branch.Name == name);
+}
 
 /// <param name="OutputTruncated">Output exceeded the limit and was truncated, and the process was stopped; <see cref="Success"/> is false in this case.</param>
 public sealed record GitResult(bool Success, string StandardOutput, string StandardError, int ExitCode, bool TimedOut = false, bool OutputTruncated = false)

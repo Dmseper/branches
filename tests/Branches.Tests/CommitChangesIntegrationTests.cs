@@ -1,5 +1,6 @@
 using Branches.App.Models;
 using Branches.App.Services;
+using Branches.App.ViewModels;
 
 namespace Branches.Tests;
 
@@ -182,7 +183,7 @@ public sealed class CommitChangesIntegrationTests : IDisposable
         TestGit.Run(repo, "branch", "topic");
         CommitFiles(repo, "two", ("a", "2"));
         TestGit.Run(repo, "update-ref", "refs/remotes/origin/main", Head(repo));
-        TestGit.Run(repo, "update-ref", "refs/remotes/origin/HEAD", Head(repo));
+        TestGit.Run(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
 
         var onFirst = await _git.GetContainingRefsAsync(repo, first);
         var onSecond = await _git.GetContainingRefsAsync(repo, Head(repo));
@@ -283,6 +284,73 @@ public sealed class CommitChangesIntegrationTests : IDisposable
 
         Assert.Equal(1, normal.Added);
         Assert.True(ignored.IsEmpty);
+    }
+
+    [Fact]
+    public async Task Diff_IgnoredWhitespaceUsesOldPathAtTheExplicitBase()
+    {
+        var repo = NewRepo();
+        var common = string.Concat(Enumerable.Repeat("a long unchanged line\n", 30));
+        CommitFiles(repo, "original", ("old.txt", common + "\tcontext\nold\n"));
+        var basis = Head(repo);
+        TestGit.Run(repo, "mv", "old.txt", "renamed.txt");
+        TestGit.Run(repo, "commit", "-m", "rename");
+        CommitFiles(repo, "edit renamed file", ("renamed.txt", common + "    context\nnew\n"));
+        var head = Head(repo);
+        var file = new ChangedFile(ChangeKind.Renamed, "renamed.txt", "old.txt");
+
+        var document = await _git.GetDiffAsync(repo, new DiffRequest(head, file, IgnoreWhitespace: true, BaseRevision: basis));
+        var context = Assert.Single(DiffRowBuilder.SideBySide(document), row => row.Left?.Number == 31);
+        Assert.Equal("\tcontext", context.LeftText);
+        Assert.Equal("    context", context.RightText);
+    }
+
+    [Fact]
+    public async Task Diff_IgnoredWhitespaceKeepsShortDiffsFromLateInLargeFiles()
+    {
+        var repo = NewRepo();
+        var prefix = string.Concat(Enumerable.Repeat(new string('x', 64) + "\n", 50_000));
+        CommitFiles(repo, "large original", ("large.txt", prefix + "\tcontext\nold\n"));
+        var head = Head(repo);
+        File.WriteAllText(Path.Combine(repo, "large.txt"), prefix + "    context\nnew\n");
+        var file = new ChangedFile(ChangeKind.Modified, "large.txt");
+
+        var document = await _git.GetDiffAsync(repo, new DiffRequest(head, file, IgnoreWhitespace: true, WorkingTree: true));
+        var context = Assert.Single(DiffRowBuilder.SideBySide(document), row => row.Left?.Number == 50_001);
+        Assert.Equal("\tcontext", context.LeftText);
+        Assert.Equal("    context", context.RightText);
+    }
+
+    [Fact]
+    public async Task Diff_IgnoredWhitespaceRetainsOldBomAndMissingFinalNewline()
+    {
+        var repo = NewRepo();
+        CommitFiles(repo, "old", ("file.txt", "\uFEFF\tstart\nold\n\tend"));
+        CommitFiles(repo, "new", ("file.txt", "\uFEFF    start\nnew\n    end\n"));
+        var file = new ChangedFile(ChangeKind.Modified, "file.txt");
+        var document = await _git.GetDiffAsync(repo, new DiffRequest(Head(repo), file, IgnoreWhitespace: true));
+        var rows = DiffRowBuilder.SideBySide(document);
+
+        Assert.Equal("\uFEFF\tstart", rows[1].LeftText);
+        Assert.Equal("\uFEFF    start", rows[1].RightText);
+        Assert.True(rows[3].HasNoNewlineMarkerLeft);
+        Assert.False(rows[3].HasNoNewlineMarkerRight);
+    }
+
+    [Fact]
+    public async Task Diff_IgnoredWhitespaceReadsTextConvertedContextWhenGitUsesTheDriver()
+    {
+        var repo = NewRepo();
+        TestGit.Run(repo, "config", "diff.display.textconv", "tr a-z A-Z <");
+        CommitFiles(repo, "old", (".gitattributes", "*.txt diff=display\n"), ("file.txt", "\tcontext\nold\n"));
+        var head = Head(repo);
+        File.WriteAllText(Path.Combine(repo, "file.txt"), "    context\nnew\n");
+        var file = new ChangedFile(ChangeKind.Modified, "file.txt");
+
+        var document = await _git.GetDiffAsync(repo, new DiffRequest(head, file, IgnoreWhitespace: true, WorkingTree: true));
+        var context = Assert.Single(DiffRowBuilder.SideBySide(document), row => row.Left?.Number == 1);
+        Assert.Equal("\tCONTEXT", context.LeftText);
+        Assert.Equal("    CONTEXT", context.RightText);
     }
 
     [Fact]

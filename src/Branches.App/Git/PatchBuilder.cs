@@ -11,51 +11,43 @@ namespace Branches.App.Git;
 /// </summary>
 public static partial class PatchBuilder
 {
-    public static string Fingerprint(string rawDiff) =>
-        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(rawDiff)));
+    public static string Fingerprint(ReadOnlySpan<byte> rawDiff) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(rawDiff));
 
     [GeneratedRegex(@"^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@")]
     private static partial Regex HunkHeader();
 
     /// <summary>A patch containing only selected hunks; null if no hunks are selected.</summary>
-    public static string? Build(string rawDiff, IReadOnlyCollection<int> selected)
+    public static byte[]? Build(ReadOnlySpan<byte> rawDiff, IReadOnlyCollection<int> selected)
     {
         if (selected.Count == 0) return null;
-        var header = new StringBuilder();
-        var hunks = new List<StringBuilder>();
-        // Split while preserving line endings: "\r\n" remains part of the line.
-        foreach (var line in SplitKeepingNewlines(rawDiff))
+        using var patch = new MemoryStream();
+        var hunk = -1;
+        var hunkStart = 0;
+        var included = false;
+        var lineStart = 0;
+        while (lineStart < rawDiff.Length)
         {
-            var bare = line.TrimEnd('\n', '\r');
-            if (HunkHeader().IsMatch(bare))
+            var remaining = rawDiff[lineStart..];
+            var newline = remaining.IndexOf((byte)'\n');
+            var line = newline < 0 ? remaining : remaining[..newline];
+            if (line.StartsWith("@@ -"u8) && HunkHeader().IsMatch(Encoding.ASCII.GetString(line)))
             {
-                hunks.Add(new StringBuilder(line));
-                continue;
+                if (hunk < 0 || selected.Contains(hunk))
+                {
+                    patch.Write(rawDiff[hunkStart..lineStart]);
+                    included |= hunk >= 0;
+                }
+                hunkStart = lineStart;
+                hunk++;
             }
-            if (hunks.Count == 0) header.Append(line);
-            else hunks[^1].Append(line);
+            lineStart += newline < 0 ? remaining.Length : newline + 1;
         }
-
-        var patch = new StringBuilder(header.ToString());
-        var any = false;
-        for (var i = 0; i < hunks.Count; i++)
+        if (hunk >= 0 && selected.Contains(hunk))
         {
-            if (!selected.Contains(i)) continue;
-            patch.Append(hunks[i]);
-            any = true;
+            patch.Write(rawDiff[hunkStart..]);
+            included = true;
         }
-        return any ? patch.ToString() : null;
-    }
-
-    private static IEnumerable<string> SplitKeepingNewlines(string text)
-    {
-        var start = 0;
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (text[i] != '\n') continue;
-            yield return text[start..(i + 1)];
-            start = i + 1;
-        }
-        if (start < text.Length) yield return text[start..];
+        return included ? patch.ToArray() : null;
     }
 }

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Branches.App.Git;
 using Branches.App.Models;
@@ -11,7 +13,7 @@ public sealed partial class GitService
     /// <summary>The maximum commits shown in push, comparison, and unmerged-commit lists; additional commits are omitted.</summary>
     private const int ListLimit = 300;
 
-    private const string SummaryFormat = "%x1e%H%x1f%an%x1f%at%x1f%s";
+    private const string SummaryFormat = "%H%x00%an%x00%at%x00%s";
 
     /// <summary>A reference suitable for git: HEAD or a full <c>refs/…</c> name without revision operators.</summary>
     [GeneratedRegex(@"^(HEAD|refs/[^\s~^:?*\[\\]+|[0-9a-fA-F]{4,64})$")]
@@ -88,7 +90,7 @@ public sealed partial class GitService
     {
         if (branch.Kind != BranchKind.Local) throw new ArgumentException(L.T("git.onlyLocalBranchPushed"));
         var remotes = await GetRemotesAsync(path, cancellationToken);
-        var upstream = branch.Upstream is null ? null : RemoteNames.Split(branch.Upstream, remotes);
+        var upstream = branch.HasRemoteUpstream && branch.Upstream is { } upstreamName ? RemoteNames.Split(upstreamName, remotes) : null;
 
         // With an upstream, show commits ahead of it; otherwise, show everything absent from all remote branches.
         var range = upstream is { } u
@@ -106,7 +108,10 @@ public sealed partial class GitService
         else if (mode == MergeMode.Squash) args.Add("--squash");
         if (mode != MergeMode.Squash && await MergeMessageAsync(path, reference, cancellationToken) is { } message) args.AddRange(["-m", message]);
         args.Add(reference);
-        return await RunOperationAsync(path, args, L.T("git.failedMerge"), cancellationToken);
+        var failure = L.T("git.failedMerge");
+        if (await TryPrepareMergeAsync(path, args, reference, failure, cancellationToken) is { } prepared)
+            return prepared;
+        return await RunOperationAsync(path, args, failure, cancellationToken);
     }
 
     /// <summary>
@@ -154,30 +159,33 @@ public sealed partial class GitService
         return RunOperationAsync(path, [OperationCommand(operation), "--skip"], L.T("git.failedSkipCommit"), cancellationToken);
     }
 
-    public async Task AbortOperationAsync(string path, RepositoryOperation operation, CancellationToken cancellationToken = default) =>
-        await RequireAsync(path, [OperationCommand(operation), "--abort"], L.T("git.failedAbortOperation"), cancellationToken, LongTimeout);
+    public async Task AbortOperationAsync(string path, RepositoryOperation operation, CancellationToken cancellationToken = default)
+    {
+        string[] args = [OperationCommand(operation), "--abort"];
+        var failure = L.T("git.failedAbortOperation");
+        if (operation == RepositoryOperation.Merge &&
+            await TryPrepareMergeAsync(path, args, null, failure, cancellationToken) is not null) return;
+        await RequireAsync(path, args, failure, cancellationToken, LongTimeout);
+    }
 
     public async Task<IReadOnlyList<string>> GetConflictedFilesAsync(string path, CancellationToken cancellationToken = default)
     {
         var result = await RequireAsync(path, ["diff", "--name-only", "--diff-filter=U", "-z"], L.T("git.failedGetConflictedFiles"), cancellationToken);
-        return result.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Replace('\\', '/')).Distinct().ToList();
+        return result.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal).ToList();
     }
 
     public async Task StageFileAsync(string path, string filePath, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(filePath)) throw new ArgumentException(L.T("git.noFilePathSpecified"));
-        await RequireAsync(path, ["add", "--", filePath], L.T("git.failedMarkFileResolved"), cancellationToken);
+        await RequireAsync(path, ["--literal-pathspecs", "add", "--", filePath], L.T("git.failedMarkFileResolved"), cancellationToken);
     }
 
     public async Task<bool> StashPushAsync(string path, string message, CancellationToken cancellationToken = default)
     {
         var result = await RequireAsync(path, ["stash", "push", "--include-untracked", "-m", message],
             L.T("git.failedStashLocalChanges"), cancellationToken, LongTimeout);
-        return !result.StandardOutput.Contains("No local changes to save", StringComparison.OrdinalIgnoreCase);
+        return StashCreated(result);
     }
-
-    public Task<OperationOutcome> StashPopAsync(string path, CancellationToken cancellationToken = default) =>
-        RunOperationAsync(path, ["stash", "pop"], L.T("git.failedRestoreStashedChanges"), cancellationToken);
 
     public async Task ForceDeleteBranchAsync(string path, string name, CancellationToken cancellationToken = default) =>
         await RequireAsync(path, ["branch", "--delete", "--force", "--", name], L.T("git.failedDeleteBranch"), cancellationToken);
@@ -240,8 +248,10 @@ public sealed partial class GitService
     public async Task CheckoutRevisionAsync(string path, string hash, bool force, CancellationToken cancellationToken = default)
     {
         RequireHash(hash);
-        var args = force ? new[] { "switch", "--discard-changes", "--detach", hash } : ["switch", "--detach", hash];
-        await RequireAsync(path, args, L.T("git.failedCheckOutRevision"), cancellationToken);
+        var failure = L.T("git.failedCheckOutRevision");
+        if (await TrySwitchAsync(path, hash, null, force, failure, cancellationToken)) return;
+        var policy = force ? "--discard-changes" : "--no-overwrite-ignore";
+        await RequireAsync(path, ["switch", policy, "--detach", hash], failure, cancellationToken);
     }
 
     public Task<OperationOutcome> CherryPickAsync(string path, IReadOnlyList<string> hashes, bool mainlineParent, CancellationToken cancellationToken = default)
@@ -270,31 +280,132 @@ public sealed partial class GitService
         return hashes;
     }
 
-    public async Task ResetAsync(string path, string hash, ResetMode mode, CancellationToken cancellationToken = default)
+    public async Task ResetAsync(string path, string hash, ResetMode mode, CancellationToken cancellationToken = default, ResetPreview? preview = null)
     {
         RequireHash(hash);
-        var flag = mode switch { ResetMode.Soft => "--soft", ResetMode.Mixed => "--mixed", ResetMode.Hard => "--hard", _ => "--keep" };
-        await RequireAsync(path, ["reset", flag, hash], L.T("git.failedResetBranchCommit"), cancellationToken, LongTimeout);
+        if (mode == ResetMode.Hard)
+        {
+            await ResetHardWithPublicationAsync(path, hash, preview, cancellationToken);
+            return;
+        }
+
+        var flag = mode switch { ResetMode.Soft => "--soft", ResetMode.Mixed => "--mixed", _ => "--keep" };
+        await RequireAsync(path, ["reset", flag, hash, "--"], L.T("git.failedResetBranchCommit"), cancellationToken, LongTimeout);
     }
 
     public async Task<ResetPreview> GetResetPreviewAsync(string path, string hash, CancellationToken cancellationToken = default)
     {
         RequireHash(hash);
-        var dropped = await ReadSummariesAsync(path, [$"{hash}..HEAD"], cancellationToken);
+        var target = await ReadResetTargetAsync(path, hash, cancellationToken);
+        var head = await ReadHeadAsync(path, L.T("git.failedReadCommit"), cancellationToken);
+        var dropped = await ReadSummariesAsync(path, [$"{target}..{head.Commit}"], cancellationToken);
+        var (files, changes) = await ReadResetChangesAsync(path, target, cancellationToken);
+        return new ResetPreview(dropped.Take(ListLimit).ToList(), files, dropped.Count > ListLimit)
+        {
+            State = new ResetPreviewState(target, head.Commit, head.Reference, changes)
+        };
+    }
 
-        // Hard reset leaves untracked new files untouched, so exclude them from the list of changes that will be lost (-uno).
-        var status = await RequireAsync(path, ["status", "--porcelain=v1", "-z", "-uno"], L.T("git.failedReadWorkingTree"), cancellationToken);
+    private async Task<string> ReadResetTargetAsync(string path, string hash, CancellationToken token) =>
+        (await RequireAsync(path, ["rev-parse", "--verify", hash + "^{commit}"], L.T("git.failedReadCommit"), token)).StandardOutput.Trim();
+
+    private async Task<(IReadOnlyList<string> Files, string Fingerprint)> ReadResetChangesAsync(string path, string target, CancellationToken token)
+    {
+        var message = L.T("git.failedReadWorkingTree");
+        var status = await RequireAsync(path, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "-uno"], message, token);
         var records = status.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries);
         var files = new List<string>();
+        var worktreePaths = new SortedSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < records.Length; i++)
         {
             var record = records[i];
             if (record.Length < 4) continue;
             files.Add($"{record[..2].Trim()} {record[3..]}");
+            if (record[1] is not (' ' or 'D')) worktreePaths.Add(record[3..]);
             // For renames and copies, the next record is the old path.
             if (record[0] is 'R' or 'C' || record[1] is 'R' or 'C') i++;
         }
-        return new ResetPreview(dropped.Take(ListLimit).ToList(), files, dropped.Count > ListLimit);
+
+        // Even ignored untracked paths are overwritten if they obstruct files in the target tree.
+        var untracked = await RequireAsync(path, ["ls-files", "--others", "-z"], message, token);
+        var candidates = untracked.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        if (candidates.Length > 0)
+        {
+            var comparer = CheckoutPathComparer(path);
+            var targetFiles = (await GetRevisionFilesAsync(path, target, token)).ToHashSet(comparer);
+            var targetDirectories = targetFiles.SelectMany(ParentPaths).ToHashSet(comparer);
+            foreach (var candidate in candidates)
+            {
+                // Git reports a nested untracked repository as a directory with a trailing slash.
+                var file = candidate.TrimEnd('/');
+                if (targetFiles.Contains(file) || targetDirectories.Contains(file) || ParentPaths(file).Any(targetFiles.Contains))
+                {
+                    files.Add("?? " + candidate);
+                    worktreePaths.Add(file);
+                }
+            }
+        }
+
+        // Status alone misses changes to already listed files and changes within the staged blobs.
+        using var fingerprint = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var index = await RequireAsync(path, ["ls-files", "--stage", "-z"], message, token);
+        AppendResetFingerprint(fingerprint, index.StandardOutput);
+        AppendResetFingerprint(fingerprint, status.StandardOutput);
+        if (worktreePaths.Count > 0)
+        {
+            // The raw diff records worktree modes, including when Git runs under WSL.
+            var diff = await RequireAsync(path, ["--no-optional-locks", "diff", "--raw", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", "--"],
+                message, token);
+            AppendResetFingerprint(fingerprint, diff.StandardOutput);
+            foreach (var file in worktreePaths)
+            {
+                AppendResetFingerprint(fingerprint, file);
+                await AppendResetPathAsync(fingerprint, Path.Combine(path, file), token);
+            }
+        }
+        return (files, Convert.ToHexString(fingerprint.GetHashAndReset()));
+    }
+
+    private static void AppendResetFingerprint(IncrementalHash fingerprint, string value) =>
+        fingerprint.AppendData(Encoding.UTF8.GetBytes(value + "\0"));
+
+    private static async Task AppendResetPathAsync(IncrementalHash fingerprint, string path, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var file = new FileInfo(path);
+        if (file.LinkTarget is { } target)
+        {
+            AppendResetFingerprint(fingerprint, "link");
+            AppendResetFingerprint(fingerprint, target);
+        }
+        else if (Directory.Exists(path))
+        {
+            AppendResetFingerprint(fingerprint, "directory");
+            foreach (var child in Directory.EnumerateFileSystemEntries(path).Order(StringComparer.Ordinal))
+            {
+                AppendResetFingerprint(fingerprint, Path.GetFileName(child));
+                await AppendResetPathAsync(fingerprint, child, token);
+            }
+            AppendResetFingerprint(fingerprint, "");
+        }
+        else
+        {
+            try
+            {
+                await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
+                    bufferSize: 4096, useAsync: true);
+                var digest = await SHA256.HashDataAsync(stream, token);
+                AppendResetFingerprint(fingerprint, "file");
+                fingerprint.AppendData(digest);
+            }
+            catch (FileNotFoundException) { AppendResetFingerprint(fingerprint, "missing"); }
+            catch (DirectoryNotFoundException) { AppendResetFingerprint(fingerprint, "missing"); }
+        }
+    }
+
+    private static IEnumerable<string> ParentPaths(string path)
+    {
+        for (var i = path.LastIndexOf('/'); i > 0; i = path.LastIndexOf('/', i - 1)) yield return path[..i];
     }
 
     public async Task<string?> ValidateTagNameAsync(string path, string name, CancellationToken cancellationToken = default)
@@ -346,28 +457,26 @@ public sealed partial class GitService
 
     // ---- M9 ----
 
-    [GeneratedRegex("^[0-9a-f]{40}$")]
-    private static partial Regex FullHash();
-
     [GeneratedRegex(@"^checkout: moving from (.+) to (.+)$")]
     private static partial Regex CheckoutReflog();
 
     public async Task<IReadOnlyList<string>> GetRecentBranchesAsync(string path, int count = 10, CancellationToken cancellationToken = default)
     {
         // An empty repository has no reflog; this simply means there is no checkout history.
-        var result = await RunAsync(path, ["reflog", "show", "--format=%gs", "-n", "500", "HEAD", "--"], _timeout, cancellationToken);
+        var result = await RunAsync(path, ["reflog", "show", "-z", "--format=%H%x00%gs", "-n", "500", "HEAD", "--"], _timeout, cancellationToken);
         if (!result.Success) return [];
 
         var names = new List<string>();
-        foreach (var line in result.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var fields in GitRecords.Read(result.StandardOutput, 2))
         {
-            var match = CheckoutReflog().Match(line);
+            var match = CheckoutReflog().Match(fields[1]);
             if (!match.Success) continue;
             // Records run newest first: the destination was visited later than the source.
             foreach (var name in new[] { match.Groups[2].Value, match.Groups[1].Value })
             {
-                // Exclude detached checkouts of commits from the branch list.
-                if (FullHash().IsMatch(name) || names.Contains(name, StringComparer.Ordinal)) continue;
+                // Detached checkouts use full object IDs in the repository's own hash format.
+                var isObjectId = name.Length == fields[0].Length && name.All(char.IsAsciiHexDigit);
+                if (isObjectId || names.Contains(name, StringComparer.Ordinal)) continue;
                 names.Add(name);
             }
             if (names.Count >= count) break;
@@ -375,7 +484,7 @@ public sealed partial class GitService
         return names.Take(count).ToList();
     }
 
-    [GeneratedRegex(@"^[A-Za-z0-9._/\-~^@{}]+$")]
+    [GeneratedRegex(@"^[^\x00-\x20\x7f:?*\[\\]+$")]
     private static partial Regex RevisionText();
 
     public async Task<string?> ResolveRevisionAsync(string path, string revision, CancellationToken cancellationToken = default)
@@ -401,7 +510,7 @@ public sealed partial class GitService
     /// <summary>Commits selected by revision arguments, with one extra to detect truncation.</summary>
     private async Task<List<CommitSummary>> ReadSummariesAsync(string path, IEnumerable<string> revisions, CancellationToken cancellationToken)
     {
-        var args = new List<string> { "log", $"--format={SummaryFormat}", $"--max-count={ListLimit + 1}" };
+        var args = new List<string> { "log", "-z", $"--format={SummaryFormat}", $"--max-count={ListLimit + 1}" };
         args.AddRange(revisions);
         args.Add("--");
         var result = await RequireAsync(path, args, L.T("git.failedReadListCommits"), cancellationToken);
@@ -411,10 +520,9 @@ public sealed partial class GitService
     internal static List<CommitSummary> ParseSummaries(string output)
     {
         var commits = new List<CommitSummary>();
-        foreach (var record in output.Split('\u001e', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var parts in GitRecords.Read(output, 4))
         {
-            var parts = record.Trim('\n', '\r').Split('\u001f');
-            if (parts.Length < 4 || !long.TryParse(parts[2], out var seconds)) continue;
+            if (!long.TryParse(parts[2], out var seconds)) continue;
             commits.Add(new CommitSummary(parts[0], parts[3], parts[1], DateTimeOffset.FromUnixTimeSeconds(seconds).ToLocalTime()));
         }
         return commits;
