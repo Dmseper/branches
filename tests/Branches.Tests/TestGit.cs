@@ -6,6 +6,9 @@ namespace Branches.Tests;
 
 internal static class TestGit
 {
+    private const string CommitterName = "Branches Tests";
+    private const string CommitterEmail = "branches-tests@example.invalid";
+
     public static string NewRoot(string name) => Path.Combine(Path.GetTempPath(), name, Guid.NewGuid().ToString("N"));
 
     public static string CreateRepository(string root, string name)
@@ -13,8 +16,8 @@ internal static class TestGit
         var path = Path.Combine(root, name);
         Directory.CreateDirectory(path);
         Run(path, "init", "-b", "main");
-        Run(path, "config", "user.email", "branches-tests@example.invalid");
-        Run(path, "config", "user.name", "Branches Tests");
+        Run(path, "config", "user.email", CommitterEmail);
+        Run(path, "config", "user.name", CommitterName);
         File.WriteAllText(Path.Combine(path, "file.txt"), "initial");
         Run(path, "add", ".");
         Run(path, "commit", "-m", "initial");
@@ -61,6 +64,8 @@ internal static class TestGit
         info.Environment["GIT_AUTHOR_NAME"] = author;
         info.Environment["GIT_AUTHOR_EMAIL"] = "author@example.invalid";
         info.Environment["GIT_AUTHOR_DATE"] = iso;
+        info.Environment["GIT_COMMITTER_NAME"] = CommitterName;
+        info.Environment["GIT_COMMITTER_EMAIL"] = CommitterEmail;
         info.Environment["GIT_COMMITTER_DATE"] = iso;
         foreach (var arg in new[] { "commit", "--allow-empty", "-m", message }) info.ArgumentList.Add(arg);
         using var process = Process.Start(info)!;
