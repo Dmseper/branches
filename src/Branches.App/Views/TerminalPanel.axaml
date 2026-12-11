@@ -92,6 +92,7 @@
           </WrapPanel>
           <ListBox x:Name="TerminalTabs" Classes="terminalTabs" ItemsSource="{Binding Tabs}"
                    SelectedItem="{Binding SelectedTab, Mode=TwoWay}" AutoScrollToSelectedItem="True"
+                   ScrollViewer.AllowAutoHide="False"
                    ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled"
                    AutomationProperties.Name="{l:T terminal.tabs}">
             <ListBox.ItemsPanel>

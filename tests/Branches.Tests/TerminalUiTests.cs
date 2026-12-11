@@ -164,6 +164,9 @@ public sealed class TerminalUiTests : IDisposable
             var close = Assert.IsType<ListBoxItem>(tabs.ContainerFromIndex(3)).GetVisualDescendants().OfType<Button>().Single();
             close.BringIntoView();
             DesignSystemTests.Settle(window);
+            var closeCenter = close.TranslatePoint(new Point(close.Bounds.Width / 2, close.Bounds.Height / 2), window)!.Value;
+            var hit = Assert.IsAssignableFrom<Visual>(window.InputHitTest(closeCenter));
+            Assert.Contains(close, hit.GetSelfAndVisualAncestors());
             Click(close);
             Assert.Equal(3, vm.Terminal.Tabs.Count);
             Assert.DoesNotContain(selected, vm.Terminal.Tabs);
