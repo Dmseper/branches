@@ -62,6 +62,19 @@ public sealed partial class GitService
             }
             var first = await CaptureTreesAsync();
             var staged = await ReadCheckoutTreeChangesAsync(path, baseTree, first.Index, token);
+            if (!useIndexCapture)
+            {
+                var removed = staged.Where(change => change.After.IsDeleted)
+                    .Select(change => change.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (staged.Any(change => change.Before.IsDeleted && removed.Contains(change.Path)))
+                {
+                    // Stash can read the old spelling through its alias and add it back alongside the new one.
+                    useIndexCapture = true;
+                    var recaptured = await CaptureTreesAsync();
+                    if (recaptured.Index != first.Index) throw CheckoutWorktreeChanged();
+                    first = recaptured;
+                }
+            }
             var working = await ReadCheckoutTreeChangesAsync(path, baseTree, first.Working, token);
             if (staged.Length == 0 && working.Length == 0 && untracked.Length == 0) return null;
 
@@ -132,8 +145,7 @@ public sealed partial class GitService
                 string workingTree;
                 if (useIndexCapture)
                 {
-                    // Stash create visits deleted HEAD paths and rejects paths beyond an untracked symlink.
-                    // The staged index already knows those paths were removed. Update only its tracked paths.
+                    // Update only the tracked paths of the staged index when deleted HEAD paths cannot be visited safely.
                     stagedTree = await GitAsync(["write-tree"], checkoutIndex);
                     const string captureName = "capture-index";
                     var captureIndex = nativeScratch + "/" + captureName;
