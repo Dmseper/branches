@@ -14,13 +14,17 @@ Füge ein Repository oder seinen übergeordneten Ordner hinzu. Den gemeinsamen V
 
 Im Beispielprojekt Northstar Shop liegt `main` zwei Commits vor `origin/main`. Wähle den obersten Commit und öffne rechts im Dateibaum `ProductFilter.cs`. Bei einem Merge kannst du den Eltern-Commit für den Vergleich wählen.
 
-## Code prüfen und Notizen sammeln
+## Notizen und Review
 
 Der neue Filter prüft beide Preisgrenzen. Was passiert, wenn der Mindestpreis über dem Höchstpreis liegt? Markiere die Zeilen 13–14 und füge sie den Notizen hinzu. Pfad, Revision und Zeilennummern bleiben beim Ausschnitt erhalten. Kopiere die Liste als Markdown oder speichere sie für das Review.
 
 ![Zwei Versionen von ProductFilter.cs mit einer Notiz zur Preisspanne](docs/screenshots/readme/de/diff.png)
 
 Vergleiche Versionen nebeneinander oder in einer Spalte, blende Leerzeichen ein oder zeige die ganze Datei an. Auch Bilder lassen sich vergleichen. Änderungen an der Arbeitskopie werden nach einer kurzen Pause automatisch gespeichert.
+
+Starte unter **Notizen und Review** mit **+** eine Liste. Schreibe eine Projektnotiz und ergänze sie um Code oder über **Text hinzufügen** um weiteren Text. Jeder Projektordner zeigt die fünf zuletzt bearbeiteten Listen. **Mehr anzeigen** öffnet den Rest. Ältere Listen ohne Projekt kannst du über das Listenmenü zuordnen.
+
+![Zwei Projektordner und eine Liste mit Code und einer Textnotiz](docs/screenshots/readme/de/notes.png)
 
 ## Einen Commit vorbereiten
 

@@ -1,6 +1,12 @@
 {
   "questions": {
-    "title": "Notes",
+    "title": "Notes and Review",
+    "newList": "New list",
+    "addText": "Add text",
+    "textNote": "Note",
+    "noProject": "No project",
+    "showMore": "Show more",
+    "assignProject": "Assign to current project",
     "addSelection": "Add to notes",
     "addToNew": "Add to a new notes list",
     "history": "Note lists",
@@ -22,7 +28,7 @@
     "updated": "Updated {0}",
     "copyMarkdown": "Copy Markdown",
     "saveMarkdown": "Save .md",
-    "empty": "No lists yet. Select code to create one.",
+    "empty": "Create a list or select code to add a note.",
     "emptyList": "This list has no notes yet.",
     "retrySave": "Retry save",
     "exitFailed": "Could not save changes, including “{0}”. Cancel to retry or export. Discard all unsaved list changes?",

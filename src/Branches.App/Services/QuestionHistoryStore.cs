@@ -7,7 +7,7 @@ namespace Branches.App.Services;
 
 internal sealed record QuestionRecord(string Repository, IReadOnlyList<QuestionLocation> Locations, string Excerpt, string Question);
 internal sealed record QuestionListRecord(Guid Id, string Name, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    IReadOnlyList<QuestionRecord> Items, bool IsArchived = false)
+    IReadOnlyList<QuestionRecord> Items, bool IsArchived = false, string? ProjectPath = null, string? ProjectName = null)
 {
     [JsonIgnore] public string? Revision { get; init; }
 }

@@ -10,6 +10,8 @@
       <StackPanel x:DataType="local:QuestionListMenuTarget" Classes="menu" Spacing="{StaticResource GapSmall}">
         <Button x:Name="RenameListButton" Classes="flat menu" IsVisible="{Binding !List.IsArchived}"
                 Click="RenameList_Click" Content="{l:T branchActions.renameButton}" />
+        <Button x:Name="AssignProjectButton" Classes="flat menu" IsVisible="{Binding CanAssign}"
+                Click="AssignProject_Click" Content="{l:T questions.assignProject}" />
         <Button x:Name="ArchiveListButton" Classes="flat menu" IsVisible="{Binding !List.IsArchived}"
                 Click="ArchiveList_Click" Content="{l:T questions.archiveList}" />
         <Button x:Name="RestoreListButton" Classes="flat menu" IsVisible="{Binding List.IsArchived}"
@@ -44,13 +46,17 @@
           Padding="{DynamicResource PanelPadding}">
     <Grid RowDefinitions="Auto,*,Auto">
       <StackPanel Margin="{StaticResource GapBottomActions}" Spacing="{StaticResource GapSmall}">
-        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource GapSmall}">
-          <TextBlock Text="{Binding Current.Name, FallbackValue={l:T questions.title}}"
-                     IsVisible="{Binding $parent[local:QuestionsPanel].IsWorkspace}"
-                     VerticalAlignment="Center" FontWeight="SemiBold" FontSize="{StaticResource FontTitle}"
-                     LineHeight="{StaticResource LineTitle}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Current.Name}" />
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="{StaticResource GapSmall}">
+          <Grid ColumnDefinitions="3*,*" ColumnSpacing="{StaticResource GapIcon}" IsVisible="{Binding $parent[local:QuestionsPanel].IsWorkspace}">
+            <TextBlock Text="{Binding Current.Name, FallbackValue={l:T questions.title}}"
+                       VerticalAlignment="Center" FontWeight="SemiBold" FontSize="{StaticResource FontTitle}"
+                       LineHeight="{StaticResource LineTitle}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Current.Name}" />
+            <TextBlock Grid.Column="1" Text="{Binding Current.ProjectName}" ToolTip.Tip="{Binding Current.ProjectPath}"
+                       Classes="caption" HorizontalAlignment="Right" VerticalAlignment="Center"
+                       Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+          </Grid>
           <Panel IsVisible="{Binding !$parent[local:QuestionsPanel].IsWorkspace}">
-            <TextBlock Text="{l:T questions.title}" IsVisible="{Binding !HasVisibleLists}" VerticalAlignment="Center"
+            <TextBlock Text="{l:T questions.title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{l:T questions.title}" IsVisible="{Binding !HasVisibleLists}" VerticalAlignment="Center"
                        FontWeight="SemiBold" FontSize="{StaticResource FontTitle}" />
             <ComboBox x:Name="QuestionListPicker" HorizontalAlignment="Stretch" IsVisible="{Binding HasVisibleLists}"
                       Padding="{DynamicResource InputPadding}"
@@ -58,12 +64,25 @@
                       ItemsSource="{Binding VisibleLists}" SelectedItem="{Binding Current, Mode=TwoWay}">
               <ComboBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:QuestionListViewModel">
-                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                  <StackPanel ToolTip.Tip="{Binding PickerLabel}">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="caption" Text="{Binding ProjectName}" TextTrimming="CharacterEllipsis"
+                               Foreground="{StaticResource SecondaryTextBrush}" />
+                  </StackPanel>
                 </DataTemplate>
               </ComboBox.ItemTemplate>
             </ComboBox>
           </Panel>
-          <Button Grid.Column="1" x:Name="ListOptionsButton" Classes="flat icon" Click="CurrentListOptions_Click"
+          <Button Grid.Column="1" x:Name="NewQuestionList" Classes="flat icon" Click="NewList_Click"
+                  ToolTip.Tip="{l:T questions.newList}" AutomationProperties.Name="{l:T questions.newList}"
+                  MinHeight="0" Height="{StaticResource LineTitle}" Padding="0">
+            <Viewbox Classes="iconFrame">
+              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                <Path Classes="ico" Data="{StaticResource IconPlus}" />
+              </Canvas>
+            </Viewbox>
+          </Button>
+          <Button Grid.Column="2" x:Name="ListOptionsButton" Classes="flat icon" Click="CurrentListOptions_Click"
                   ToolTip.Tip="{l:T questions.listOptions}" AutomationProperties.Name="{l:T questions.listOptions}">
             <Button.IsVisible>
               <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -77,7 +96,7 @@
               </Canvas>
             </Viewbox>
           </Button>
-          <Button Grid.Column="2" Classes="flat icon" Click="Close_Click"
+          <Button Grid.Column="3" Classes="flat icon" Click="Close_Click"
                   IsVisible="{Binding !$parent[local:QuestionsPanel].IsWorkspace}"
                   ToolTip.Tip="{l:T common.close}" AutomationProperties.Name="{l:T common.close}">
             <Viewbox Classes="iconFrame">
@@ -124,7 +143,8 @@
                 <Border Classes="card" Padding="{StaticResource InsetActions}">
                   <StackPanel Spacing="{StaticResource GapSmall}">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource GapSmall}">
-                      <StackPanel Spacing="{StaticResource GapSmall}">
+                      <TextBlock Text="{l:T questions.textNote}" Classes="caption" IsVisible="{Binding !HasCode}" VerticalAlignment="Center" />
+                      <StackPanel Spacing="{StaticResource GapSmall}" IsVisible="{Binding HasCode}">
                         <TextBlock Text="{Binding Repository}" FontSize="{StaticResource FontCaption}"
                                    Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" />
                         <ItemsControl ItemsSource="{Binding Locations}">
@@ -150,7 +170,7 @@
                         </Viewbox>
                       </Button>
                     </Grid>
-                    <Border Background="{StaticResource BaseBrush}" Padding="{StaticResource InsetSmall}">
+                    <Border IsVisible="{Binding HasCode}" Background="{StaticResource BaseBrush}" Padding="{StaticResource InsetSmall}">
                       <TextBlock Text="{Binding Excerpt}" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSmall}"
                                  TextWrapping="Wrap" MaxLines="6" TextTrimming="CharacterEllipsis" />
                     </Border>
@@ -167,10 +187,19 @@
       </Panel>
 
       <StackPanel Grid.Row="2" Spacing="{StaticResource GapSmall}">
-        <WrapPanel IsVisible="{Binding HasCurrent}" Margin="{StaticResource GapTopSmall}">
-          <Button x:Name="CopyMarkdownButton" Classes="flat" Click="Copy_Click"
+        <WrapPanel Margin="{StaticResource GapTopSmall}">
+          <Button IsVisible="{Binding !HasCurrent}" Classes="primary" Click="NewList_Click" Content="{l:T questions.newList}" />
+          <Button x:Name="AddQuestionText" Classes="flat" Click="AddText_Click" Content="{l:T questions.addText}">
+            <Button.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="HasCurrent" />
+                <Binding Path="!IsShowingArchive" />
+              </MultiBinding>
+            </Button.IsVisible>
+          </Button>
+          <Button x:Name="CopyMarkdownButton" IsVisible="{Binding HasCurrent}" Classes="flat" Click="Copy_Click"
                   IsEnabled="{Binding Current.HasItems}" Content="{l:T questions.copyMarkdown}" />
-          <Button x:Name="SaveMarkdownButton" Classes="flat" Click="Save_Click"
+          <Button x:Name="SaveMarkdownButton" IsVisible="{Binding HasCurrent}" Classes="flat" Click="Save_Click"
                   Content="{l:T questions.saveMarkdown}">
             <Button.IsEnabled>
               <MultiBinding Converter="{x:Static BoolConverters.And}">

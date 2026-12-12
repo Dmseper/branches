@@ -1,6 +1,12 @@
 {
   "questions": {
-    "title": "Notas",
+    "title": "Notas y revisión",
+    "newList": "Nueva lista",
+    "addText": "Añadir texto",
+    "textNote": "Nota",
+    "noProject": "Sin proyecto",
+    "showMore": "Mostrar más",
+    "assignProject": "Asignar al proyecto actual",
     "addSelection": "Añadir a las notas",
     "addToNew": "Añadir a una lista nueva de notas",
     "history": "Listas de notas",
@@ -22,7 +28,7 @@
     "updated": "Modificada {0}",
     "copyMarkdown": "Copiar Markdown",
     "saveMarkdown": "Guardar .md",
-    "empty": "Aún no hay listas. Selecciona código para crear una.",
+    "empty": "Crea una lista o selecciona código para añadir una nota.",
     "emptyList": "Esta lista aún no tiene notas.",
     "retrySave": "Reintentar guardado",
     "exitFailed": "No se pudieron guardar cambios en «{0}». Cancela para reintentar o exportar. ¿Descartar todos los cambios sin guardar de las listas?",

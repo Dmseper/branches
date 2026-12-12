@@ -14,13 +14,17 @@ Añade un repositorio o la carpeta que contiene varios. Filtra el historial conj
 
 En el proyecto de ejemplo Northstar Shop, `main` lleva dos commits de ventaja sobre `origin/main`. Selecciona el primero de la lista y abre `ProductFilter.cs` en el árbol de la derecha. En un commit de fusión puedes elegir el padre con el que quieres comparar el resultado.
 
-## Revisar código y tomar notas
+## Notas y revisión
 
 El filtro nuevo comprueba dos límites de precio. ¿Qué pasa si el mínimo supera al máximo? Selecciona las líneas 13–14 y añádelas a las notas. El fragmento conserva la ruta, la revisión y los números de línea. Copia la lista en Markdown o guárdala en un archivo para la revisión.
 
 ![Dos versiones de ProductFilter.cs y una nota sobre el intervalo de precios](docs/screenshots/readme/es/diff.png)
 
 Compara versiones en paralelo o en una sola columna, muestra los espacios en blanco o consulta el archivo completo. También puedes comparar imágenes. Los cambios en la copia de trabajo se guardan automáticamente tras una breve pausa.
+
+Pulsa **+** en **Notas y revisión** para crear una lista. Escribe un recordatorio y añade código u otra entrada con **Añadir texto**. Cada carpeta de proyecto muestra las cinco listas más recientes. Pulsa **Mostrar más** para ver las demás. Puedes asignar las listas antiguas sin proyecto desde su menú.
+
+![Dos carpetas de proyectos y una lista con código y texto libre](docs/screenshots/readme/es/notes.png)
 
 ## Preparar un commit
 

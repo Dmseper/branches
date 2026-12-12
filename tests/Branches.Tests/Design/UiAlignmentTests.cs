@@ -118,7 +118,7 @@ public sealed class UiAlignmentTests
             Aligned(Right(workspace), Right(terminal), "workspace and terminal trailing edge");
             DesignSnapshots.Save(window, "questions", FormattableString.Invariant($"aligned-empty-{compact}-{width}-{scale}.png"));
 
-            lists.SelectedIndex = 0;
+            lists.SelectedItem = Assert.Single(history.Lists);
             DesignSystemTests.Settle(window);
             var copy = editor.FindControl<Button>("CopyMarkdownButton")!;
             Assert.True(copy.IsEffectivelyVisible);

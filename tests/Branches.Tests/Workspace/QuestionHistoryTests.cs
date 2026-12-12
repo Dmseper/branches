@@ -224,16 +224,16 @@ public sealed class QuestionHistoryTests : IDisposable
             await Until(window, () => lists.IsEffectivelyVisible && VisibleNotes(editor).Length == 2);
             Assert.False(panel.IsVisible);
             Assert.Same(first, lists.SelectedItem);
-            ClickAt(Assert.IsType<ListBoxItem>(lists.ContainerFromIndex(0)));
+            ClickAt(Assert.IsType<ListBoxItem>(lists.ContainerFromItem(second)));
             await Until(window, () => history.Current == second && VisibleNotes(editor).Length == 1);
             var workspaceNote = Assert.Single(VisibleNotes(editor));
             Assert.Equal("Can this be configured?", workspaceNote.Text);
             workspaceNote.Focus();
             workspaceNote.SelectAll();
             window.KeyTextInput("Where is this configured?");
-            ClickAt(Assert.IsType<ListBoxItem>(lists.ContainerFromIndex(1)));
+            ClickAt(Assert.IsType<ListBoxItem>(lists.ContainerFromItem(first)));
             await Until(window, () => history.Current == first);
-            ClickAt(Assert.IsType<ListBoxItem>(lists.ContainerFromIndex(0)));
+            ClickAt(Assert.IsType<ListBoxItem>(lists.ContainerFromItem(second)));
             await Until(window, () => history.Current == second && VisibleNotes(editor) is [{ Text: "Where is this configured?" }]);
             DesignSnapshots.Save(window, "questions", $"workspace-{width}.png");
 
@@ -272,11 +272,11 @@ public sealed class QuestionHistoryTests : IDisposable
             await Until(window, () => vm.ShowWelcome);
             ClickAt(window.FindControl<ToggleButton>("QuestionsNavigationButton")!);
             var lists = window.FindControl<ListBox>("QuestionLists")!;
-            await Until(window, () => lists.ContainerFromIndex(0) is ListBoxItem);
+            await Until(window, () => lists.ContainerFromItem(history.Lists[0]) is ListBoxItem);
             Assert.False(vm.ShowWelcome);
             var editor = window.FindControl<QuestionsPanel>("QuestionsEditor")!;
             Assert.False(editor.FindControl<Button>("RetryListSaveButton")!.IsEffectivelyVisible);
-            ClickAt(Assert.IsType<ListBoxItem>(lists.ContainerFromIndex(0)));
+            ClickAt(Assert.IsType<ListBoxItem>(lists.ContainerFromItem(history.Lists[0])));
             await Until(window, () => VisibleNotes(editor).Length == 1);
             Assert.Same(history.Lists[0], history.Current);
             history.Current = null;
@@ -328,8 +328,8 @@ public sealed class QuestionHistoryTests : IDisposable
             var archiveTab = Assert.IsType<TabStripItem>(window.FindControl<TabStrip>("QuestionListTabs")!.Items[1]);
             ClickAt(archiveTab);
             var lists = window.FindControl<ListBox>("QuestionLists")!;
-            await Until(window, () => history.IsShowingArchive && lists.ContainerFromIndex(0) is ListBoxItem);
-            ClickAt(Assert.IsType<ListBoxItem>(lists.ContainerFromIndex(0)));
+            await Until(window, () => history.IsShowingArchive && lists.ContainerFromItem(archived) is ListBoxItem);
+            ClickAt(Assert.IsType<ListBoxItem>(lists.ContainerFromItem(archived)));
             var editor = window.FindControl<QuestionsPanel>("QuestionsEditor")!;
             await Until(window, () => VisibleNotes(editor) is [{ IsReadOnly: true }]);
             Assert.False(editor.FindControl<Button>("ListOptionsButton")!.IsEffectivelyVisible);
@@ -457,6 +457,153 @@ public sealed class QuestionHistoryTests : IDisposable
         Assert.Equal(id, list.Id);
         Assert.Equal(saved.Name, list.Name);
         Assert.Equal("question", Assert.Single(list.Items).Question);
+    }
+
+    [AvaloniaFact]
+    public async Task SidebarRevealsOlderListsAndTogglesWithKeyboard()
+    {
+        var history = new QuestionHistoryViewModel();
+        for (var index = 0; index < 6; index++)
+            history.Add(new QuestionItem("repo", [], $"code {index}"), true, _root);
+        var vm = new MainWindowViewModel(new FakeGitService(), new MemorySettingsService(new AppSettings { CloseToTray = false }));
+        var window = new MainWindow(vm, history);
+        window.Show();
+        try
+        {
+            await Until(window, () => vm.ShowWelcome);
+            ClickAt(window.FindControl<ToggleButton>("QuestionsNavigationButton")!);
+            var rows = window.FindControl<ListBox>("QuestionLists")!;
+            var more = Assert.Single(history.NavigationRows.OfType<MoreQuestionLists>());
+            await Until(window, () => rows.ContainerFromItem(more) is ListBoxItem);
+            ClickAt(rows.ContainerFromItem(more)!.GetVisualDescendants().OfType<Button>().Single());
+            var oldest = history.Lists[^1];
+            await Until(window, () => rows.ContainerFromItem(oldest) is ListBoxItem);
+            ClickAt(rows.ContainerFromItem(oldest)!);
+            Assert.Same(oldest, history.Current);
+            rows.SelectedIndex = 0;
+            rows.Focus();
+            window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+            await Until(window, () => rows.ItemCount == 1);
+            var header = Assert.Single(history.NavigationRows.OfType<QuestionGroup>());
+            Assert.False(header.Expanded);
+            Assert.Same(oldest, history.Current);
+            ClickAt(rows.ContainerFromItem(header)!.GetVisualDescendants().OfType<Button>().Single());
+            await Until(window, () => rows.ItemCount == 7);
+            Assert.Same(oldest, history.Current);
+            Assert.Same(oldest, rows.SelectedItem);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void ProjectGroupsKeepTheirIdentityAndRevealOlderLists()
+    {
+        var history = new QuestionHistoryViewModel();
+        var one = Path.Combine(_root, "one", "shop");
+        var two = Path.Combine(_root, "two", "shop");
+        history.SelectProject(one);
+        for (var i = 0; i < 7; i++)
+            history.Add(new QuestionItem("", [], "") { Question = $"Entry {i}" }, true);
+        var oldest = history.Lists[^1];
+        history.SelectProject(two);
+        history.Add(new QuestionItem("", [], "") { Question = "Another shop" }, true);
+        var groups = history.NavigationRows.OfType<QuestionGroup>().ToList();
+        Assert.Equal([two, one], groups.Select(group => group.Path));
+        Assert.NotEqual(groups[0].Label, groups[1].Label);
+        Assert.Equal(6, history.NavigationRows.OfType<QuestionListViewModel>().Count());
+        var more = Assert.Single(history.NavigationRows.OfType<MoreQuestionLists>());
+        history.ShowMore(more.Path);
+        Assert.Contains(oldest, history.NavigationRows);
+        history.ToggleGroup(groups[1]);
+        Assert.DoesNotContain(oldest, history.NavigationRows);
+        history.Current = oldest;
+        Assert.Contains(oldest, history.NavigationRows);
+        Assert.Equal(two, history.ProjectPath);
+        Assert.Equal(one, oldest.ProjectPath);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(760)]
+    [InlineData(1360)]
+    public async Task ProjectNoteStartsWithoutCodeAndCanIncludeCodeLater(int width)
+    {
+        var store = new QuestionHistoryStore(_root);
+        var history = new QuestionHistoryViewModel(store);
+        var project = Path.Combine(_root, "branches");
+        var vm = new MainWindowViewModel(new FakeGitService(), new MemorySettingsService(new AppSettings { CloseToTray = false }));
+        var window = new MainWindow(vm, history) { Width = width, Height = width == 760 ? 480 : 720 };
+        window.Show();
+        try
+        {
+            await Until(window, () => vm.ShowWelcome);
+            ClickAt(window.FindControl<ToggleButton>("QuestionsNavigationButton")!);
+            var editor = window.FindControl<QuestionsPanel>("QuestionsEditor")!;
+            var create = editor.FindControl<Button>("NewQuestionList")!;
+            history.SelectProject(project);
+            ClickAt(create);
+            await Until(window, () => VisibleNotes(editor) is [{ IsFocused: true }]);
+            Assert.Empty(store.Load());
+            history.Current = null;
+            Assert.Empty(history.Lists);
+            ClickAt(create);
+            await Until(window, () => VisibleNotes(editor) is [{ IsFocused: true }]);
+            window.KeyTextInput("Check release packages");
+            await Until(window, () => history.Current?.Name == "Check release packages");
+            var list = history.Current!;
+            var location = new QuestionLocation("scripts/package.py", "HEAD", "15");
+            editor.Add(new QuestionItem("branches", [location], "build_archive()") { Question = "Include the installer" }, false);
+            ClickAt(editor.FindControl<Button>("AddQuestionText")!);
+            await Until(window, () => VisibleNotes(editor) is [_, _, { IsFocused: true }]);
+            window.KeyTextInput("Check all six files");
+            history.Flush();
+            var reloaded = Assert.Single(new QuestionHistoryViewModel(store).Lists);
+            Assert.Equal(project, reloaded.ProjectPath);
+            Assert.Equal(3, reloaded.Items.Count);
+            Assert.Equal("Check all six files", reloaded.Items[2].Question);
+            Assert.Equal(list.Name, reloaded.Name);
+            Assert.DoesNotContain(_root, reloaded.ToMarkdown());
+            Assert.True(history.SetArchived(list, true));
+            Assert.True(history.SetArchived(list, false));
+            Assert.Equal(project, list.ProjectPath);
+            history.Add(new QuestionItem("nested", [location], "build_archive()"), true, Path.Combine(_root, "tools"));
+            history.Current = list;
+            await Until(window, () => VisibleNotes(editor).Length == 3);
+            DesignSystemTests.Settle(window);
+            DesignSnapshots.Save(window, "questions", $"project-notes-{width}.png");
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void PreviewKeepsSourceProjectAndLegacyListsCanBeAssigned()
+    {
+        var store = new QuestionHistoryStore(_root);
+        var history = new QuestionHistoryViewModel(store);
+        history.Add(new QuestionItem("nested", [], "code"), true);
+        var old = history.Current!;
+        Assert.Null(old.ProjectPath);
+        var source = Path.Combine(_root, "source");
+        var other = Path.Combine(_root, "other");
+        history.SelectProject(source);
+        var panel = new QuestionsPanel { Questions = history };
+        panel.CaptureProject(source);
+        history.SelectProject(other);
+        panel.Add(new QuestionItem("nested", [], "code"), true);
+        Assert.Equal(source, history.Current!.ProjectPath);
+        history.AssignToProject(old, other);
+        Assert.Equal(other, new QuestionHistoryViewModel(store).Lists.Single(list => list.Id == old.Id).ProjectPath);
+    }
+
+    [Fact]
+    public void TextAndCodeShareOneMarkdownListWithoutEmptyCodeBlocks()
+    {
+        var history = new QuestionHistoryViewModel();
+        history.Add(new QuestionItem("", [], "") { Question = "Plan the release" }, true);
+        history.Add(new QuestionItem("repo", [new QuestionLocation("a.cs", "HEAD", "4")], "return value;"), false);
+        var markdown = history.Current!.ToMarkdown();
+        Assert.Contains("Plan the release", markdown);
+        Assert.Contains("a.cs:4", markdown);
+        Assert.Equal(2, markdown.Split("```").Length - 1);
     }
 
     [Fact]

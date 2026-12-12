@@ -1,6 +1,12 @@
 {
   "questions": {
-    "title": "Notizen",
+    "title": "Notizen und Review",
+    "newList": "Neue Liste",
+    "addText": "Text hinzufügen",
+    "textNote": "Notiz",
+    "noProject": "Ohne Projekt",
+    "showMore": "Mehr anzeigen",
+    "assignProject": "Aktuellem Projekt zuordnen",
     "addSelection": "Zu Notizen hinzufügen",
     "addToNew": "Zu neuer Notizliste hinzufügen",
     "history": "Notizlisten",
@@ -22,7 +28,7 @@
     "updated": "Geändert {0}",
     "copyMarkdown": "Markdown kopieren",
     "saveMarkdown": ".md speichern",
-    "empty": "Noch keine Listen. Code auswählen, um eine zu erstellen.",
+    "empty": "Erstelle eine Liste oder markiere Code für eine Notiz.",
     "emptyList": "Diese Liste enthält noch keine Notizen.",
     "retrySave": "Erneut speichern",
     "exitFailed": "Änderungen an „{0}“ konnten nicht gespeichert werden. Zum Wiederholen oder Exportieren abbrechen. Alle ungespeicherten Listenänderungen verwerfen?",

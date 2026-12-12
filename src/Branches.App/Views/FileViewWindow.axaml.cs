@@ -14,6 +14,7 @@ public partial class FileViewWindow : Window
     private bool _closingAfterSave;
     private bool _handlingClose;
     public HorizontalScroll HScroll => Viewer.HScroll;
+    internal void CaptureProject(string? path) => Viewer.CaptureProject(path);
     internal QuestionHistoryViewModel Questions { get => Viewer.Questions; set => Viewer.Questions = value; }
     internal bool CanReuse => !HasPendingWorkingEdit;
     internal bool HasPendingWorkingEdit => _viewModel is { HasUnsavedEdits: true } or { IsSaving: true };

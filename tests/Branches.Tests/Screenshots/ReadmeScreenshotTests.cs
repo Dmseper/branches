@@ -83,11 +83,16 @@ public sealed class ReadmeScreenshotTests
         var previousLanguage = L.Language;
         try
         {
-            await CaptureAsync("en", "What happens when the minimum price exceeds the maximum?");
-            await CaptureAsync("ru", "Что произойдёт, если минимальная цена выше максимальной?");
-            await CaptureAsync("de", "Was passiert, wenn der Mindestpreis über dem Höchstpreis liegt?");
-            await CaptureAsync("es", "¿Qué pasa si el precio mínimo supera al máximo?");
-            await CaptureAsync("zh", "如果最低价高于最高价，会发生什么？");
+            await CaptureAsync("en", "What happens when the minimum price exceeds the maximum?",
+                "Review catalog filters", "Test both limits with the same price. Include products with no stock.", "Check the cart total", "Verify shipping rules");
+            await CaptureAsync("ru", "Что произойдёт, если минимальная цена выше максимальной?",
+                "Проверить фильтры каталога", "Проверить одинаковые границы цены. Добавить товары, которых нет в наличии.", "Сверить сумму корзины", "Проверить правила доставки");
+            await CaptureAsync("de", "Was passiert, wenn der Mindestpreis über dem Höchstpreis liegt?",
+                "Katalogfilter prüfen", "Gleiche Preisgrenzen testen. Auch ausverkaufte Produkte einbeziehen.", "Warenkorbsumme prüfen", "Versandregeln prüfen");
+            await CaptureAsync("es", "¿Qué pasa si el precio mínimo supera al máximo?",
+                "Revisar filtros del catálogo", "Probar límites de precio idénticos. Incluir productos agotados.", "Comprobar el total del carrito", "Revisar reglas de envío");
+            await CaptureAsync("zh", "如果最低价高于最高价，会发生什么？",
+                "检查商品筛选器", "测试最低价与最高价相同的情况。加入缺货商品。", "核对购物车总价", "检查配送规则");
         }
         finally
         {
@@ -96,7 +101,8 @@ public sealed class ReadmeScreenshotTests
         }
     }
 
-    private static async Task CaptureAsync(string language, string question)
+    private static async Task CaptureAsync(string language, string question, string title, string note,
+        string cart, string shipping)
     {
         var folder = language == "en" ? "readme" : Path.Combine("readme", language);
         L.SetLanguage(language);
@@ -141,7 +147,8 @@ public sealed class ReadmeScreenshotTests
         };
         settings.Favorites[repo] = ["Local:main"];
         var vm = new MainWindowViewModel(git, new MemorySettingsService(settings));
-        var window = new MainWindow(vm) { Width = 1500, Height = 700 };
+        var history = new QuestionHistoryViewModel();
+        var window = new MainWindow(vm, history) { Width = 1500, Height = 700 };
         try
         {
             window.Show();
@@ -162,7 +169,9 @@ public sealed class ReadmeScreenshotTests
 
             var diff = new DiffViewModel(git, repo, new DiffRequest(Hash(1), Files[0]),
                 $"{Hash(1)[..8]} · {commits[0].Subject}") { SideBySide = true };
-            var diffWindow = new DiffWindow(diff) { Width = 1560, Height = 436 };
+            history.Add(new QuestionItem("", [], "") { Question = shipping }, true, TestPaths.P(@"C:\Demo\northstar-delivery"));
+            history.Add(new QuestionItem("", [], "") { Question = cart }, true);
+            var diffWindow = new DiffWindow(diff) { Questions = history, Width = 1560, Height = 436 };
             try
             {
                 diffWindow.Show();
@@ -172,10 +181,18 @@ public sealed class ReadmeScreenshotTests
                 notes.Add(new QuestionItem("northstar-shop", [new QuestionLocation(Files[0].Path, Hash(1)[..8], "13–14")],
                     ".Where(p => p.Price >= options.MinPrice)\n.Where(p => p.Price <= options.MaxPrice)")
                     { Question = question }, createNew: true);
+                history.Current!.Name = title;
                 await SettleAsync(diffWindow);
                 DesignSnapshots.Save(diffWindow, folder, "diff.png");
             }
             finally { diffWindow.Close(); }
+
+            history.Add(new QuestionItem("", [], "") { Question = note }, false);
+            vm.ToggleLeftPanel(LeftPanelMode.Questions);
+            window.Width = 1100;
+            window.Height = 560;
+            await SettleAsync(window);
+            DesignSnapshots.Save(window, folder, "notes.png");
         }
         finally
         {

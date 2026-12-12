@@ -1,6 +1,12 @@
 {
   "questions": {
-    "title": "笔记",
+    "title": "笔记与评审",
+    "newList": "新建列表",
+    "addText": "添加文本",
+    "textNote": "笔记",
+    "noProject": "无项目",
+    "showMore": "显示更多",
+    "assignProject": "关联到当前项目",
     "addSelection": "添加到笔记",
     "addToNew": "添加到新笔记列表",
     "history": "笔记列表",
@@ -22,7 +28,7 @@
     "updated": "修改于 {0}",
     "copyMarkdown": "复制 Markdown",
     "saveMarkdown": "保存 .md",
-    "empty": "暂无列表。选择代码以创建列表。",
+    "empty": "新建列表或选中代码来添加笔记。",
     "emptyList": "此列表暂无笔记。",
     "retrySave": "重试保存",
     "exitFailed": "无法保存包括“{0}”在内的更改。取消后可重试或导出。放弃所有未保存的列表更改？",

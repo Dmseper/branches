@@ -14,13 +14,17 @@ Add a repository or its parent folder. In a project with several repositories, u
 
 In the fictional Northstar Shop project above, `main` is two commits ahead of `origin/main`. Select the top commit and open `ProductFilter.cs` in the file tree on the right. For a merge, choose the parent you want to compare against.
 
-## Review code and keep notes
+## Notes and Review
 
 The new filter checks both price limits. What if the minimum exceeds the maximum? Select lines 13–14 and add them to Notes. The excerpt keeps the path, revision and line numbers. Copy the list as Markdown or save it for a review.
 
 ![Two versions of ProductFilter.cs with a note on the price range](docs/screenshots/readme/diff.png)
 
 Switch between split and unified diffs, show whitespace or expand the entire file. You can also compare images. Edits to working files save automatically after a short pause.
+
+Start a list with **+** in **Notes and Review**. Write a project reminder, then attach a code excerpt or use **Add text** to continue. Lists stay together under their original project. Expand a folder to see the five most recent lists, then choose **Show more**. Older lists without a project can be assigned from their menu.
+
+![Two project folders and one list containing code and a free-text note](docs/screenshots/readme/notes.png)
 
 ## Prepare a commit
 

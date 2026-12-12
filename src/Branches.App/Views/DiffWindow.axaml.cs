@@ -50,6 +50,7 @@ public partial class DiffWindow : Window
 
     internal bool CanReuse => _viewModel is not { HasUnsavedEdits: true } and not { IsSaving: true } and not { IsGoingToProjectFile: true };
     internal bool HasPendingWorkingEdit => _viewModel is { HasUnsavedEdits: true } or { IsSaving: true };
+    internal void CaptureProject(string? path) => QuestionPreview.CaptureProject(path);
     internal QuestionHistoryViewModel Questions { get => QuestionPreview.Questions; set => QuestionPreview.Questions = value; }
     public HorizontalScroll HScroll { get; } = new();
     private ListBox ActiveList => _viewModel?.SideBySide != false ? SplitList : UnifiedList;

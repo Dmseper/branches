@@ -18,7 +18,7 @@ dotnet test tests/Branches.Tests/Branches.Tests.csproj -c Release --filter Fully
 Remove-Item Env:BRANCHES_SCREENSHOT_DIR
 ```
 
-Without the environment variable the test returns without writing files. Check all three views in each language for clipping, missing glyphs and legibility. English uses [readme/](screenshots/readme/). Russian, German, Spanish and Simplified Chinese use its `ru`, `de`, `es` and `zh` subdirectories. Keep the five root guides in sync. Only commit these README images from the screenshot suite.
+Without the environment variable the test returns without writing files. Check all four views in each language for clipping, missing glyphs and legibility. English uses [readme/](screenshots/readme/). Russian, German, Spanish and Simplified Chinese use its `ru`, `de`, `es` and `zh` subdirectories. Keep the five root guides in sync. Only commit these README images from the screenshot suite.
 
 ## Translations
 

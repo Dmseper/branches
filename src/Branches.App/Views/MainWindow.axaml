@@ -357,24 +357,43 @@
         <Border Classes="reveal" IsVisible="{Binding IsQuestionsMode}">
           <Grid x:Name="QuestionsNavigation" x:DataType="vm:QuestionHistoryViewModel" RowDefinitions="Auto,Auto,*"
                 RowSpacing="{StaticResource GapSmall}">
-            <TextBlock Text="{l:T questions.history}" FontWeight="SemiBold" FontSize="{StaticResource FontTitle}"
+            <TextBlock Text="{l:T questions.title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{l:T questions.title}" FontWeight="SemiBold" FontSize="{StaticResource FontTitle}"
                        LineHeight="{StaticResource LineTitle}" Margin="{DynamicResource QuestionSidebarHeadingMargin}" />
             <TabStrip Grid.Row="1" x:Name="QuestionListTabs" Classes="questionTabs sidebar" Margin="{StaticResource InsetHorizontalSmall}"
                       SelectedIndex="{Binding ListTab, Mode=TwoWay}">
               <TabStripItem Content="{l:T questions.active}" />
               <TabStripItem Content="{l:T questions.archive}" />
             </TabStrip>
-            <ListBox Grid.Row="2" x:Name="QuestionLists" ItemsSource="{Binding VisibleLists}" SelectedItem="{Binding Current, Mode=TwoWay}"
+            <ListBox Grid.Row="2" x:Name="QuestionLists" ItemsSource="{Binding NavigationRows}" SelectedItem="{Binding SelectedRow, Mode=OneWay}"
+                     SelectionChanged="QuestionSelectionChanged"
                      Background="Transparent" Padding="0" Margin="{StaticResource InsetHorizontalSmall}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      AutomationProperties.Name="{l:T questions.history}">
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:QuestionListViewModel">
-                  <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="{StaticResource GapIcon}">
-                    <Viewbox Classes="iconFrame">
-                      <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                        <Path Classes="ico" Data="{StaticResource IconFile}" />
-                      </Canvas>
-                    </Viewbox>
+              <ListBox.DataTemplates>
+                <DataTemplate DataType="vm:QuestionGroup">
+                  <Button Classes="flat" Click="ToggleQuestionGroup_Click" BorderThickness="0" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Stretch" Padding="0" ToolTip.Tip="{Binding Path}">
+                    <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="{StaticResource GapIcon}">
+                      <Viewbox Classes="iconFrame">
+                        <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                          <Path Classes="ico" IsVisible="{Binding Expanded}" Data="{StaticResource IconChevronDown}" />
+                          <Path Classes="ico" IsVisible="{Binding !Expanded}" Data="{StaticResource IconChevronRight}" />
+                        </Canvas>
+                      </Viewbox>
+                      <Viewbox Grid.Column="1" Classes="iconFrame">
+                        <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                          <Path Classes="ico" Data="{StaticResource IconFolder}" />
+                        </Canvas>
+                      </Viewbox>
+                      <TextBlock Grid.Column="2" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+                <DataTemplate DataType="vm:MoreQuestionLists">
+                  <Button Classes="flat" Content="{l:T questions.showMore}" Click="MoreQuestionLists_Click"
+                          Margin="{StaticResource NestedContentIndent}" Foreground="{StaticResource SecondaryTextBrush}" />
+                </DataTemplate>
+                <DataTemplate DataType="vm:QuestionListViewModel">
+                  <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="{StaticResource NestedContentIndent}" ColumnSpacing="{StaticResource GapIcon}">
                     <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
                     <TextBlock Grid.Column="2" Text="{Binding Items.Count}" Classes="caption" VerticalAlignment="Center"
@@ -390,7 +409,7 @@
                     </Button>
                   </Grid>
                 </DataTemplate>
-              </ListBox.ItemTemplate>
+              </ListBox.DataTemplates>
             </ListBox>
           </Grid>
         </Border>

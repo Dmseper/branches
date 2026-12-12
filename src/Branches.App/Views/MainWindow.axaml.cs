@@ -34,9 +34,11 @@ public partial class MainWindow : Window
         _viewModel = viewModel;
         _restartProcess = restartProcess;
         _filePreviews = new FilePreviewWindows(this, () => _viewModel.FileViewing) { Questions = questions ?? new() };
+        _filePreviews.Questions.SelectProject(viewModel.SelectedRepository?.Path);
         MainQuestions.Questions = _filePreviews.Questions;
         QuestionsEditor.Questions = _filePreviews.Questions;
         QuestionsNavigation.DataContext = _filePreviews.Questions;
+        QuestionLists.AddHandler(KeyDownEvent, OnQuestionRowKeyDown, RoutingStrategies.Tunnel);
         MainQuestions.PropertyChanged += (_, e) =>
         {
             if (e.Property != IsVisibleProperty) return;
@@ -58,6 +60,8 @@ public partial class MainWindow : Window
         RestartOperationToastTimer();
         viewModel.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(MainWindowViewModel.SelectedRepository))
+                _filePreviews.Questions.SelectProject(viewModel.SelectedRepository?.Path);
             if (e.PropertyName == nameof(MainWindowViewModel.HasUnpushedCommits)) CommitPanelView.HasUnpushedCommits = viewModel.HasUnpushedCommits;
             if (e.PropertyName == nameof(MainWindowViewModel.CanPushFromCommit)) CommitPanelView.CanPush = viewModel.CanPushFromCommit;
             if (e.PropertyName == nameof(MainWindowViewModel.FileViewing))
@@ -68,7 +72,11 @@ public partial class MainWindow : Window
             if (e.PropertyName is nameof(MainWindowViewModel.BranchesPanelVisible) or nameof(MainWindowViewModel.DetailsPanelVisible) or nameof(MainWindowViewModel.ShowCommitLog)) ApplyLayout();
             if (e.PropertyName == nameof(MainWindowViewModel.IsQuestionsMode))
             {
-                if (viewModel.IsQuestionsMode && MainQuestions.IsVisible) MainQuestions.Hide();
+                if (viewModel.IsQuestionsMode)
+                {
+                    if (MainQuestions.IsVisible) MainQuestions.Hide();
+                    _filePreviews.Questions.RefreshGroups(_filePreviews.Questions.Current);
+                }
                 ApplyTerminalLayout();
             }
         };
@@ -208,6 +216,41 @@ public partial class MainWindow : Window
     private void QuestionsTool_Click(object? sender, RoutedEventArgs e) => MainQuestions.Toggle();
 
     private void QuestionsNavigation_Click(object? sender, RoutedEventArgs e) => _viewModel.ToggleLeftPanel(LeftPanelMode.Questions);
+
+    private void OnQuestionRowKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyModifiers != KeyModifiers.None || e.Source is Button) return;
+        var history = _filePreviews.Questions;
+        switch (QuestionLists.SelectedItem)
+        {
+            case QuestionGroup group when e.Key is Key.Enter or Key.Space ||
+                e.Key == (group.Expanded ? Key.Left : Key.Right):
+                history.ToggleGroup(group);
+                break;
+            case MoreQuestionLists more when e.Key is Key.Enter or Key.Space:
+                history.ShowMore(more.Path);
+                break;
+            default:
+                return;
+        }
+        e.Handled = true;
+    }
+
+    private void QuestionSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListBox { SelectedItem: QuestionListViewModel list })
+            _filePreviews.Questions.Current = list;
+    }
+
+    private void ToggleQuestionGroup_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: QuestionGroup group }) _filePreviews.Questions.ToggleGroup(group);
+    }
+
+    private void MoreQuestionLists_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: MoreQuestionLists more }) _filePreviews.Questions.ShowMore(more.Path);
+    }
 
     private void QuestionRowOptions_Click(object? sender, RoutedEventArgs e)
     {

@@ -97,7 +97,9 @@ public partial class FileContentView
                 {
                     if (TopLevel.GetTopLevel(this) is not Window owner) return;
                     flyout.Hide();
-                    new DiffWindow(diff) { Questions = Questions }.Show(owner);
+                    var window = new DiffWindow(diff) { Questions = Questions };
+                    window.CaptureProject(QuestionPanel.SourceProject);
+                    window.Show(owner);
                 };
                 content.Children.Add(action);
             }

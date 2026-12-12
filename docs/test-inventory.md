@@ -44,7 +44,7 @@
 
 <!-- generated test inventory -->
 
-Срез на 2026-12-12. Методов — **1291**, файлов с тестами — **137**. Случаев в полном прогоне Linux — **2238**, из них Core — **1896**, UiAudit — **342**.
+Срез на 2026-12-12. Методов — **1296**, файлов с тестами — **137**. Случаев в полном прогоне Linux — **2244**, из них Core — **1902**, UiAudit — **342**.
 
 ### Branches
 
@@ -1397,7 +1397,7 @@
 
 ### Workspace
 
-Методов — 54, случаев Core — 67, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Workspace)
+Методов — 59, случаев Core — 73, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Workspace)
 
 | Класс | Метод | Core | UiAudit | Пропуск |
 |---|---|---:|---:|---:|
@@ -1454,4 +1454,9 @@
 | QuestionHistoryTests | [FailedSaveKeepsTheListEditableAndCanBeRetriedFromThePanel](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L389) | 1 | — | — |
 | QuestionHistoryTests | [MarkdownCanBeWrittenToANonSeekableDestination](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L422) | 1 | — | — |
 | QuestionHistoryTests | [ListsSavedBeforeArchivingWasAddedLoadAsActive](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L440) | 1 | — | — |
-| QuestionHistoryTests | [MarkdownKeepsCodeFencesAndSeparateLineRanges](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L463) | 1 | — | — |
+| QuestionHistoryTests | [SidebarRevealsOlderListsAndTogglesWithKeyboard](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L463) | 1 | — | — |
+| QuestionHistoryTests | [ProjectGroupsKeepTheirIdentityAndRevealOlderLists](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L499) | 1 | — | — |
+| QuestionHistoryTests | [ProjectNoteStartsWithoutCodeAndCanIncludeCodeLater](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L528) | 2 | — | — |
+| QuestionHistoryTests | [PreviewKeepsSourceProjectAndLegacyListsCanBeAssigned](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L578) | 1 | — | — |
+| QuestionHistoryTests | [TextAndCodeShareOneMarkdownListWithoutEmptyCodeBlocks](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L598) | 1 | — | — |
+| QuestionHistoryTests | [MarkdownKeepsCodeFencesAndSeparateLineRanges](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L610) | 1 | — | — |

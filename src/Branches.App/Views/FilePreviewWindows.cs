@@ -19,11 +19,13 @@ public sealed class FilePreviewWindows(Window owner, Func<FileViewingSettings> p
     {
         if (!preferences().OpenFilesInNewWindow && _diff is { CanReuse: true } existing)
         {
+            existing.CaptureProject(Questions.ProjectPath);
             _ = existing.ReplaceFileAsync(viewModel);
             Reveal(existing);
             return existing;
         }
         var window = new DiffWindow(viewModel) { Questions = Questions };
+        window.CaptureProject(Questions.ProjectPath);
         _diff = window;
         window.Closed += (_, _) => { if (ReferenceEquals(_diff, window)) _diff = null; };
         window.Show(owner);
@@ -34,11 +36,13 @@ public sealed class FilePreviewWindows(Window owner, Func<FileViewingSettings> p
     {
         if (!forceNewWindow && !preferences().OpenFilesInNewWindow && _file is { CanReuse: true } existing)
         {
+            existing.CaptureProject(Questions.ProjectPath);
             _ = existing.ReplaceFileAsync(viewModel);
             Reveal(existing);
             return existing;
         }
         var window = new FileViewWindow(viewModel) { Questions = Questions };
+        window.CaptureProject(Questions.ProjectPath);
         if (!forceNewWindow)
         {
             _file = window;

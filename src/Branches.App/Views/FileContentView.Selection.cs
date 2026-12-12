@@ -16,6 +16,7 @@ public partial class FileContentView
         _sharedQuestionPanel = panel;
         QuestionsButton.IsVisible = false;
     }
+    internal void CaptureProject(string? path) => QuestionPanel.CaptureProject(path);
     internal QuestionHistoryViewModel Questions { get => QuestionPanel.Questions; set => QuestionPanel.Questions = value; }
 
     private void InitializeTextSelection()

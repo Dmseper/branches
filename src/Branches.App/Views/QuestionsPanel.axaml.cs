@@ -13,7 +13,7 @@ using Branches.App.ViewModels;
 
 namespace Branches.App.Views;
 
-internal sealed record QuestionListMenuTarget(QuestionListViewModel List, bool IsCurrent);
+internal sealed record QuestionListMenuTarget(QuestionListViewModel List, bool IsCurrent, bool CanAssign);
 
 public partial class QuestionsPanel : UserControl
 {
@@ -56,9 +56,45 @@ public partial class QuestionsPanel : UserControl
         set => DataContext = value;
     }
 
+    private string? _sourceProject;
+    private bool _isPreview;
+    internal string? SourceProject => _isPreview ? _sourceProject : Questions.ProjectPath;
+
+    internal void CaptureProject(string? path)
+    {
+        _sourceProject = path;
+        _isPreview = true;
+    }
+
+    private void NewList_Click(object? sender, RoutedEventArgs e) => StartText(true);
+    private void AddText_Click(object? sender, RoutedEventArgs e) => StartText(false);
+
+    private void StartText(bool createNew)
+    {
+        if (Questions.Current is not { IsArchived: false } list || (createNew && !list.IsDraft)
+            || list.Items.LastOrDefault()?.IsBlank != true)
+            Questions.Add(new QuestionItem("", [], ""), createNew, SourceProject);
+        ShowStatus(null);
+        Dispatcher.UIThread.Post(() =>
+        {
+            QuestionScroll.ScrollToEnd();
+            var editor = QuestionScroll.GetVisualDescendants().OfType<TextBox>().LastOrDefault();
+            editor?.Focus();
+            editor?.BringIntoView();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void AssignProject_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control { DataContext: QuestionListMenuTarget target } || Questions.ProjectPath is not { } path) return;
+        _listOptions?.Hide();
+        Questions.AssignToProject(target.List, path);
+        if (target.List.SaveFailed) ShowStatus(L.T("questions.historySaveFailed"), error: true);
+    }
+
     internal void Add(QuestionItem item, bool createNew)
     {
-        Questions.Add(item, createNew);
+        Questions.Add(item, createNew, SourceProject);
         ShowStatus(null);
         SetOpen(true);
         Dispatcher.UIThread.Post(QuestionScroll.ScrollToEnd, DispatcherPriority.Loaded);
@@ -100,7 +136,8 @@ public partial class QuestionsPanel : UserControl
         var flyout = _listOptions ??= (Flyout)Resources["QuestionListOptions"]!;
         flyout.Hide();
         if (flyout.Content is Control content)
-            content.DataContext = new QuestionListMenuTarget(list, ReferenceEquals(Questions.Current, list));
+            content.DataContext = new QuestionListMenuTarget(list, ReferenceEquals(Questions.Current, list),
+                !list.IsArchived && Questions.ProjectPath is { } path && !PathUtil.Comparer.Equals(path, list.ProjectPath));
         flyout.ShowAt(anchor);
     }
 
@@ -151,7 +188,8 @@ public partial class QuestionsPanel : UserControl
     private void Remove_Click(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: QuestionItem item }) return;
-        if (Questions.Current is { IsArchived: false } list) list.Remove(item);
+        if (Questions.Current is { IsDraft: true }) Questions.Current = null;
+        else if (Questions.Current is { IsArchived: false } list) list.Remove(item);
         ShowStatus(null);
     }
 

@@ -41,6 +41,8 @@ public sealed partial class QuestionItem(string repository, IReadOnlyList<Questi
     public string Repository { get; } = repository;
     public IReadOnlyList<QuestionLocation> Locations { get; } = locations;
     public string Excerpt { get; } = excerpt;
+    public bool HasCode => Locations.Count != 0 || Excerpt.Length > 0;
+    internal bool IsBlank => !HasCode && string.IsNullOrWhiteSpace(Question);
 
     [ObservableProperty]
     private string question = "";
@@ -51,10 +53,17 @@ public sealed partial class QuestionListViewModel : ObservableObject
     private readonly ObservableCollection<QuestionItem> _items = [];
     private readonly QuestionHistoryStore? _store;
     private string? _revision;
+    private bool _suggestName;
+    private bool _applyingSuggestion;
+    internal bool IsDraft => _revision is null && _suggestName && _items.All(item => item.IsBlank);
+    public string? ProjectPath { get; private set; }
+    public string ProjectName { get; private set; }
+    public string PickerLabel => $"{ProjectName} · {Name}";
     private DispatcherTimer? _noteSave;
     private bool _dirty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PickerLabel))]
     private string name;
 
     [ObservableProperty]
@@ -69,6 +78,8 @@ public sealed partial class QuestionListViewModel : ObservableObject
         _store = store;
         Id = record.Id;
         _revision = record.Revision;
+        ProjectPath = record.ProjectPath;
+        ProjectName = record.ProjectName ?? QuestionHistoryViewModel.ProjectLabel(ProjectPath);
         name = record.Name;
         CreatedAt = record.CreatedAt;
         updatedAt = record.UpdatedAt;
@@ -86,9 +97,27 @@ public sealed partial class QuestionListViewModel : ObservableObject
     public ReadOnlyObservableCollection<QuestionItem> Items { get; }
     public bool HasItems => _items.Count != 0;
 
+    internal void AssignProject(string path)
+    {
+        ProjectPath = path;
+        ProjectName = QuestionHistoryViewModel.ProjectLabel(path);
+        OnPropertyChanged(nameof(ProjectPath));
+        OnPropertyChanged(nameof(ProjectName));
+        OnPropertyChanged(nameof(PickerLabel));
+        SaveChange();
+    }
+
     internal void Add(QuestionItem item)
     {
+        if (_items.Count == 0 && !item.HasCode && _revision is null) _suggestName = true;
+        if (_items.LastOrDefault() is { IsBlank: true } blank)
+        {
+            blank.PropertyChanged -= ItemChanged;
+            _items.Remove(blank);
+        }
+        if (_items.Count == 0 && item.HasCode) _suggestName = false;
         AddItem(item);
+        if (item.IsBlank) return;
         SaveChange();
     }
 
@@ -107,12 +136,28 @@ public sealed partial class QuestionListViewModel : ObservableObject
         SaveChange();
     }
 
-    partial void OnNameChanged(string value) => SaveChange();
+    partial void OnNameChanged(string value)
+    {
+        if (_applyingSuggestion) return;
+        _suggestName = false;
+        SaveChange();
+    }
+
+    private void SuggestName()
+    {
+        if (!_suggestName || _items.Count == 0) return;
+        var line = _items[0].Question.Trim().Split(['\r', '\n'], 2)[0].Trim();
+        if (line.Length == 0) return;
+        var text = new StringInfo(line);
+        _applyingSuggestion = true;
+        try { Name = text.LengthInTextElements > 72 ? text.SubstringByTextElements(0, 72) : line; }
+        finally { _applyingSuggestion = false; }
+    }
 
     private void ItemChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         MarkChanged();
-        if (_store is null) return;
+        if (_store is null && !_suggestName) return;
         if (_noteSave is null)
         {
             _noteSave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
@@ -137,13 +182,16 @@ public sealed partial class QuestionListViewModel : ObservableObject
     internal void Flush()
     {
         _noteSave?.Stop();
-        if (!_dirty || _store is not { } store) return;
+        if (!_dirty || IsDraft) return;
+        SuggestName();
+        if (_store is not { } store) return;
         SaveFailed = !store.Save(Snapshot(IsArchived, UpdatedAt), ref _revision);
         _dirty = SaveFailed;
     }
 
     internal bool TrySetArchived(bool archived)
     {
+        SuggestName();
         var updated = DateTimeOffset.UtcNow;
         if (_store?.Save(Snapshot(archived, updated), ref _revision) == false) return false;
         _noteSave?.Stop();
@@ -164,19 +212,21 @@ public sealed partial class QuestionListViewModel : ObservableObject
     }
 
     private QuestionListRecord Snapshot(bool archived, DateTimeOffset updated) => new(Id, Name, CreatedAt, updated,
-        _items.Select(item => new QuestionRecord(item.Repository, item.Locations, item.Excerpt, item.Question)).ToArray(), archived);
+        _items.Where(item => !item.IsBlank).Select(item => new QuestionRecord(item.Repository, item.Locations, item.Excerpt, item.Question)).ToArray(), archived, ProjectPath, ProjectPath is null ? null : ProjectName);
 
     internal string ToMarkdown()
     {
         var markdown = new StringBuilder().Append("# ").Append(Name.Replace("\r", " ").Replace("\n", " ")).Append('\n');
-        for (var i = 0; i < Items.Count; i++)
+        if (ProjectPath is not null) markdown.Append('\n').Append(InlineCode(ProjectName)).Append('\n');
+        var number = 0;
+        foreach (var item in Items.Where(item => !item.IsBlank))
         {
-            var item = Items[i];
-            markdown.Append("\n## ").Append(i + 1).Append("\n\n");
+            markdown.Append("\n## ").Append(++number).Append("\n\n");
             if (!string.IsNullOrWhiteSpace(item.Question)) markdown.Append(item.Question.Trim()).Append("\n\n");
             foreach (var location in item.Locations)
                 markdown.Append("- ").Append(InlineCode(item.Repository)).Append(" · ").Append(InlineCode(location.Reference))
                     .Append(" · ").Append(InlineCode(location.Revision)).Append('\n');
+            if (!item.HasCode) continue;
             var fence = Backticks(item.Excerpt, minimum: 3);
             markdown.Append('\n').Append(fence).Append('\n').Append(item.Excerpt).Append('\n').Append(fence).Append('\n');
         }
@@ -212,7 +262,7 @@ public sealed partial class QuestionHistoryViewModel : ObservableObject
     private readonly ObservableCollection<QuestionListViewModel> _archive = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasCurrent))]
+    [NotifyPropertyChangedFor(nameof(HasCurrent), nameof(SelectedRow))]
     private QuestionListViewModel? current;
 
     [ObservableProperty]
@@ -226,6 +276,7 @@ public sealed partial class QuestionHistoryViewModel : ObservableObject
             (record.IsArchived ? _archive : _lists).Add(new QuestionListViewModel(record, store));
         Lists = new(_lists);
         ArchivedLists = new(_archive);
+        RefreshGroups();
     }
 
     public ReadOnlyObservableCollection<QuestionListViewModel> Lists { get; }
@@ -239,7 +290,19 @@ public sealed partial class QuestionHistoryViewModel : ObservableObject
     public string EmptyMessage => IsShowingArchive ? L.T("questions.archiveEmpty") : L.T("questions.empty");
 
     partial void OnCurrentChanging(QuestionListViewModel? value) => Current?.Flush();
+
+    partial void OnCurrentChanged(QuestionListViewModel? oldValue, QuestionListViewModel? newValue)
+    {
+        if (oldValue?.IsDraft == true)
+        {
+            _lists.Remove(oldValue);
+            OnPropertyChanged(nameof(HasVisibleLists));
+        }
+        if (oldValue?.IsDraft == true || (newValue is not null && !NavigationRows.Contains(newValue)))
+            RefreshGroups(reveal: newValue);
+    }
     partial void OnListTabChanging(int value) => Current = null;
+    partial void OnListTabChanged(int value) => RefreshGroups();
 
     internal QuestionListViewModel? Flush()
     {
@@ -252,7 +315,7 @@ public sealed partial class QuestionHistoryViewModel : ObservableObject
     {
         var source = archived ? _lists : _archive;
         var destination = archived ? _archive : _lists;
-        if (!source.Contains(list) || !list.TrySetArchived(archived)) return false;
+        if (list.IsDraft || !source.Contains(list) || !list.TrySetArchived(archived)) return false;
 
         var wasCurrent = ReferenceEquals(Current, list);
         if (wasCurrent) Current = null;
@@ -280,11 +343,14 @@ public sealed partial class QuestionHistoryViewModel : ObservableObject
 
     private void UpdateScope()
     {
+        RefreshGroups();
         OnPropertyChanged(nameof(HasVisibleLists));
         OnPropertyChanged(nameof(ShowScopeTabs));
     }
 
-    internal void Add(QuestionItem item, bool createNew)
+    internal void Add(QuestionItem item, bool createNew) => Add(item, createNew, ProjectPath);
+
+    internal void Add(QuestionItem item, bool createNew, string? sourceProject)
     {
         var list = Current;
         if (createNew || list is null || list.IsArchived)
@@ -294,10 +360,12 @@ public sealed partial class QuestionHistoryViewModel : ObservableObject
             var number = Lists.Count + ArchivedLists.Count + 1;
             var name = L.T("questions.defaultName", number);
             while (_lists.Concat(_archive).Any(existing => existing.Name == name)) name = L.T("questions.defaultName", ++number);
-            list = new(new QuestionListRecord(Guid.NewGuid(), name, now, now, []), _store);
+            list = new(new QuestionListRecord(Guid.NewGuid(), name, now, now, [], ProjectPath: sourceProject), _store);
+            list.Add(item);
             _lists.Insert(0, list);
             UpdateScope();
             Current = list;
+            return;
         }
         list.Add(item);
     }
