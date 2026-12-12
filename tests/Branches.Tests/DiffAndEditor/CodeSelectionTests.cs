@@ -76,6 +76,11 @@ public sealed class CodeSelectionTests
             window.MouseMove(below, RawInputModifiers.LeftMouseButton);
             await Until(() => scroll.Offset.Y > 40, window);
 
+            // Leave the auto-scroll zone before measuring the target row, keeping the drag active.
+            var middle = viewport.TranslatePoint(new Rect(viewport.Bounds.Size).Center, window)!.Value;
+            window.MouseMove(middle, RawInputModifiers.LeftMouseButton);
+            DesignSystemTests.Settle(window);
+
             var target = list.GetRealizedContainers().OfType<ListBoxItem>()
                 .Single(row => row.TranslatePoint(new Point(0, row.Bounds.Height / 2), viewport) is { Y: >= 80 and < 100 });
             var index = list.IndexFromContainer(target);

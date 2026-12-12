@@ -4,27 +4,23 @@ The [test inventory](test-inventory.md) groups every xUnit test method by featur
 
 ```mermaid
 flowchart TD
-    PR[Pull request] --> DIFF{Touches UI inputs or the test suite?}
-    DIFF -->|No| CORE[Core suite on Windows, Linux and macOS]
-    DIFF -->|Yes or unknown| FULL[Core suite and full UI audit on all three platforms]
-    MAIN[Push to main or manual CI run] --> FULL
-    TAG[Release tag] --> FULL
-    CORE --> PACKAGE[Package builds after tests pass]
-    FULL --> PNG[Check and upload the screenshot matrix]
-    PNG --> PACKAGE
+    CI[PR, main, tag or manual run] --> CORE[Core suite on Windows, Linux and macOS]
+    CORE --> PACKAGE[Build packages]
     PACKAGE -->|Release tag| RELEASE[Publish release]
+    LOCAL[Local UI audit] --> MATRIX[UI scenarios and screenshots]
+    MATRIX --> CHECK[Validate the screenshot matrix]
 ```
 
 The **core suite** covers unit tests, real Git operations, filesystem and recovery regressions, and headless UI interactions. Six main-window smoke cases exercise all three left-panel modes in normal and compact density at 760×480, with all five languages represented across the cases. Platform-specific tests run where their prerequisites are available.
 
-The **full UI audit** adds the remaining main-window combinations, the component and view matrices, and screenshot-only scenarios. CI runs it for pull requests that change application code outside the Git implementation, the test suite, design rules, or the test workflow and its inputs. If the pull request diff is unavailable, CI runs the full audit. Pushes to `main`, release tags, and manual CI runs always use the full suite. The release requires the screenshot inventory and the package builds to pass.
+## Local UI audit
 
-Use the core filter for the usual local run. An unfiltered run exercises both suites. Set `BRANCHES_SCREENSHOT_DIR` to capture images and run the artifact checker from the repository root.
+Run `python3 scripts/test-ui.py` from the repository root after changing views, layout, localization or design tokens. On Windows, use `py -3 scripts/test-ui.py`. The command runs the **UiAudit** cases and the six core main-window scenarios needed to complete the screenshot matrix. It saves screenshots and `ui.trx` under a fresh `artifacts/ui-audit/run-*` directory, then checks the required PNG files and their signatures. Inspect the affected views visually. Use `--no-restore` if dependencies are already restored.
+
+GitHub Actions runs the following **core** command on each OS. Packaging starts after all three jobs pass. The full screenshot matrix runs locally. An unfiltered test run still exercises both suites.
 
 ```sh
 dotnet test Branches.sln --configuration Release --filter 'TestTier!=UiAudit'
-BRANCHES_SCREENSHOT_DIR="$PWD/artifacts/ui-audit" dotnet test Branches.sln --configuration Release
-python scripts/check-ui-artifacts.py artifacts/ui-audit
 ```
 
 For a focused run, filter by the test class or method under change. Use the [performance fixture](maintenance.md#performance-testing) for scale and latency checks. Use a real desktop, Windows with WSL, or the packaged app for behavior that headless tests and hosted runners cannot exercise. See the [design system](design/design-system.md#regression-protection) for the visual checks.

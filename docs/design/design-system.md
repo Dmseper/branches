@@ -140,18 +140,13 @@ The automated matrix covers each view at both densities. Fixed-size windows use 
 Resizable windows and hosted controls also run at their minimum test size. Shared components cover
 6 accents, 2 densities and 4 scales, and the main window covers 5 sizes, 5 languages, 2 densities and 3 left-panel modes.
 Screenshots complement geometry assertions.
-The [testing guide](../testing.md) describes when CI runs the full matrix. In that run, CI verifies the matrix against the current view list with `scripts/check-ui-artifacts.py` and stores the screenshots separately for each operating system.
+The [local UI audit](../testing.md#local-ui-audit) checks the matrix against the current view list and writes each run to its own directory. CI keeps the focused interaction and layout tests.
 
 `UiAlignmentTests` checks navigation axes, panel edges, splitters, dialog insets, focus geometry, and commit-message history.
 `TerminalUiTests` checks terminal alignment and split layout; `DesignMenuTests` and `ContextMenuInteractionTests`
 check popup geometry, action targets, and selection preservation.
 
-To generate the matrix, set `BRANCHES_SCREENSHOT_DIR` to `artifacts/ui-audit` and run these commands from the repository root:
-
-```text
-dotnet test Branches.sln --configuration Release
-python scripts/check-ui-artifacts.py artifacts/ui-audit
-```
+Run `python3 scripts/test-ui.py` from the repository root to generate and check the matrix.
 
 Generated screenshots are verification artifacts, not checked-in baselines. Keep only the localized README images
 in `docs/screenshots/readme/`; regenerate them through `ReadmeScreenshotTests` as described in the [maintenance guide](../maintenance.md#readme-screenshots).

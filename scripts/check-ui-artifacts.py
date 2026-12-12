@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Require the complete design matrix in CI; zero screenshots must never look like a successful audit."""
+"""Require the complete design matrix for a local UI audit; zero screenshots must never look like a successful audit."""
 from pathlib import Path
 import argparse
 import itertools

@@ -32,7 +32,7 @@
 |---|---|---|
 | Установка и первый запуск из пакета | CI собирает установщик Windows, AppImage и пакеты macOS. | В CI нет шага установки, запуска установленного приложения и удаления на чистой системе. [Workflow](../.github/workflows/ci.yml) |
 | Трей Windows и повторный запуск | Тест настроек проверяет сохранение и миграцию `CloseToTray`. | Действия через нативную иконку трея и возврат окна при запуске второго процесса требуют проверки на рабочем столе Windows. [Настройки](../tests/Branches.Tests/Settings/JsonSettingsServiceTests.cs) · [Обработчик трея](../src/Branches.App/App.axaml.cs) |
-| Изменение внешнего вида | Headless-тесты проверяют геометрию, контраст и взаимодействия. CI проверяет наличие и сигнатуру 302 обязательных PNG. | Автоматического сравнения всей матрицы с эталонными изображениями нет. Визуальное изменение, которое сохраняет проверяемые размеры и контраст, может пройти. [Проверка артефактов](../scripts/check-ui-artifacts.py) |
+| Изменение внешнего вида | Headless-тесты проверяют геометрию, контраст и взаимодействия. Локальный запуск `python3 scripts/test-ui.py` проверяет наличие и сигнатуру 302 обязательных PNG. | Автоматического сравнения всей матрицы с эталонными изображениями нет. Визуальное изменение, которое сохраняет проверяемые размеры и контраст, может пройти. [Проверка артефактов](../scripts/check-ui-artifacts.py) |
 | Реальная интеграция WSL | Есть тесты Git внутри дистрибутива, сетевых путей и выбора репозитория. | Локальный Linux-прогон пропускает сценарии Windows/WSL. Для их выполнения нужны Windows и доступный дистрибутив. [Условия запуска](../tests/Branches.Tests/Platform/WslTests.cs) |
 | Нагрузка и внешние данные | Два нагрузочных теста читают репозиторий из `BRANCHES_PERF_REPO`. Для изображения и внешнего репозитория есть отдельные проверки. | Без большого репозитория нагрузочные тесты получают `Skipped`. Без `BRANCHES_IMAGE_BENCHMARK` или `BRANCHES_REAL_REPO` соответствующие методы завершаются досрочно и могут значиться как прошедшие. [Нагрузка](../tests/Branches.Tests/Performance/PerformanceTests.cs) · [Изображения](../tests/Branches.Tests/Images/ImagePerformanceTests.cs) · [Реальный репозиторий](../tests/Branches.Tests/Repositories/RealRepositoryTests.cs) |
 
@@ -496,10 +496,10 @@
 | CodeEditorInputTests | [SavingAgainUsesTheLastSavedBytesAndProtectsExternalChanges](../tests/Branches.Tests/DiffAndEditor/CodeEditorInputTests.cs#L239) | 1 | — | — |
 | CodeSelectionTests | [FilePreview_CopiesPartialLinesAndOriginalWhitespace](../tests/Branches.Tests/DiffAndEditor/CodeSelectionTests.cs#L27) | 2 | — | — |
 | CodeSelectionTests | [FilePreview_AutoScrollKeepsTheSelectionAcrossVirtualizedRows](../tests/Branches.Tests/DiffAndEditor/CodeSelectionTests.cs#L60) | 1 | — | — |
-| CodeSelectionTests | [Diff_CopiesCodeRowsWithoutHeadersOrMissingCells](../tests/Branches.Tests/DiffAndEditor/CodeSelectionTests.cs#L96) | 2 | — | — |
-| CodeSelectionTests | [IgnoringWhitespace_SplitDiffCopiesOriginalContextFromEachSide](../tests/Branches.Tests/DiffAndEditor/CodeSelectionTests.cs#L138) | 2 | — | — |
-| CodeSelectionTests | [IgnoringWhitespace_DraftDiffUsesOriginalContextInBothColumns](../tests/Branches.Tests/DiffAndEditor/CodeSelectionTests.cs#L187) | 1 | — | — |
-| CodeSelectionTests | [SplitDiff_DragBeyondColumnScrollsAndCopiesNewlyRevealedTextFromThatColumn](../tests/Branches.Tests/DiffAndEditor/CodeSelectionTests.cs#L198) | 1 | — | — |
+| CodeSelectionTests | [Diff_CopiesCodeRowsWithoutHeadersOrMissingCells](../tests/Branches.Tests/DiffAndEditor/CodeSelectionTests.cs#L101) | 2 | — | — |
+| CodeSelectionTests | [IgnoringWhitespace_SplitDiffCopiesOriginalContextFromEachSide](../tests/Branches.Tests/DiffAndEditor/CodeSelectionTests.cs#L143) | 2 | — | — |
+| CodeSelectionTests | [IgnoringWhitespace_DraftDiffUsesOriginalContextInBothColumns](../tests/Branches.Tests/DiffAndEditor/CodeSelectionTests.cs#L192) | 1 | — | — |
+| CodeSelectionTests | [SplitDiff_DragBeyondColumnScrollsAndCopiesNewlyRevealedTextFromThatColumn](../tests/Branches.Tests/DiffAndEditor/CodeSelectionTests.cs#L203) | 1 | — | — |
 | CommitDetailsParserTests | [Fields_AreParsed](../tests/Branches.Tests/DiffAndEditor/ChangeParsersTests.cs#L102) | 1 | — | — |
 | CommitDetailsParserTests | [MergeCommit_HasSeveralParents](../tests/Branches.Tests/DiffAndEditor/ChangeParsersTests.cs#L119) | 1 | — | — |
 | CommitDetailsParserTests | [RootCommit_HasNoParents](../tests/Branches.Tests/DiffAndEditor/ChangeParsersTests.cs#L129) | 1 | — | — |
