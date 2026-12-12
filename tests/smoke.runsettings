@@ -1,0 +1,6 @@
+<RunSettings>
+  <RunConfiguration>
+    <TreatNoTestsAsError>true</TreatNoTestsAsError>
+    <TestCaseFilter>TestTier!=UiAudit&amp;(FullyQualifiedName~.PlatformTests.|FullyQualifiedName~.TerminalTests.|FullyQualifiedName~.MacWorkingTreeMetadataTests.|FullyQualifiedName~.WorkingFileCrashRecoveryTests.|FullyQualifiedName~.RepositoryLocationTests.|FullyQualifiedName~.KeyBindingMapTests.|FullyQualifiedName~.TranslationTableTests.|FullyQualifiedName~.GraphLayoutTests.|FullyQualifiedName~.LogParserTests.|FullyQualifiedName~.UnifiedDiffParserTests.|FullyQualifiedName~.DesignScenarioTests.|FullyQualifiedName~.CodeSelectionTests.|FullyQualifiedName~.QuestionHistoryTests.|FullyQualifiedName~.GitServiceIntegrationTests.CreateRenameCheckoutAndDelete_LocalBranches|FullyQualifiedName~.GitServiceIntegrationTests.CheckoutWithConflictingChanges_FailsWithoutLosingWork|FullyQualifiedName~.CommitChangesIntegrationTests.Diff_OfAModifiedFile_HasHunksWithNumbers|FullyQualifiedName~.CommitChangesIntegrationTests.UnicodeAndSpacesInPaths_SurviveWithoutEscaping|FullyQualifiedName~.StashPanelTests.StashAll_IsListed_FilesAreShown_AndPopRestoresThem)</TestCaseFilter>
+  </RunConfiguration>
+</RunSettings>

@@ -4,9 +4,11 @@ The [test inventory](test-inventory.md) groups every xUnit test method by featur
 
 ```mermaid
 flowchart TD
-    CI[PR, main, tag or manual run] --> CORE[Core suite on Windows, Linux and macOS]
-    CORE --> PACKAGE[Build packages]
-    PACKAGE -->|Release tag| RELEASE[Publish release]
+    CI[PR, main, tag or manual run] --> SMOKE[Smoke tests on Windows, Linux and macOS]
+    MANUAL[Manual run with full_core enabled] --> CORE[Core suite on all three platforms]
+    SMOKE --> PACKAGE[Package each platform as its tests pass]
+    CORE --> PACKAGE
+    PACKAGE -->|Release tag and all platforms successful| RELEASE[Publish release]
     LOCAL[Local UI audit] --> MATRIX[UI scenarios and screenshots]
     MATRIX --> CHECK[Validate the screenshot matrix]
 ```
@@ -17,7 +19,15 @@ The **core suite** covers unit tests, real Git operations, filesystem and recove
 
 Run `python3 scripts/test-ui.py` from the repository root after changing views, layout, localization or design tokens. On Windows, use `py -3 scripts/test-ui.py`. The command runs the **UiAudit** cases and the six core main-window scenarios needed to complete the screenshot matrix. It saves screenshots and `ui.trx` under a fresh `artifacts/ui-audit/run-*` directory, then checks the required PNG files and their signatures. Inspect the affected views visually. Use `--no-restore` if dependencies are already restored.
 
-GitHub Actions runs the following **core** command on each OS. Packaging starts after all three jobs pass. The full screenshot matrix runs locally. An unfiltered test run still exercises both suites.
+## CI and local checks
+
+Each platform runs the same [smoke selection](../tests/smoke.runsettings) and builds its own packages as soon as its tests pass. Tagged releases require all three platforms to succeed.
+
+```sh
+dotnet test Branches.sln --configuration Release --settings tests/smoke.runsettings
+```
+
+For full core coverage on all three platforms, select **Actions → CI → Run workflow** and enable **Run the full core suite before packaging**. The equivalent local command is below. Omit the filter to include UiAudit as well.
 
 ```sh
 dotnet test Branches.sln --configuration Release --filter 'TestTier!=UiAudit'
