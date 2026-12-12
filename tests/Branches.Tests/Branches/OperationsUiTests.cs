@@ -45,6 +45,28 @@ public sealed class DialogUiTests
     }
 
     [AvaloniaFact]
+    public async Task EditedTagRequiresValidationOfTheCurrentName()
+    {
+        var owner = Owner();
+        var pending = new TaskCompletionSource<string?>();
+        var dialog = new TagDialog("abc", _ => pending.Task);
+        var result = dialog.ShowDialog<TagInputResult?>(owner);
+        Pump();
+        var name = dialog.FindControl<TextBox>("NameBox")!;
+        var accept = dialog.FindControl<Button>("AcceptButton")!;
+        name.Text = "v1";
+        Click(accept);
+        name.Text = "v2";
+        dialog.FindControl<TextBox>("MessageBox")!.Text = "second";
+        pending.SetResult(null);
+        Pump();
+        Assert.False(result.IsCompleted);
+        Click(accept);
+        Assert.Equal(new TagInputResult("v2", "second"), await Settle(result));
+        owner.Close();
+    }
+
+    [AvaloniaFact]
     public async Task ChoiceDialog_ReturnsTheClickedButton_AndCancelIsMinusOne()
     {
         var owner = Owner();
@@ -129,9 +151,19 @@ public sealed class DialogUiTests
         Assert.True(dialog.FindControl<TextBlock>("TruncatedText")!.IsVisible);
         Assert.Contains("1+", dialog.FindControl<TextBlock>("CommitsHeader")!.Text);
 
+        var remote = dialog.FindControl<ComboBox>("RemoteBox")!;
+        var list = dialog.FindControl<ListBox>("CommitsList")!;
+        remote.SelectedItem = "fork";
+        Assert.False(list.IsVisible);
+        Pump();
+        DesignSnapshots.Save(dialog, "push", "changed-target.png");
+        remote.SelectedItem = "origin";
+        Assert.True(list.IsVisible);
         dialog.FindControl<TextBox>("BranchBox")!.Text = "bad name";
 
         Pump();
+        Assert.False(list.IsVisible);
+        Assert.False(dialog.FindControl<TextBlock>("TruncatedText")!.IsVisible);
         Click(dialog.FindControl<Button>("PushButton")!);
         for (var i = 0; i < 20; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(5); }
         Assert.False(task.IsCompleted);
@@ -230,6 +262,12 @@ public sealed class DialogUiTests
         var filesColumn = window.FindControl<Grid>("FilesColumn")!;
         Assert.Equal(0, Grid.GetColumn(filesColumn));
         Assert.True(filesColumn.Bounds.Width > 600);
+        var tree = window.FindControl<TreeView>("FilesTree")!;
+        Assert.Contains(tree.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "a.cs");
+        var root = Assert.Single(viewModel.Files);
+        root.IsExpanded = false;
+        Pump();
+        Assert.DoesNotContain(tree.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible && text.Text == "a.cs");
         Assert.False(window.FindControl<Grid>("CommitsColumn")!.IsVisible);
         Assert.Equal("Файлы (1)", viewModel.FilesTitle);
         Assert.False(viewModel.IsEmpty);
@@ -249,6 +287,81 @@ public sealed class DialogUiTests
         viewModel.FlatFiles = true;
         Assert.Equal(2, viewModel.Files.Count);
         Assert.All(viewModel.Files, f => Assert.True(f.IsFile));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(null)]
+    [InlineData("Unknown revision")]
+    public async Task RevisionIgnoresAnAnswerForEarlierInput(string? answer)
+    {
+        var owner = Owner();
+        var pending = new TaskCompletionSource<string?>();
+        var dialog = new RevisionInputDialog("Revision", [], _ => pending.Task);
+        var result = dialog.ShowDialog<string?>(owner);
+        Pump();
+        var input = dialog.FindControl<AutoCompleteBox>("RevisionBox")!;
+        input.Text = "main";
+        Click(dialog.FindControl<Button>("AcceptButton")!);
+        input.Text = "release";
+        pending.SetResult(answer);
+        Pump();
+        Assert.False(result.IsCompleted);
+        Assert.False(dialog.FindControl<TextBlock>("ErrorText")!.IsVisible);
+        dialog.Close(null);
+        Assert.Null(await Settle(result));
+        owner.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task RevisionDialogRetriesAfterValidationAndReturnsTrimmedInput()
+    {
+        var owner = Owner();
+        var pending = new TaskCompletionSource<string?>();
+        var dialog = new RevisionInputDialog("Revision", [], value =>
+            value == "bad" ? pending.Task : Task.FromResult<string?>(null));
+        var result = dialog.ShowDialog<string?>(owner);
+        Pump();
+        var input = dialog.FindControl<AutoCompleteBox>("RevisionBox")!;
+        var accept = dialog.FindControl<Button>("AcceptButton")!;
+        var error = dialog.FindControl<TextBlock>("ErrorText")!;
+        input.Text = " bad ";
+        Click(accept);
+        Assert.False(accept.IsEnabled);
+        pending.SetResult("Unknown revision");
+        Pump();
+        Assert.True(accept.IsEnabled);
+        Assert.True(error.IsVisible);
+        Assert.Equal("Unknown revision", error.Text);
+        Assert.False(result.IsCompleted);
+        input.Text = " main ";
+        Pump();
+        Assert.False(error.IsVisible);
+        Click(accept);
+        Assert.Equal("main", await Settle(result));
+        owner.Close();
+    }
+
+    [AvaloniaFact]
+    public void CompareWindowShowsTheOldPathOfARenamedFileAfterScrolling()
+    {
+        const string previous = "src/old/preview/PreviousFileName.cs";
+        var files = Enumerable.Range(1, 20).Select(i => new ChangedFile(ChangeKind.Modified, $"file{i}.cs")).ToList();
+        files.Add(new ChangedFile(ChangeKind.Renamed, "renamed.cs", previous));
+        var model = new CompareViewModel("main", "", [], "", [], "", files, "Files", false, _ => null, showCommits: false);
+        var window = new CompareWindow(model) { Width = 640, Height = 360 };
+        window.Show();
+        Pump();
+        var tree = window.FindControl<TreeView>("FilesTree")!;
+        var scroll = tree.GetVisualDescendants().OfType<ScrollViewer>().First();
+        scroll.Offset = new Vector(0, scroll.Extent.Height);
+        Pump();
+        window.UpdateLayout();
+
+        Assert.True(scroll.Offset.Y > 0);
+        var oldPath = Assert.Single(tree.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "← " + previous);
+        Assert.True(oldPath.IsEffectivelyVisible);
+        Assert.InRange(oldPath.TranslatePoint(default, scroll)!.Value.Y, 0, scroll.Bounds.Height - oldPath.Bounds.Height);
+        window.Close();
     }
 }
 

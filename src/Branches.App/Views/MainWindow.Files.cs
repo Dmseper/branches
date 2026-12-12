@@ -93,6 +93,48 @@ public partial class MainWindow
         _ => false
     };
 
+    private bool _questionExitPending;
+    private bool _discardQuestionsOnClose;
+
+    internal Task<bool> ConfirmQuestionExitAsync(Window owner) =>
+        _filePreviews.Questions.Flush() is { } failed ? ConfirmDiscardAsync(owner, failed) : Task.FromResult(true);
+
+    private Task<bool> ConfirmDiscardAsync(Window owner, QuestionListViewModel failed)
+    {
+        if (!IsVisible) ShowFromTray();
+        _filePreviews.Questions.Current = failed;
+        if (!MainQuestions.IsVisible) MainQuestions.Toggle();
+        return new ConfirmDialog(L.T("fileView.unsavedEditsTitle"), L.T("questions.exitFailed", failed.Name),
+            L.T("diff.discardWorkingEditsButton"), danger: true).ShowDialog<bool>(owner);
+    }
+
+    private void OnClosingWithQuestions(object? sender, WindowClosingEventArgs e)
+    {
+        if (e.Cancel || _discardQuestionsOnClose) return;
+        if (_questionExitPending)
+        {
+            e.Cancel = true;
+            return;
+        }
+        if (_filePreviews.Questions.Flush() is not { } failed) return;
+        e.Cancel = true;
+        _questionExitPending = true;
+        Dispatcher.UIThread.Post(async () => await GuardAsync(async () =>
+        {
+            try
+            {
+                if (!await ConfirmDiscardAsync(this, failed)) return;
+                _discardQuestionsOnClose = true;
+                ResumeClose(e.CloseReason);
+            }
+            finally
+            {
+                _discardQuestionsOnClose = false;
+                _questionExitPending = false;
+            }
+        }));
+    }
+
     private void OnClosingWithWorkingFile(object? sender, WindowClosingEventArgs e)
     {
         if (e.Cancel || (_viewModel.WorkingFile is not ({ HasUnsavedEdits: true } or { IsSaving: true })
@@ -101,12 +143,17 @@ public partial class MainWindow
         Dispatcher.UIThread.Post(async () => await GuardAsync(async () =>
         {
             if (!await TryLeaveWorkingFileAsync()) return;
-            if (e.CloseReason is WindowCloseReason.ApplicationShutdown or WindowCloseReason.OSShutdown
-                && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-                desktop.TryShutdown();
-            else
-                Close();
+            ResumeClose(e.CloseReason);
         }));
+    }
+
+    private void ResumeClose(WindowCloseReason reason)
+    {
+        if (reason is WindowCloseReason.ApplicationShutdown or WindowCloseReason.OSShutdown
+            && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+            desktop.TryShutdown();
+        else
+            Close();
     }
 
     private void WireProjectFiles()

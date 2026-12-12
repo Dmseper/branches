@@ -14,6 +14,8 @@ Sources of truth:
 - `Styles/Tokens.axaml`: colors, brushes, typography, dimensions, spacing, shadows, and timing.
 - `Styles/Controls.axaml`: standard controls and their states over Fluent.
 - `Styles/Components.axaml`: text roles, cards, headers, actions, statuses, and avatars.
+- `Styles/ChangedFiles.axaml` defines the changed-file tree template for commit details and comparisons.
+- `Styles/CodeText.axaml` defines code text and line numbers locally in file and diff views.
 - `Styles/ThemePalette.cs`: graph, repository, and syntax palettes for custom drawing.
 - `Styles/DesignResources.cs`: access to the same resources and live bindings for C# controls.
 
@@ -151,8 +153,8 @@ dotnet test Branches.sln --configuration Release
 python scripts/check-ui-artifacts.py artifacts/ui-audit
 ```
 
-Generated screenshots are verification artifacts, not checked-in baselines. Keep only the shared README images
-in `docs/screenshots/readme/`; regenerate them through `ReadmeScreenshotTests` as described in the root README.
+Generated screenshots are verification artifacts, not checked-in baselines. Keep only the localized README images
+in `docs/screenshots/readme/`; regenerate them through `ReadmeScreenshotTests` as described in the [maintenance guide](../maintenance.md#readme-screenshots).
 Headless tests establish geometry and action reachability. Native caption hit testing, traffic lights, tray menus,
 popup placement, and live terminal processes and buffers also require interactive checks on the corresponding platform.
 

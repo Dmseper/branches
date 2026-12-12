@@ -579,10 +579,14 @@ public sealed class StashShelfTests : IDisposable
     {
         private readonly NativeGitRunner _native = new();
         private int _workingDiffs;
+        public bool RejectFirstRemoval { get; init; }
+        public int RemovalAttempts { get; private set; }
 
         public Task<GitResult> RunAsync(string? path, IReadOnlyList<string> args, TimeSpan timeout, CancellationToken token,
             int? outputLimit = null, string? indexFile = null, IReadOnlySet<int>? outputLines = null)
         {
+            if (RejectFirstRemoval && args is ["update-ref", "-d", _, _] && ++RemovalAttempts == 1)
+                return Task.FromResult(new GitResult(false, "", "ref lock busy", 1));
             if (args.Contains("restore") && args.Contains("--worktree")) beforeRestore?.Invoke();
             return _native.RunAsync(path, args, timeout, token, outputLimit, indexFile, outputLines);
         }
@@ -606,4 +610,37 @@ public sealed class StashShelfTests : IDisposable
     [Fact]
     public async Task ShelfIds_CannotEscapeTheShelfFolder() =>
         await Assert.ThrowsAsync<ArgumentException>(() => _git.DeleteShelfAsync(_repo, "../../x"));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShelfCancellationReleasesTheIndexAndKeepsOnlyPublishedSnapshots(bool published)
+    {
+        Write("file.txt", "selected edit");
+        using var cancellation = new CancellationTokenSource();
+        var runner = published
+            ? new EditAfterShelfCapture(0, () => { }, beforeRestore: cancellation.Cancel)
+            : new EditAfterShelfCapture(2, cancellation.Cancel) { RejectFirstRemoval = true };
+        var git = new GitService(runnerFor: _ => runner);
+        var changes = await git.GetWorkingChangesAsync(_repo);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            git.ShelveAsync(_repo, "interrupted", changes, cancellation.Token));
+
+        if (!published) Assert.Equal(2, runner.RemovalAttempts);
+        var gitDir = Path.Combine(_repo, ".git");
+        Assert.False(File.Exists(Path.Combine(gitDir, "index.lock")));
+        Assert.Empty(Directory.EnumerateDirectories(gitDir, "branches-shelf-*"));
+        var shelves = await git.GetShelvesAsync(_repo);
+        var refs = TestGit.TryRun(_repo, "for-each-ref", "--format=%(refname)", "refs/branches/shelves/");
+        Assert.Equal(0, refs.Exit);
+        if (published)
+            Assert.Equal("refs/branches/shelves/" + Assert.Single(shelves).Id, refs.Stdout.Trim());
+        else
+        {
+            Assert.Empty(shelves);
+            Assert.Empty(refs.Stdout);
+            Assert.Equal("selected edit", Read("file.txt"));
+        }
+    }
 }

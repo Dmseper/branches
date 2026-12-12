@@ -158,9 +158,7 @@ public sealed class ProjectFilesService : IProjectFilesService
             text.Append(buffer, 0, count);
             if (text.Length > MaxTextCharacters) return new(false, true, []);
         }
-        var lines = text.ToString().Split('\n').Select(l => l.EndsWith('\r') ? l[..^1] : l).ToList();
-        if (lines.Count > 0 && lines[^1].Length == 0) lines.RemoveAt(lines.Count - 1);
-        return new(false, false, lines);
+        return FileContent.FromText(text.ToString());
     }
 
     public async Task<ImageFileContent> ReadImageAsync(string root, string relativePath, CancellationToken cancellationToken = default)

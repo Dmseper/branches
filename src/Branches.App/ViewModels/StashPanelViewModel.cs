@@ -39,7 +39,7 @@ public sealed class StashItemViewModel
 }
 
 /// <summary>File in the selected entry: a stash commit change, or a ready-made diff from a shelf patch.</summary>
-public sealed record StashFileViewModel(ChangedFile File, DiffDocument? Diff)
+public sealed record StashFileViewModel(ChangedFile File, DiffDocument? Diff, string? Revision = null)
 {
     public string FileName => File.FileName;
     public string Directory => File.Directory;
@@ -133,9 +133,23 @@ public sealed partial class StashPanelViewModel(IGitStashReader git, Func<IReadO
         if (Selected is not { } item) return;
         try
         {
-            IReadOnlyList<StashFileViewModel> files = item.Stash is { } stash
-                ? (await git.GetCommitDetailsAsync(item.Member.Path, stash.Hash)).Files.Select(f => new StashFileViewModel(f, null)).ToList()
-                : (await git.GetShelfChangesAsync(item.Member.Path, item.Shelf!.Id)).Select(c => new StashFileViewModel(c.File, c.Diff)).ToList();
+            var files = new List<StashFileViewModel>();
+            if (item.Stash is { } stash)
+            {
+                var details = await git.GetCommitDetailsAsync(item.Member.Path, stash.Hash);
+                files.AddRange(details.Files.Select(file => new StashFileViewModel(file, null)));
+                // Git stores untracked files in a separate root commit.
+                if (details.Parents.Count == 3)
+                {
+                    var extra = await git.GetCommitDetailsAsync(item.Member.Path, details.Parents[2]);
+                    files.AddRange(extra.Files.Select(file => new StashFileViewModel(file, null, extra.Hash)));
+                }
+            }
+            else
+            {
+                var changes = await git.GetShelfChangesAsync(item.Member.Path, item.Shelf!.Id);
+                files.AddRange(changes.Select(change => new StashFileViewModel(change.File, change.Diff)));
+            }
             if (generation != _filesGeneration) return;
             foreach (var file in files) Files.Add(file);
         }
@@ -150,7 +164,7 @@ public sealed partial class StashPanelViewModel(IGitStashReader git, Func<IReadO
     {
         if (Selected is not { } item) return null;
         var title = item.Stash is { } stash ? $"{stash.Ref} · {stash.Title}" : L.T("stash.shelfTitle", item.Shelf!.Name);
-        if (item.Stash is { } entry) return new DiffViewModel(git, item.Member.Path, new DiffRequest(entry.Hash, file.File), title);
+        if (item.Stash is { } entry) return new DiffViewModel(git, item.Member.Path, new DiffRequest(file.Revision ?? entry.Hash, file.File), title);
         return new DiffViewModel(git, item.Member.Path, new DiffRequest(DiffRequest.EmptyTree, file.File), title) { Preloaded = file.Diff };
     }
 }

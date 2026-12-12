@@ -61,6 +61,7 @@ public partial class BranchInputDialog : Window
             try
             {
                 var error = await _validator(value);
+                if (!IsVisible || InputBox.Text?.Trim() != value) return;
                 if (error is not null)
                 {
                     ErrorText.Text = error;

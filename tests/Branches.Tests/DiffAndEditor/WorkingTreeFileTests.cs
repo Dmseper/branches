@@ -447,4 +447,14 @@ public sealed class WorkingTreeFileTests
             Directory.CreateDirectory(System.IO.Path.Combine(parent, $"branches-file-io-{Guid.NewGuid():N}")).FullName;
         public void Dispose() => Directory.Delete(Path, recursive: true);
     }
+
+    [Fact]
+    public void AttributeNamesPreserveRawBytesAndNullTerminators()
+    {
+        var names = WorkingTreeFile.SplitAttributeNames([0x61, 0, 0xff, 0xfe, 0]);
+        Assert.Collection(names,
+            first => Assert.Equal(new byte[] { 0x61, 0 }, first),
+            second => Assert.Equal(new byte[] { 0xff, 0xfe, 0 }, second));
+        Assert.Empty(WorkingTreeFile.SplitAttributeNames([]));
+    }
 }

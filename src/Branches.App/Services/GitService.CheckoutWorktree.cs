@@ -16,6 +16,11 @@ public sealed partial class GitService
         public string? Prepared { get; set; }
         public string? Backup { get; set; }
         public List<CheckoutPathState>? Replacement { get; set; }
+
+        public bool MatchesOriginal(IReadOnlyList<CheckoutPathState> prepared) =>
+            Original.Count == prepared.Count && Original.Zip(prepared).All(pair =>
+                pair.First.Path == pair.Second.Path && pair.First.Content == pair.Second.Content &&
+                pair.First.Attributes == pair.Second.Attributes && pair.First.Identity?.Mode == pair.Second.Identity?.Mode);
     }
 
     private sealed record SparseCheckoutState(string Settings, string Patterns, byte[]? Contents);
@@ -283,9 +288,7 @@ public sealed partial class GitService
                 var item = publication[i];
                 if (item.OriginalPath != item.ResultPath) continue;
                 var prepared = await InspectCheckoutPathAsync(ProjectFilesService.FullPath(shadow, item.ResultPath), null);
-                if (item.Original.Count == prepared.Count && item.Original.Zip(prepared).All(pair =>
-                        pair.First.Path == pair.Second.Path && pair.First.Content == pair.Second.Content &&
-                        pair.First.Attributes == pair.Second.Attributes && pair.First.Identity?.Mode == pair.Second.Identity?.Mode))
+                if (item.MatchesOriginal(prepared))
                     publication.RemoveAt(i);
             }
         }

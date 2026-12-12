@@ -45,17 +45,7 @@ internal static class LinuxFileAttributes
         var bytes = new byte[(int)required];
         var count = ListAttributes(handle, bytes, (nuint)bytes.Length);
         if (count < 0) throw WorkingTreeFile.NativeError();
-        var names = new List<byte[]>();
-        var start = 0;
-        for (var i = 0; i < count; i++)
-        {
-            if (bytes[i] != 0) continue;
-            // Attribute names are filesystem bytes. Passing the null-terminated name back unchanged
-            // also works for names that are not valid UTF-8.
-            names.Add(bytes[start..(i + 1)]);
-            start = i + 1;
-        }
-        return names;
+        return WorkingTreeFile.SplitAttributeNames(bytes.AsSpan(0, checked((int)count)));
     }
 
     private static byte[]? ReadValue(SafeFileHandle handle, byte[] name)

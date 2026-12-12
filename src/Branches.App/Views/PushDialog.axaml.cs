@@ -9,7 +9,6 @@ namespace Branches.App.Views;
 public partial class PushDialog : Window
 {
     private readonly BranchInfo _branch;
-    private readonly PushPreview _preview;
     private readonly Func<string, Task<string?>>? _validator;
 
     public PushDialog() : this(new BranchInfo("main", BranchKind.Local), new PushPreview(["origin"], null, null, [], false)) { }
@@ -18,7 +17,6 @@ public partial class PushDialog : Window
     {
         InitializeComponent();
         _branch = branch;
-        _preview = preview;
         _validator = validator;
 
         HeaderText.Text = L.T("push.title", branch.Name);
@@ -47,7 +45,20 @@ public partial class PushDialog : Window
         }
 
         ForceBox.IsCheckedChanged += (_, _) => ForceWarning.IsVisible = ForceBox.IsChecked == true;
-        BranchBox.TextChanged += (_, _) => ErrorText.IsVisible = false;
+        var originalRemote = preview.UpstreamRemote ?? RemoteBox.SelectedItem as string;
+        var originalBranch = BranchBox.Text;
+        var originalHeader = CommitsHeader.Text;
+        void UpdatePreview()
+        {
+            var matches = (RemoteBox.SelectedItem as string) == originalRemote && BranchBox.Text?.Trim() == originalBranch;
+            CommitsHeader.Text = matches ? originalHeader : L.T("push.destinationChanged");
+            CommitsList.IsVisible = matches;
+            TruncatedText.IsVisible = matches && preview.IsTruncated;
+            if (preview.Remotes.Count > 0) ErrorText.IsVisible = false;
+        }
+        BranchBox.TextChanged += (_, _) => UpdatePreview();
+        RemoteBox.SelectionChanged += (_, _) => UpdatePreview();
+        UpdatePreview();
     }
 
     private async void Push_Click(object? sender, RoutedEventArgs e)
@@ -59,7 +70,9 @@ public partial class PushDialog : Window
         PushButton.IsEnabled = false;
         try
         {
-            if (_validator is not null && await _validator(remoteBranch) is { } error)
+            var error = _validator is null ? null : await _validator(remoteBranch);
+            if (!IsVisible || remote != RemoteBox.SelectedItem as string || remoteBranch != BranchBox.Text?.Trim()) return;
+            if (error is not null)
             {
                 ErrorText.Text = error;
                 ErrorText.IsVisible = true;

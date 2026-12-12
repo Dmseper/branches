@@ -16,6 +16,21 @@ internal static class WorkingTreeFile
     [UnsupportedOSPlatformGuard("windows")]
     private static bool IsUnix => OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
 
+    internal static List<byte[]> SplitAttributeNames(ReadOnlySpan<byte> bytes)
+    {
+        var names = new List<byte[]>();
+        var start = 0;
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            if (bytes[i] != 0) continue;
+            // Attribute names are filesystem bytes. Passing the null-terminated name back unchanged
+            // also works for names that are not valid UTF-8.
+            names.Add(bytes[start..(i + 1)].ToArray());
+            start = i + 1;
+        }
+        return names;
+    }
+
     internal readonly record struct FileIdentity(long Device, long Inode, long Size, long Modified, long ModifiedNanoseconds,
         long Changed, long ChangedNanoseconds, int Mode, uint Owner, uint Group)
     {

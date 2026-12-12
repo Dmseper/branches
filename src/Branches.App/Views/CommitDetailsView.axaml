@@ -91,7 +91,7 @@
         <ComboBox IsVisible="{Binding Details.IsMerge}" HorizontalAlignment="Stretch" Margin="{StaticResource ToolbarPadding}"
                   ItemsSource="{Binding Details.ParentOptions}"
                   SelectedIndex="{Binding Details.SelectedParentIndex, Mode=TwoWay}" />
-        <TreeView x:Name="FilesTree" Grid.Row="1" Background="Transparent" Margin="{StaticResource ToolbarPadding}"
+        <TreeView x:Name="FilesTree" ItemTemplate="{StaticResource ChangedFileTemplate}" Grid.Row="1" Background="Transparent" Margin="{StaticResource ToolbarPadding}"
                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                   ItemsSource="{Binding Details.Files}"
                   SelectedItem="{Binding Details.SelectedFile, Mode=TwoWay}"
@@ -111,44 +111,6 @@
               <MenuItem x:Name="CopyPathItem" Header="{l:T main.copyPath}" Click="CopyPath_Click" />
             </ContextMenu>
           </TreeView.ContextMenu>
-          <TreeView.DataTemplates>
-            <TreeDataTemplate x:DataType="vm:FileNodeViewModel" ItemsSource="{Binding Children}">
-              <Grid ColumnDefinitions="22,Auto,*,Auto" ToolTip.Tip="{Binding ToolTipText}">
-                <Viewbox Classes="iconFrame" IsVisible="{Binding IsDirectory}">
-                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                    <Path Classes="ico" Data="{StaticResource IconFolder}" />
-                  </Canvas>
-                </Viewbox>
-                <Viewbox Classes="iconFrame" IsVisible="{Binding IsAdded}">
-                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                    <Path Classes="ico added" Data="{StaticResource IconFile}" />
-                  </Canvas>
-                </Viewbox>
-                <Viewbox Classes="iconFrame" IsVisible="{Binding IsModified}">
-                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                    <Path Classes="ico modified" Data="{StaticResource IconFile}" />
-                  </Canvas>
-                </Viewbox>
-                <Viewbox Classes="iconFrame" IsVisible="{Binding IsDeleted}">
-                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                    <Path Classes="ico deleted" Data="{StaticResource IconFile}" />
-                  </Canvas>
-                </Viewbox>
-                <Viewbox Classes="iconFrame" IsVisible="{Binding IsRenamed}">
-                  <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                    <Path Classes="ico renamed" Data="{StaticResource IconFile}" />
-                  </Canvas>
-                </Viewbox>
-                <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                           Classes.added="{Binding IsAdded}" Classes.modified="{Binding IsModified}"
-                           Classes.deleted="{Binding IsDeleted}" Classes.renamed="{Binding IsRenamed}" />
-                <TextBlock Grid.Column="2" Text="{Binding SecondaryText}" IsVisible="{Binding HasSecondaryText}" Margin="{StaticResource GapLeftActions}"
-                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" />
-                <TextBlock Grid.Column="3" Text="{Binding CountText}" IsVisible="{Binding IsDirectory}" Margin="{StaticResource TextCellInset}"
-                           VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" />
-              </Grid>
-            </TreeDataTemplate>
-          </TreeView.DataTemplates>
         </TreeView>
       </Grid>
 

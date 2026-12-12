@@ -146,6 +146,9 @@ public partial class MainWindowViewModel
     private List<(ProjectMember Member, BranchInfo Branch)> Targets(IEnumerable<BranchInfo> branches) =>
         branches.Select(b => (Member: MemberOf(b.Repository), Branch: b)).Where(t => t.Member is not null).Select(t => (t.Member!, t.Branch)).ToList();
 
+    private List<(ProjectMember Member, BranchInfo Branch)> MergeOrRebaseTargets(IEnumerable<BranchInfo> branches) =>
+        Targets(branches.Where(b => !b.IsCurrent)).Where(t => t.Member.State is { HasCommits: true }).ToList();
+
     private void ClearOperationState()
     {
         _operationMember = null;
@@ -247,7 +250,7 @@ public partial class MainWindowViewModel
     /// <summary>Merges a branch into the current branch in every repository containing it, unless it is already current.</summary>
     public Task MergeAsync(IReadOnlyList<BranchInfo> branches, MergeMode mode)
     {
-        var targets = Targets(branches.Where(b => !b.IsCurrent)).Where(t => t.Member.State is { HasCommits: true }).ToList();
+        var targets = MergeOrRebaseTargets(branches);
         if (targets.Count == 0) return Task.CompletedTask;
         var name = targets[0].Branch.Name;
         return RunOnMembersAsync(L.T("operations.merging", name), targets, async (member, branch, ct) =>
@@ -264,7 +267,7 @@ public partial class MainWindowViewModel
 
     public Task RebaseOntoAsync(IReadOnlyList<BranchInfo> branches)
     {
-        var targets = Targets(branches.Where(b => !b.IsCurrent)).Where(t => t.Member.State is { HasCommits: true }).ToList();
+        var targets = MergeOrRebaseTargets(branches);
         if (targets.Count == 0) return Task.CompletedTask;
         var name = targets[0].Branch.Name;
         return RunOnMembersAsync(L.T("operations.rebasingOnto", name), targets, async (member, branch, ct) =>

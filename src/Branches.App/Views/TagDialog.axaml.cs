@@ -24,26 +24,12 @@ public partial class TagDialog : Window
 
     private async void Accept_Click(object? sender, RoutedEventArgs e)
     {
-        var name = NameBox.Text?.Trim() ?? "";
-        if (name.Length == 0) return;
-
-        AcceptButton.IsEnabled = false;
-        try
+        var message = MessageBox.Text?.Trim();
+        await DialogValidation.AcceptAsync(() => NameBox.Text, _validator, AcceptButton, ErrorText, name =>
         {
-            if (_validator is not null && await _validator(name) is { } error)
-            {
-                ErrorText.Text = error;
-                ErrorText.IsVisible = true;
-                NameBox.Focus();
-                return;
-            }
-            var message = MessageBox.Text?.Trim();
+            if (MessageBox.Text?.Trim() != message) return;
             Close(new TagInputResult(name, string.IsNullOrEmpty(message) ? null : message));
-        }
-        finally
-        {
-            AcceptButton.IsEnabled = true;
-        }
+        }, focusOnError: NameBox);
     }
 
     private void Cancel_Click(object? sender, RoutedEventArgs e) => Close(null);

@@ -91,7 +91,6 @@ public partial class MainWindow : Window
         StartChangesTimer();
         Closed += (_, _) =>
         {
-            _filePreviews.Questions.Flush();
             _changesTimer?.Stop();
             _operationToastTimer.Stop();
             viewModel.Notifications.PropertyChanged -= OnNotificationsChanged;
@@ -100,6 +99,7 @@ public partial class MainWindow : Window
         Closing += OnClosingToTray;
         WireProjectFiles();
         WireTerminal();
+        Closing += OnClosingWithQuestions;
     }
 
     private void OnNotificationsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -541,7 +541,7 @@ public partial class MainWindow : Window
     private Task RestartApplicationAsync(SettingsWindow settings) => GuardAsync(async () =>
     {
         if (!settings.IsVisible || Environment.ProcessPath is not { } exe || !await TryLeaveWorkingFileAsync() || !settings.IsVisible) return;
-        _restartProcess(exe);
+        if (await ConfirmQuestionExitAsync(settings) && settings.IsVisible) _restartProcess(exe);
     });
 
     private static void RestartProcess(string exe)

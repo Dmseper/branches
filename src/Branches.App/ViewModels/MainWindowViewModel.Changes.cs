@@ -186,12 +186,16 @@ public partial class MainWindowViewModel
         RunOnFilesAsync(files, L.T("changes.ignoring"), (member, changes, ct) => _git.IgnoreAsync(member.Path, changes.Select(c => c.Path).ToList(), ct),
             L.T("changes.ignored", files.Count));
 
+    private List<(ProjectMember Member, IReadOnlyList<WorkingChange> Changes)> GroupFileChanges(
+        IReadOnlyList<ChangeNodeViewModel> files) =>
+        files.Where(f => f.Change is not null).GroupBy(f => f.RepositoryPath)
+            .Select(g => (Member: MemberOf(g.Key), Changes: (IReadOnlyList<WorkingChange>)g.Select(f => f.Change!).ToList()))
+            .Where(t => t.Member is not null).Select(t => (t.Member!, t.Changes)).ToList();
+
     private async Task RunOnFilesAsync(IReadOnlyList<ChangeNodeViewModel> files, string status,
         Func<ProjectMember, IReadOnlyList<WorkingChange>, CancellationToken, Task> action, string done)
     {
-        var targets = files.Where(f => f.Change is not null).GroupBy(f => f.RepositoryPath)
-            .Select(g => (Member: MemberOf(g.Key), Changes: (IReadOnlyList<WorkingChange>)g.Select(f => f.Change!).ToList()))
-            .Where(t => t.Member is not null).Select(t => (t.Member!, t.Changes)).ToList();
+        var targets = GroupFileChanges(files);
         await RunOnMembersAsync(status, targets, async (member, changes, ct) =>
         {
             await action(member, changes, ct);

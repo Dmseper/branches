@@ -69,4 +69,13 @@ public sealed record DiffRequest(string CommitHash, ChangedFile File, int Parent
 }
 
 /// <summary>File contents at a revision: text lines or a flag indicating nothing can be displayed (binary or too large).</summary>
-public sealed record FileContent(bool IsBinary, bool IsTooLarge, IReadOnlyList<string> Lines);
+public sealed record FileContent(bool IsBinary, bool IsTooLarge, IReadOnlyList<string> Lines)
+{
+    internal static FileContent FromText(string text)
+    {
+        var lines = text.Split('\n').Select(line => line.EndsWith('\r') ? line[..^1] : line).ToList();
+        // A final newline does not create an extra preview row.
+        if (lines[^1].Length == 0) lines.RemoveAt(lines.Count - 1);
+        return new(false, false, lines);
+    }
+}

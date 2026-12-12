@@ -21,26 +21,8 @@ public partial class RevisionInputDialog : Window
         Opened += (_, _) => RevisionBox.Focus();
     }
 
-    private async void Accept_Click(object? sender, RoutedEventArgs e)
-    {
-        var value = RevisionBox.Text?.Trim() ?? "";
-        if (value.Length == 0) return;
-        AcceptButton.IsEnabled = false;
-        try
-        {
-            if (_validator is not null && await _validator(value) is { } error)
-            {
-                ErrorText.Text = error;
-                ErrorText.IsVisible = true;
-                return;
-            }
-            Close(value);
-        }
-        finally
-        {
-            AcceptButton.IsEnabled = true;
-        }
-    }
+    private async void Accept_Click(object? sender, RoutedEventArgs e) =>
+        await DialogValidation.AcceptAsync(() => RevisionBox.Text, _validator, AcceptButton, ErrorText, value => Close(value));
 
     private void Cancel_Click(object? sender, RoutedEventArgs e) => Close(null);
 }

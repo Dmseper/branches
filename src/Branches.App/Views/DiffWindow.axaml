@@ -11,21 +11,7 @@
         Width="1240" Height="780" MinWidth="640" MinHeight="360"
         WindowStartupLocation="CenterOwner">
   <Window.Styles>
-    <Style Selector="TextBlock.num">
-      <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
-      <Setter Property="FontSize" Value="{StaticResource FontCaption}" />
-    <Setter Property="LineHeight" Value="{StaticResource LineCaption}" />
-      <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
-      <Setter Property="HorizontalAlignment" Value="Right" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Margin" Value="{StaticResource GapRightActions}" />
-    </Style>
-    <Style Selector="TextBlock.code">
-      <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
-      <Setter Property="FontSize" Value="{StaticResource FontSmall}" />
-    <Setter Property="LineHeight" Value="{StaticResource CodeLineHeight}" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
+    <StyleInclude Source="avares://Branches.App/Styles/CodeText.axaml" />
     <Style Selector="Border.cell">
       <Setter Property="MinHeight" Value="{StaticResource CodeLineHeight}" />
     </Style>

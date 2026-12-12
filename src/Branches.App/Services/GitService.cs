@@ -358,10 +358,7 @@ public sealed partial class GitService : IGitService
         if (text.Contains('\0')) return new FileContent(true, false, []);
         if (result.OutputTruncated) return new FileContent(false, true, []);
 
-        var lines = text.Split('\n').Select(l => l.EndsWith('\r') ? l[..^1] : l).ToList();
-        // A final newline does not create an extra empty line.
-        if (lines.Count > 0 && lines[^1].Length == 0) lines.RemoveAt(lines.Count - 1);
-        return new FileContent(false, false, lines);
+        return FileContent.FromText(text);
     }
 
     private static readonly System.Text.RegularExpressions.Regex HashPattern = new("^[0-9a-fA-F]{4,64}$", System.Text.RegularExpressions.RegexOptions.Compiled);

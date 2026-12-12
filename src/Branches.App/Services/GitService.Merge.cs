@@ -79,8 +79,7 @@ public sealed partial class GitService
         var reftable = storage.StandardOutput.Trim() == "reftable";
 
         var name = MergeFolder + "-operation-" + Guid.NewGuid().ToString("N");
-        var scratch = Path.Combine(git.Windows, name);
-        var native = git.Native.TrimEnd('/', '\\') + "/" + name;
+        var (scratch, native) = OperationScratchPaths(git, name);
         var shadow = Path.Combine(scratch, "worktree");
         var privateGit = Path.Combine(scratch, "git");
         var index = Path.Combine(git.Windows, "index");

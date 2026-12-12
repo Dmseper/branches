@@ -7,7 +7,6 @@ namespace Branches.App.Services;
 public sealed partial class GitService
 {
     private const string SubmoduleRegistrationFile = ".gitmodules";
-    private const string SubmodulePathPattern = @"^submodule\..*\.path$";
 
     /// <summary>Plans the initialized submodules changed by a recursive checkout or hard reset.</summary>
     private async Task<RecursiveCheckoutPlan?> PrepareRecursiveCheckoutAsync(string root, string sourceCommit,
@@ -108,7 +107,8 @@ public sealed partial class GitService
         foreach (var file in new[] { Path.Combine(commonPath, "config"), Path.Combine(git.Windows, "config.worktree") })
             metadata.Add((file, await ReadGitFileAsync(file, token)));
 
-        var settings = await ReadSubmoduleSettingsAsync(token);
+        var config = new SubmoduleConfig(this, root, failure);
+        var settings = await config.ReadSettingsAsync(token);
         if (requireRecurseSetting && !await RecursesIntoSubmodulesAsync(root, failure, token)) throw CheckoutWorktreeChanged();
 
         var removed = paths.Where(path => target.GetValueOrDefault(path).Mode != gitlinkMode).ToHashSet(pathComparer);
@@ -122,33 +122,15 @@ public sealed partial class GitService
             if (!removesModules) return null;
         }
 
-        var definitions = modulesAttributes is not null
-            ? await OptionalConfigAsync(["--null", "--file", modulesPath, "--get-regexp", SubmodulePathPattern], token)
-            : await ReadIndexedModuleDefinitionsAsync();
-        if (definitions is null) return null;
-        var liveRecords = definitions.Split('\0', StringSplitOptions.RemoveEmptyEntries);
-        // A forced operation reloads .gitmodules after writing it. Only continue when the live and
-        // target path mappings agree, regardless of entry order or the working copy's line endings.
-        if (!removesModules)
-        {
-            var targetDefinitions = await OptionalConfigAsync(["--null", "--blob", targetModules.ObjectId, "--get-regexp", SubmodulePathPattern], token);
-            if (targetDefinitions is null || !liveRecords.Order(StringComparer.Ordinal).SequenceEqual(
-                targetDefinitions.Split('\0', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal), StringComparer.Ordinal)) return null;
-        }
-        var names = ReadSubmoduleNames(liveRecords);
-        if (names is null) return null;
+        var policy = !removesModules ? RegistrationPolicy.RequireMatchingPaths :
+            paths.Length == removed.Count || (!force && sourceModules == targetModules)
+                ? RegistrationPolicy.KeepCurrentNames : RegistrationPolicy.ReadRemainingNames;
+        var mappings = await config.ReadMappingsAsync(modulesAttributes is not null, index.GetValueOrDefault(modulesPath),
+            sourceModules, targetModules, policy, token);
+        if (mappings is null) return null;
+        var (names, destinationNames) = mappings.Value;
 
-        var destinationNames = names;
-        if (removesModules && paths.Length > removed.Count && (force || sourceModules != targetModules))
-        {
-            if (targetModules.Mode is not (null or "100644" or "100755")) return null;
-            var destinationDefinitions = targetModules.Mode is null ? null :
-                await OptionalConfigAsync(["--null", "--blob", targetModules.ObjectId, "--get-regexp", SubmodulePathPattern], token);
-            destinationNames = ReadSubmoduleNames((destinationDefinitions ?? "").Split('\0', StringSplitOptions.RemoveEmptyEntries));
-            if (destinationNames is null) return null;
-        }
-
-        var active = await OptionalConfigAsync(["--null", "--get-all", "submodule.active"], token);
+        var active = await config.ActivePathsAsync(token);
         HashSet<string>? globalMatches = null;
         if (active is not null)
         {
@@ -289,7 +271,7 @@ public sealed partial class GitService
         async Task VerifyAsync(CancellationToken checkToken)
         {
             await VerifyParentMetadataAsync(checkToken);
-            if (await ReadSubmoduleSettingsAsync(checkToken) != settings ||
+            if (await config.ReadSettingsAsync(checkToken) != settings ||
                 requireRecurseSetting && !await RecursesIntoSubmodulesAsync(root, failure, checkToken))
                 throw CheckoutWorktreeChanged();
             foreach (var verifyChild in verifyChildren) await verifyChild(checkToken);
@@ -304,10 +286,10 @@ public sealed partial class GitService
         async Task<bool> IsActiveAsync(string? name, string relative)
         {
             if (name is null) return false;
-            var explicitActive = await OptionalConfigAsync(["--type=bool", "--get", $"submodule.{name}.active"], token);
+            var explicitActive = await config.ActiveFlagAsync(name, token);
             return explicitActive is not null ? explicitActive.Trim() == "true" :
                 globalMatches is not null ? globalMatches.Contains(relative) :
-                await OptionalConfigAsync(["--null", "--get", $"submodule.{name}.url"], token) is not null;
+                await config.HasUrlAsync(name, token);
         }
 
         GitOperationException InvalidSubmoduleRegistration(string path, string name) => new(failure,
@@ -316,9 +298,8 @@ public sealed partial class GitService
         async Task ValidatePreparedRegistrationAsync(string preparedFile, CancellationToken checkToken)
         {
             var native = RepositoryLocation.Parse(preparedFile).LinuxPath ?? preparedFile;
-            var records = EntryExists(preparedFile) ?
-                await OptionalConfigAsync(["--null", "--file", native, "--get-regexp", SubmodulePathPattern], checkToken) : null;
-            var installed = ReadSubmoduleNames((records ?? "").Split('\0', StringSplitOptions.RemoveEmptyEntries));
+            var records = EntryExists(preparedFile) ? await config.ReadPathsAsync("--file", native, checkToken) : null;
+            var installed = ReadSubmoduleNames(records ?? []);
             if (installed is null || paths.Any(path => !removed.Contains(path) &&
                 installed.GetValueOrDefault(path) != destinationNames.GetValueOrDefault(path))) throw CheckoutWorktreeChanged();
         }
@@ -326,7 +307,7 @@ public sealed partial class GitService
         async Task VerifyUninitializedAsync(CancellationToken checkToken)
         {
             await VerifyParentMetadataAsync(checkToken);
-            if (!ModulesAreUninitialized() || await ReadSubmoduleSettingsAsync(checkToken) != settings)
+            if (!ModulesAreUninitialized() || await config.ReadSettingsAsync(checkToken) != settings)
                 throw CheckoutWorktreeChanged();
         }
 
@@ -371,21 +352,21 @@ public sealed partial class GitService
             }
             // Recursion can fail when a target module is active without a local repository. The source
             // index cannot tell whether a pathspec will activate a newly added gitlink.
-            var activePaths = await OptionalConfigAsync(["--null", "--get-all", "submodule.active"], token);
+            var activePaths = await config.ActivePathsAsync(token);
             if (targetModules.Mode is not ("100644" or "100755")) return false;
-            var records = await OptionalConfigAsync(["--null", "--blob", targetModules.ObjectId, "--get-regexp", SubmodulePathPattern], token);
-            var targetNames = records is null ? null : ReadSubmoduleNames(records.Split('\0', StringSplitOptions.RemoveEmptyEntries));
+            var records = await config.ReadPathsAsync("--blob", targetModules.ObjectId, token);
+            var targetNames = records is null ? null : ReadSubmoduleNames(records);
             if (targetNames is null) return false;
             foreach (var path in targetLinks)
             {
                 if (!targetNames.TryGetValue(path, out var name)) return false;
-                var active = await OptionalConfigAsync(["--type=bool", "--get", $"submodule.{name}.active"], token);
+                var active = await config.ActiveFlagAsync(name, token);
                 if (active is not null)
                 {
                     if (active.Trim() != "false") return false;
                 }
                 else if (activePaths is not null ||
-                    await OptionalConfigAsync(["--null", "--get", $"submodule.{name}.url"], token) is not null) return false;
+                    await config.HasUrlAsync(name, token)) return false;
             }
             return true;
         }
@@ -400,43 +381,6 @@ public sealed partial class GitService
         {
             if (!await GitFilesMatchAsync(metadata, checkToken)) throw CheckoutWorktreeChanged();
         }
-
-        Task<string?> ReadIndexedModuleDefinitionsAsync()
-        {
-            var indexed = index.GetValueOrDefault(modulesPath);
-            // Git cannot load a stage-zero registration from an unmerged .gitmodules.
-            if (indexed.Flag == 'M') return Task.FromResult<string?>(null);
-            var registration = indexed.Entry;
-            if (registration.Mode is null) registration = sourceModules;
-            return registration.Mode is "100644" or "100755"
-                ? OptionalConfigAsync(["--null", "--blob", registration.ObjectId, "--get-regexp", SubmodulePathPattern], token)
-                : Task.FromResult<string?>(null);
-        }
-
-        Task<string?> ReadSubmoduleSettingsAsync(CancellationToken checkToken) =>
-            OptionalConfigAsync(["--null", "--get-regexp", @"^submodule\.(active|recurse|.*\.(active|url))$"], checkToken);
-
-        async Task<string?> OptionalConfigAsync(string[] arguments, CancellationToken checkToken)
-        {
-            var result = await RunAsync(root, ["config", .. arguments], _timeout, checkToken);
-            if (IsQuietMissing(result)) return null;
-            Check(result, failure);
-            return result.StandardOutput;
-        }
-    }
-
-    private static Dictionary<string, string>? ReadSubmoduleNames(IEnumerable<string> records)
-    {
-        const string prefix = "submodule.";
-        const string suffix = ".path";
-        var names = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var record in records)
-        {
-            var separator = record.IndexOf('\n');
-            if (separator <= prefix.Length + suffix.Length ||
-                !names.TryAdd(record[(separator + 1)..], record[prefix.Length..(separator - suffix.Length)])) return null;
-        }
-        return names;
     }
 
     private static RecursiveCheckoutInventory EmptyRecursiveCheckoutInventory() => new([], new HashSet<string>(StringComparer.Ordinal),
@@ -559,14 +503,11 @@ public sealed partial class GitService
         Check(protocol, failure);
 
         var scratchName = "branches-recursive-leaf-" + Guid.NewGuid().ToString("N");
-        var scratch = Path.Combine(git.Windows, scratchName);
-        var native = git.Native.TrimEnd('/', '\\') + "/" + scratchName;
+        var (scratch, native) = OperationScratchPaths(git, scratchName);
+        var (shadowRoot, preparedIndex, nativeIndex) = PrivateWorktreePaths(scratch, native);
         var index = Path.Combine(git.Windows, "index");
-        var shadowRoot = Path.Combine(scratch, "worktree");
         var shadow = publishDirectory ? Path.Combine(shadowRoot, directoryName) : shadowRoot;
         var originalIndex = Path.Combine(scratch, "original-index");
-        var preparedIndex = Path.Combine(scratch, "index");
-        var nativeIndex = native + "/index";
         var lockFile = File.Open(index + ".lock", FileMode.CreateNew, FileAccess.Write, FileShare.None);
         var ready = false;
         try

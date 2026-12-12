@@ -1,11 +1,16 @@
+using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Branches.App.ViewModels;
 
 namespace Branches.App.Services;
 
 internal sealed record QuestionRecord(string Repository, IReadOnlyList<QuestionLocation> Locations, string Excerpt, string Question);
 internal sealed record QuestionListRecord(Guid Id, string Name, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    IReadOnlyList<QuestionRecord> Items, bool IsArchived = false);
+    IReadOnlyList<QuestionRecord> Items, bool IsArchived = false)
+{
+    [JsonIgnore] public string? Revision { get; init; }
+}
 
 internal sealed class QuestionHistoryStore(string directory)
 {
@@ -23,8 +28,11 @@ internal sealed class QuestionHistoryStore(string directory)
                 try
                 {
                     using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-                    if (JsonSerializer.Deserialize<QuestionListRecord>(stream) is { Name: not null, Items: not null } record && record.Id == id)
-                        records.Add(record);
+                    if (JsonSerializer.Deserialize<QuestionListRecord>(stream) is not { Name: not null, Items: not null } record
+                        || record.Id != id || !record.Items.All(IsValid))
+                        throw new JsonException($"Invalid question list {id:N}");
+                    stream.Position = 0;
+                    records.Add(record with { Revision = Fingerprint(stream) });
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { AppLog.Write(ex); }
             }
@@ -33,16 +41,35 @@ internal sealed class QuestionHistoryStore(string directory)
         return records;
     }
 
-    public bool Save(QuestionListRecord record)
+    private static bool IsValid(QuestionRecord item) =>
+        item is { Repository: not null, Excerpt: not null, Question: not null, Locations: not null }
+        && item.Locations.All(location => location is { Path: not null, Revision: not null, Lines: not null });
+
+    private static string Fingerprint(Stream stream) => Convert.ToHexString(SHA256.HashData(stream));
+
+    // Hold the same lock across comparison and publication, including deletion by another instance.
+    private FileStream LockHistory() => new(Path.Combine(directory, ".lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+
+    private static bool Matches(string path, string? revision)
+    {
+        if (revision is null) return !File.Exists(path);
+        using var stream = File.OpenRead(path);
+        return Fingerprint(stream) == revision;
+    }
+
+    public bool Save(QuestionListRecord record, ref string? revision)
     {
         var path = ListPath(record.Id);
         var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
             Directory.CreateDirectory(directory);
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                JsonSerializer.Serialize(stream, record);
-            File.Move(temporary, path, overwrite: true);
+            using var lease = LockHistory();
+            if (!Matches(path, revision)) return false;
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(record);
+            File.WriteAllBytes(temporary, bytes);
+            File.Move(temporary, path, overwrite: revision is not null);
+            revision = Convert.ToHexString(SHA256.HashData(bytes));
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -57,11 +84,14 @@ internal sealed class QuestionHistoryStore(string directory)
         }
     }
 
-    public bool Delete(Guid id)
+    public bool Delete(Guid id, string? revision)
     {
         try
         {
             var path = ListPath(id);
+            if (!Directory.Exists(directory)) return revision is null;
+            using var lease = LockHistory();
+            if (!Matches(path, revision)) return false;
             File.Delete(path + ".tmp");
             File.Delete(path);
             return true;

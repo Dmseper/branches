@@ -81,7 +81,7 @@ public partial class App : Application
         var exit = new NativeMenuItem(L.T("tray.exit")) { Icon = exitIcon };
         exit.Click += async (_, _) => await window.GuardAsync(async () =>
         {
-            if (await window.TryLeaveWorkingFileAsync()) Quit();
+            if (await window.TryLeaveWorkingFileAsync() && await window.ConfirmQuestionExitAsync(window)) Quit();
         });
         var tray = new TrayIcon
         {

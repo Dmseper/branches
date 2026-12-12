@@ -4,6 +4,13 @@ namespace Branches.App.Services;
 
 public sealed partial class GitService
 {
+    // File APIs use the host path. Git in WSL needs the corresponding Linux path.
+    private static (string Scratch, string Native) OperationScratchPaths((string Windows, string Native) git, string name) =>
+        (Path.Combine(git.Windows, name), git.Native.TrimEnd('/', '\\') + "/" + name);
+
+    private static (string Worktree, string Index, string NativeIndex) PrivateWorktreePaths(string scratch, string native) =>
+        (Path.Combine(scratch, "worktree"), Path.Combine(scratch, "index"), native + "/index");
+
     private static void CopyIndexForPublication(string index, string originalIndex, string preparedIndex)
     {
         if (!File.Exists(index)) return;
@@ -123,9 +130,7 @@ public sealed partial class GitService
         {
             var resultPath = item.TrackSpelling ? CheckoutSpelling(shadow, item.ResultPath) : item.ResultPath;
             var prepared = await InspectCheckoutPathAsync(ProjectFilesService.FullPath(shadow, resultPath), null);
-            if (item.OriginalPath == resultPath && item.Original.Count == prepared.Count && item.Original.Zip(prepared).All(pair =>
-                    pair.First.Path == pair.Second.Path && pair.First.Content == pair.Second.Content &&
-                    pair.First.Attributes == pair.Second.Attributes && pair.First.Identity?.Mode == pair.Second.Identity?.Mode))
+            if (item.OriginalPath == resultPath && item.MatchesOriginal(prepared))
                 continue;
             changes.Add(item with { ResultPath = resultPath });
         }

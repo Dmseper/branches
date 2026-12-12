@@ -50,6 +50,7 @@ public sealed partial class QuestionListViewModel : ObservableObject
 {
     private readonly ObservableCollection<QuestionItem> _items = [];
     private readonly QuestionHistoryStore? _store;
+    private string? _revision;
     private DispatcherTimer? _noteSave;
     private bool _dirty;
 
@@ -67,6 +68,7 @@ public sealed partial class QuestionListViewModel : ObservableObject
     {
         _store = store;
         Id = record.Id;
+        _revision = record.Revision;
         name = record.Name;
         CreatedAt = record.CreatedAt;
         updatedAt = record.UpdatedAt;
@@ -136,14 +138,14 @@ public sealed partial class QuestionListViewModel : ObservableObject
     {
         _noteSave?.Stop();
         if (!_dirty || _store is not { } store) return;
-        SaveFailed = !store.Save(Snapshot(IsArchived, UpdatedAt));
+        SaveFailed = !store.Save(Snapshot(IsArchived, UpdatedAt), ref _revision);
         _dirty = SaveFailed;
     }
 
     internal bool TrySetArchived(bool archived)
     {
         var updated = DateTimeOffset.UtcNow;
-        if (_store?.Save(Snapshot(archived, updated)) == false) return false;
+        if (_store?.Save(Snapshot(archived, updated), ref _revision) == false) return false;
         _noteSave?.Stop();
         _dirty = false;
         SaveFailed = false;
@@ -154,7 +156,7 @@ public sealed partial class QuestionListViewModel : ObservableObject
 
     internal bool TryDelete()
     {
-        if (_store?.Delete(Id) == false) return false;
+        if (_store?.Delete(Id, _revision) == false) return false;
         _noteSave?.Stop();
         _dirty = false;
         foreach (var item in _items) item.PropertyChanged -= ItemChanged;
@@ -239,9 +241,11 @@ public sealed partial class QuestionHistoryViewModel : ObservableObject
     partial void OnCurrentChanging(QuestionListViewModel? value) => Current?.Flush();
     partial void OnListTabChanging(int value) => Current = null;
 
-    internal void Flush()
+    internal QuestionListViewModel? Flush()
     {
-        foreach (var list in _lists.Concat(_archive)) list.Flush();
+        var lists = _lists.Concat(_archive);
+        foreach (var list in lists) list.Flush();
+        return lists.FirstOrDefault(list => list.SaveFailed);
     }
 
     internal bool SetArchived(QuestionListViewModel list, bool archived)

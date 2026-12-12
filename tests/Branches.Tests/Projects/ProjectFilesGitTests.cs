@@ -154,4 +154,18 @@ public sealed class ProjectFilesGitTests : IDisposable
         }
         finally { WslEnvironment.Exec("rm", "-rf", linux); }
     }
+
+    [Fact]
+    public async Task RevisionAndWorkingPreviewKeepTheSameBlankLinesAndEmbeddedCarriageReturns()
+    {
+        var repo = TestGit.CreateRepository(_root, "preview");
+        TestGit.Run(repo, "config", "core.autocrlf", "false");
+        File.WriteAllText(Path.Combine(repo, "file.txt"), "first\r\nsecond\rthird\n\n");
+        TestGit.Run(repo, "commit", "-am", "line endings");
+        var hash = TestGit.TryRun(repo, "rev-parse", "HEAD").Stdout.Trim();
+        var revision = await new GitService().GetFileContentAsync(repo, hash, "file.txt");
+        var working = await new ProjectFilesService().ReadTextAsync(repo, "file.txt");
+        Assert.Equal(["first", "second\rthird", ""], revision.Lines);
+        Assert.Equal(revision.Lines, working.Lines);
+    }
 }

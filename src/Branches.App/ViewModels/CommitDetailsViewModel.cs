@@ -171,7 +171,7 @@ public sealed partial class CommitDetailsViewModel : ObservableObject
     public async Task ShowAsync(string repositoryPath, CommitInfo commit, IReadOnlyList<RefLabel>? labels = null, int parentIndex = 0, bool force = false)
     {
         // Refresh replaces log rows with new objects for the same commit; there is no need to reread it.
-        if (!force && !IsRange && Commit?.Hash == commit.Hash && Error is null && _repositoryPath == repositoryPath)
+        if (!force && !IsLoading && !IsRange && Commit?.Hash == commit.Hash && Error is null && _repositoryPath == repositoryPath)
         {
             SetLabels(labels);
             return;

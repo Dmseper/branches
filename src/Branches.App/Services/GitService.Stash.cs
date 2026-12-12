@@ -176,8 +176,7 @@ public sealed partial class GitService
         var gitDir = await GitDirAsync(path, cancellationToken);
         var id = Guid.NewGuid().ToString("N");
         var root = Path.Combine(gitDir.Windows, ShelfFolder);
-        var scratch = Path.Combine(gitDir.Windows, "branches-shelf-" + id);
-        var nativeScratch = gitDir.Native.TrimEnd('/', '\\') + "/branches-shelf-" + id;
+        var (scratch, nativeScratch) = OperationScratchPaths(gitDir, "branches-shelf-" + id);
         var draft = Path.Combine(scratch, "entry");
         var runner = _runnerFor(path);
         var realIndex = Path.Combine(gitDir.Windows, "index");
@@ -257,22 +256,7 @@ public sealed partial class GitService
         }
         finally
         {
-            try
-            {
-                if (indexLock is not null)
-                {
-                    indexLock.Dispose();
-                    if (!indexPublished) File.Delete(indexLock.Name);
-                }
-                if (!published && pinned is not null)
-                    await RunAsync(path, ["update-ref", "-d", ShelfRef(id), pinned], _timeout, CancellationToken.None);
-            }
-            finally
-            {
-                try { Directory.Delete(scratch, recursive: true); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
+            await CleanupShelfCreationAsync(path, id, scratch, indexLock, indexPublished, published ? null : pinned);
         }
 
         async Task<IReadOnlyList<WorkingChange>> ReadSelectedChangesAsync()
@@ -293,6 +277,36 @@ public sealed partial class GitService
 
     private static (string Path, string? OldPath, bool Untracked) ShelfPathIdentity(WorkingChange change) =>
         (change.Path, change.OldPath, change.IsUntracked);
+
+    private async Task CleanupShelfCreationAsync(string path, string id, string scratch, FileStream? indexLock,
+        bool indexPublished, string? unpublishedSnapshot)
+    {
+        try
+        {
+            if (indexLock is not null)
+            {
+                indexLock.Dispose();
+                if (!indexPublished) File.Delete(indexLock.Name);
+            }
+            if (unpublishedSnapshot is not null)
+            {
+                // A transient ref lock can outlive cancellation. Never delete a replacement snapshot.
+                string[] remove = ["update-ref", "-d", ShelfRef(id), unpublishedSnapshot];
+                var result = await RunAsync(path, remove, _timeout, CancellationToken.None);
+                if (!result.Success && !result.TimedOut)
+                    result = await RunAsync(path, remove, _timeout, CancellationToken.None);
+                if (!result.Success) AppLog.Write($"Could not remove {ShelfRef(id)} in {path}: {result.StandardError}");
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or GitOperationException)
+        {
+            AppLog.Write(error);
+        }
+        finally
+        {
+            DeleteOperationScratch(scratch);
+        }
+    }
 
     private static string ShelfRef(string id) => "refs/branches/shelves/" + id;
 
@@ -490,12 +504,9 @@ public sealed partial class GitService
         var failure = L.T("stash.failedUnshelve");
         var git = await GitDirAsync(path, token);
         var name = "branches-shelf-restore-" + Guid.NewGuid().ToString("N");
-        var scratch = Path.Combine(git.Windows, name);
-        var native = git.Native.TrimEnd('/', '\\') + "/" + name;
-        var shadow = Path.Combine(scratch, "worktree");
+        var (scratch, native) = OperationScratchPaths(git, name);
+        var (shadow, privateIndex, nativeIndex) = PrivateWorktreePaths(scratch, native);
         var index = Path.Combine(git.Windows, "index");
-        var privateIndex = Path.Combine(scratch, "index");
-        var nativeIndex = native + "/index";
         var indexLock = File.Open(index + ".lock", FileMode.CreateNew, FileAccess.Write, FileShare.None);
         var published = false;
         try

@@ -24,6 +24,18 @@ public sealed class CommitDetailsViewModelTests
     }
 
     [Fact]
+    public async Task ReturningToDisplayedCommitCancelsPendingSelection()
+    {
+        var model = Create(new FakeGitService { DetailsFor = (hash, _) => Details(hash) }, TimeSpan.FromMilliseconds(30));
+        await model.ShowAsync(Repo, Commit("aaaaaaaa"));
+        var pending = model.ShowAsync(Repo, Commit("bbbbbbbb"));
+        await model.ShowAsync(Repo, Commit("aaaaaaaa"));
+        await pending;
+        Assert.Equal("aaaaaaaa", model.Commit!.Hash);
+        Assert.False(model.IsLoading);
+    }
+
+    [Fact]
     public async Task Show_LoadsMessageAuthorAndFileTree()
     {
         var git = new FakeGitService { DetailsFor = (h, _) => Details(h) };

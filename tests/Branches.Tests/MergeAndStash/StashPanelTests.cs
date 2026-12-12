@@ -49,6 +49,36 @@ public sealed class StashPanelTests : IDisposable
     private void Write(string file, string content) => File.WriteAllText(Path.Combine(_repo, file), content);
 
     [Fact]
+    public async Task SelectedRenameLeavesIndexAndStashIntact()
+    {
+        TestGit.Run(_repo, "mv", "file.txt", "new.txt");
+        var model = await OpenAsync();
+        await model.CommitPanel.RefreshAsync();
+        var change = Assert.Single(model.CommitPanel.AllFiles);
+        var before = TestGit.TryRun(_repo, "status", "--short").Stdout;
+        await model.StashChangesAsync(new StashRequest("rename", false, false), [change]);
+        Assert.NotEmpty(model.ErrorTitle!);
+        Assert.Equal(before, TestGit.TryRun(_repo, "status", "--short").Stdout);
+        Assert.Empty(await new GitService().GetStashesAsync(_repo));
+    }
+
+    [Fact]
+    public async Task UntrackedStashShowsFileAndItsSavedContent()
+    {
+        Write("extra.txt", "draft");
+        var model = await OpenAsync();
+        await model.StashChangesAsync(new StashRequest("draft", true, false));
+        var panel = model.StashPanel;
+        panel.SelectedStash = Assert.Single(panel.Stashes);
+        for (var i = 0; i < 200 && panel.Files.Count == 0; i++) await Task.Delay(10);
+        var file = Assert.Single(panel.Files);
+        Assert.Equal("extra.txt", file.FileName);
+        var diff = panel.CreateDiff(file)!;
+        await diff.LoadAsync();
+        Assert.Contains(diff.UnifiedRows, row => row.LineText == "draft");
+    }
+
+    [Fact]
     public async Task StashAll_IsListed_FilesAreShown_AndPopRestoresThem()
     {
         Write("file.txt", "changed");
@@ -243,5 +273,28 @@ public sealed class StashPanelTests : IDisposable
         window.CaptureRenderedFrame()!.Save(Path.Combine(directory, "stash-panel.png"));
 #pragma warning restore CS0618
         window.Close();
+    }
+
+    [Fact]
+    public async Task ShelvingGroupsIdenticallyNamedFilesByRepositoryAndIgnoresSectionRows()
+    {
+        var other = TestGit.CreateRepository(_root, "other");
+        Write("file.txt", "first edit");
+        File.WriteAllText(Path.Combine(other, "file.txt"), "second edit");
+        var settings = new AppSettings { Repositories = [_root], SelectedRepository = _root };
+        var model = new MainWindowViewModel(new GitService(), new MemorySettingsService(settings));
+        await model.InitializeAsync();
+        await model.CommitPanel.RefreshAsync();
+        var panel = model.CommitPanel;
+        Assert.Equal(2, panel.AllFiles.Count());
+
+        await model.ShelveAsync("both", [.. panel.Nodes, .. panel.AllFiles]);
+
+        var shelves = model.StashPanel.Shelves.ToArray();
+        Assert.Equal(2, shelves.Length);
+        Assert.Empty(panel.AllFiles);
+        foreach (var shelf in shelves) await model.UnshelveAsync(shelf, remove: true);
+        Assert.Equal("first edit", File.ReadAllText(Path.Combine(_repo, "file.txt")));
+        Assert.Equal("second edit", File.ReadAllText(Path.Combine(other, "file.txt")));
     }
 }

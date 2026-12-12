@@ -280,8 +280,7 @@ public sealed partial class GitService
         var failure = L.T("merge.failedMerge");
         var git = await GitDirAsync(path, token);
         var name = MergeFolder + "-resolve-" + Guid.NewGuid().ToString("N");
-        var scratch = Path.Combine(git.Windows, name);
-        var native = git.Native.TrimEnd('/', '\\') + "/" + name;
+        var (scratch, native) = OperationScratchPaths(git, name);
         var index = Path.Combine(git.Windows, "index");
         var indexLock = File.Open(index + ".lock", FileMode.CreateNew, FileAccess.Write, FileShare.None);
         var published = false;
@@ -292,10 +291,8 @@ public sealed partial class GitService
             CheckMergeIndexVersion(path, file, stages, expected);
             var plan = resolve(stages);
             Directory.CreateDirectory(scratch);
-            var privateIndex = Path.Combine(scratch, "index");
-            var nativeIndex = native + "/index";
+            var (shadow, privateIndex, nativeIndex) = PrivateWorktreePaths(scratch, native);
             File.Copy(index, privateIndex);
-            var shadow = Path.Combine(scratch, "worktree");
             List<CheckoutWorktreePath> captured = plan.ChangesWorktree
                 ? await CapturePublicationPathsAsync(path, shadow, [file], token) : [];
             if (expected?.Snapshot is not null)

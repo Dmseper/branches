@@ -16,8 +16,7 @@ public sealed partial class GitService
         var gitDir = await GitDirAsync(path, token);
         var id = Guid.NewGuid().ToString("N");
         var root = Path.Combine(gitDir.Windows, ShelfFolder);
-        var scratch = Path.Combine(gitDir.Windows, "branches-checkout-" + id);
-        var nativeScratch = gitDir.Native.TrimEnd('/', '\\') + "/branches-checkout-" + id;
+        var (scratch, nativeScratch) = OperationScratchPaths(gitDir, "branches-checkout-" + id);
         var draft = Path.Combine(scratch, "entry");
         var index = Path.Combine(gitDir.Windows, "index");
         var runner = _runnerFor(path);
@@ -186,22 +185,7 @@ public sealed partial class GitService
         }
         finally
         {
-            try
-            {
-                if (indexLock is not null)
-                {
-                    indexLock.Dispose();
-                    if (!indexPublished) File.Delete(indexLock.Name);
-                }
-                if (!published && pinned is not null)
-                    await RunAsync(path, ["update-ref", "-d", ShelfRef(id), pinned], _timeout, CancellationToken.None);
-            }
-            finally
-            {
-                try { Directory.Delete(scratch, recursive: true); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
+            await CleanupShelfCreationAsync(path, id, scratch, indexLock, indexPublished, published ? null : pinned);
         }
     }
 

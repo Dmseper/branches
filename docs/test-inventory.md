@@ -1,5 +1,7 @@
 # Каталог тестов Branches
 
+[Карта приложения и разбор дублирования](application-map.md) связывают разделы интерфейса с кодом и тестами.
+
 Чтобы найти проверку, выберите область в таблице или найдите в файле имя команды, окна или метода. Ссылка на метод ведёт к его объявлению. Папка объединяет тесты одной функции на разных уровнях, от разбора данных до работы с Git или окном Avalonia.
 
 ## Что покрыто
@@ -42,11 +44,11 @@
 
 <!-- generated test inventory -->
 
-Срез на 2026-12-12. Методов — **1277**, файлов с тестами — **137**. Случаев в полном прогоне Linux — **2222**, из них Core — **1880**, UiAudit — **342**.
+Срез на 2026-12-12. Методов — **1291**, файлов с тестами — **137**. Случаев в полном прогоне Linux — **2238**, из них Core — **1896**, UiAudit — **342**.
 
 ### Branches
 
-Методов — 130, случаев Core — 156, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Branches)
+Методов — 134, случаев Core — 161, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Branches)
 
 | Класс | Метод | Core | UiAudit | Пропуск |
 |---|---|---:|---:|---:|
@@ -73,32 +75,36 @@
 | BranchWidgetUiTests | [RightOpensTheRepositorySubmenu_LeftAndEscapeGoBack_EscapeAgainCloses](../tests/Branches.Tests/Branches/BranchWidgetTests.cs#L414) | 1 | — | — |
 | BranchWidgetUiTests | [BranchSubmenu_ListsActions_AndRunsTheChosenOne](../tests/Branches.Tests/Branches/BranchWidgetTests.cs#L438) | 1 | — | — |
 | BranchWidgetUiTests | [EnterOnASection_CollapsesIt](../tests/Branches.Tests/Branches/BranchWidgetTests.cs#L456) | 1 | — | — |
-| DialogUiTests | [ChoiceDialog_ReturnsTheClickedButton_AndCancelIsMinusOne](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L48) | 1 | — | — |
-| DialogUiTests | [ChoiceDialog_ClosedWithoutAChoice_IsACancel_NotTheFirstButton](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L72) | 1 | — | — |
-| DialogUiTests | [ChoiceDialog_ShowsDetailsOnlyWhenGiven](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L89) | 1 | — | — |
-| DialogUiTests | [PushDialog_BranchWithUpstream_PushesThereWithoutSetUpstream](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L99) | 1 | — | — |
-| DialogUiTests | [PushDialog_NewBranch_DefaultsToOriginAndSetUpstream_AndValidatesTheName](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L117) | 1 | — | — |
-| DialogUiTests | [PushDialog_ForceShowsAWarning_AndNoRemotesDisablePush](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L149) | 1 | — | — |
-| DialogUiTests | [TagDialog_ValidatesName_AndBlankMessageMeansLightweightTag](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L164) | 1 | — | — |
-| DialogUiTests | [TagDialog_MessageIsTrimmed](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L189) | 1 | — | — |
-| DialogUiTests | [RevisionFilesWindow_FiltersAndCounts](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L204) | 1 | — | — |
-| DialogUiTests | [CompareWindow_WithoutCommits_GivesFilesTheWholeWindow](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L222) | 1 | — | — |
-| DialogUiTests | [CompareViewModel_FlatToggleRebuildsFiles_AndTitlesShowCounts](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L240) | 1 | — | — |
-| MainWindowOperationsUiTests | [BranchMenu_OtherLocalBranch_OffersMergeRebaseAndPush_WithNames](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L297) | 1 | — | — |
-| MainWindowOperationsUiTests | [BranchMenu_CurrentBranch_HasPullFromUpstreamButNoMergeIntoItself](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L316) | 1 | — | — |
-| MainWindowOperationsUiTests | [BranchMenu_RemoteBranch_OffersPullAndServerDelete](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L331) | 1 | — | — |
-| MainWindowOperationsUiTests | [BranchMenu_DuringAnOperation_BlocksHistoryChanges](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L345) | 1 | — | — |
-| MainWindowOperationsUiTests | [BranchMenu_LabelsAndSeparatorsHaveTheSameLeftEdge](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L361) | 1 | — | — |
-| MainWindowOperationsUiTests | [CommitClick_LoadsTheChangedFilesInTheRightPanel](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L379) | 1 | — | — |
-| MainWindowOperationsUiTests | [BranchMenu_UpdateTargetsSelectedBranch_InBothMenus](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L398) | 1 | — | — |
-| MainWindowOperationsUiTests | [CommitMenu_SingleAndMultipleSelection](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L410) | 1 | — | — |
-| MainWindowOperationsUiTests | [CommitMenu_RootCommitHasNoParent_AndOperationBlocksHistoryActions](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L433) | 1 | — | — |
-| MainWindowOperationsUiTests | [NarrowWindow_ShrinksSidePanels_SoTheLogStaysReadable](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L452) | 1 | — | — |
-| MainWindowOperationsUiTests | [WideWindow_UsesTheSavedPanelWidths](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L467) | 1 | — | — |
-| MainWindowOperationsUiTests | [EveryButton_HasANameForScreenReaders](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L478) | 1 | — | — |
-| MainWindowOperationsUiTests | [ConfiguredShortcut_RunsItsCommand_AndHintsShowIt](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L491) | 1 | — | — |
-| MainWindowOperationsUiTests | [UpdateShortcut_RunsUpdate](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L506) | 1 | — | — |
-| MainWindowOperationsUiTests | [F5_RefreshesEvenFromTheSearchBox_ButPlainKeysStillType](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L515) | 1 | — | — |
+| DialogUiTests | [EditedTagRequiresValidationOfTheCurrentName](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L48) | 1 | — | — |
+| DialogUiTests | [ChoiceDialog_ReturnsTheClickedButton_AndCancelIsMinusOne](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L70) | 1 | — | — |
+| DialogUiTests | [ChoiceDialog_ClosedWithoutAChoice_IsACancel_NotTheFirstButton](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L94) | 1 | — | — |
+| DialogUiTests | [ChoiceDialog_ShowsDetailsOnlyWhenGiven](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L111) | 1 | — | — |
+| DialogUiTests | [PushDialog_BranchWithUpstream_PushesThereWithoutSetUpstream](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L121) | 1 | — | — |
+| DialogUiTests | [PushDialog_NewBranch_DefaultsToOriginAndSetUpstream_AndValidatesTheName](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L139) | 1 | — | — |
+| DialogUiTests | [PushDialog_ForceShowsAWarning_AndNoRemotesDisablePush](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L181) | 1 | — | — |
+| DialogUiTests | [TagDialog_ValidatesName_AndBlankMessageMeansLightweightTag](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L196) | 1 | — | — |
+| DialogUiTests | [TagDialog_MessageIsTrimmed](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L221) | 1 | — | — |
+| DialogUiTests | [RevisionFilesWindow_FiltersAndCounts](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L236) | 1 | — | — |
+| DialogUiTests | [CompareWindow_WithoutCommits_GivesFilesTheWholeWindow](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L254) | 1 | — | — |
+| DialogUiTests | [CompareViewModel_FlatToggleRebuildsFiles_AndTitlesShowCounts](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L278) | 1 | — | — |
+| DialogUiTests | [RevisionIgnoresAnAnswerForEarlierInput](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L295) | 2 | — | — |
+| DialogUiTests | [RevisionDialogRetriesAfterValidationAndReturnsTrimmedInput](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L316) | 1 | — | — |
+| DialogUiTests | [CompareWindowShowsTheOldPathOfARenamedFileAfterScrolling](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L345) | 1 | — | — |
+| MainWindowOperationsUiTests | [BranchMenu_OtherLocalBranch_OffersMergeRebaseAndPush_WithNames](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L410) | 1 | — | — |
+| MainWindowOperationsUiTests | [BranchMenu_CurrentBranch_HasPullFromUpstreamButNoMergeIntoItself](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L429) | 1 | — | — |
+| MainWindowOperationsUiTests | [BranchMenu_RemoteBranch_OffersPullAndServerDelete](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L444) | 1 | — | — |
+| MainWindowOperationsUiTests | [BranchMenu_DuringAnOperation_BlocksHistoryChanges](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L458) | 1 | — | — |
+| MainWindowOperationsUiTests | [BranchMenu_LabelsAndSeparatorsHaveTheSameLeftEdge](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L474) | 1 | — | — |
+| MainWindowOperationsUiTests | [CommitClick_LoadsTheChangedFilesInTheRightPanel](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L492) | 1 | — | — |
+| MainWindowOperationsUiTests | [BranchMenu_UpdateTargetsSelectedBranch_InBothMenus](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L511) | 1 | — | — |
+| MainWindowOperationsUiTests | [CommitMenu_SingleAndMultipleSelection](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L523) | 1 | — | — |
+| MainWindowOperationsUiTests | [CommitMenu_RootCommitHasNoParent_AndOperationBlocksHistoryActions](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L546) | 1 | — | — |
+| MainWindowOperationsUiTests | [NarrowWindow_ShrinksSidePanels_SoTheLogStaysReadable](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L565) | 1 | — | — |
+| MainWindowOperationsUiTests | [WideWindow_UsesTheSavedPanelWidths](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L580) | 1 | — | — |
+| MainWindowOperationsUiTests | [EveryButton_HasANameForScreenReaders](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L591) | 1 | — | — |
+| MainWindowOperationsUiTests | [ConfiguredShortcut_RunsItsCommand_AndHintsShowIt](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L604) | 1 | — | — |
+| MainWindowOperationsUiTests | [UpdateShortcut_RunsUpdate](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L619) | 1 | — | — |
+| MainWindowOperationsUiTests | [F5_RefreshesEvenFromTheSearchBox_ButPlainKeysStillType](../tests/Branches.Tests/Branches/OperationsUiTests.cs#L628) | 1 | — | — |
 | OperationNotificationUiTests | [GitResultsShowToastAndDismissedErrorsCanBeExpandedFromTheJournal](../tests/Branches.Tests/Branches/OperationNotificationUiTests.cs#L17) | 1 | — | — |
 | OperationsFakeViewModelTests | [Update_FetchesThenPullsWithTheConfiguredMode](../tests/Branches.Tests/Branches/OperationsFakeViewModelTests.cs#L38) | 1 | — | — |
 | OperationsFakeViewModelTests | [Update_WithoutUpstream_OnlyFetches](../tests/Branches.Tests/Branches/OperationsFakeViewModelTests.cs#L52) | 1 | — | — |
@@ -279,7 +285,7 @@
 
 ### Commits
 
-Методов — 124, случаев Core — 155, UiAudit — 1. [Папка с тестами](../tests/Branches.Tests/Commits)
+Методов — 125, случаев Core — 156, UiAudit — 1. [Папка с тестами](../tests/Branches.Tests/Commits)
 
 | Класс | Метод | Core | UiAudit | Пропуск |
 |---|---|---:|---:|---:|
@@ -339,26 +345,27 @@
 | CommitChangesIntegrationTests | [Diff_OptionLikePath_IsTreatedAsAPathNotAsAnOption](../tests/Branches.Tests/Commits/CommitChangesIntegrationTests.cs#L393) | 1 | — | — |
 | CommitChangesIntegrationTests | [Diff_OfAFileWithoutTrailingNewline_MarksTheLine](../tests/Branches.Tests/Commits/CommitChangesIntegrationTests.cs#L406) | 1 | — | — |
 | CommitChangesIntegrationTests | [Diff_ThatIsTooLarge_IsReplacedByAMarker](../tests/Branches.Tests/Commits/CommitChangesIntegrationTests.cs#L418) | 1 | — | — |
-| CommitDetailsViewModelTests | [Show_LoadsMessageAuthorAndFileTree](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L27) | 1 | — | — |
-| CommitDetailsViewModelTests | [BeforeAnySelection_ShowsTheHint](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L48) | 1 | — | — |
-| CommitDetailsViewModelTests | [CommitterLine_AppearsOnlyWhenTheCommitterDiffers](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L57) | 1 | — | — |
-| CommitDetailsViewModelTests | [OnlyTheLatestSelectionWins_EvenIfAnEarlierOneAnswersLater](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L73) | 1 | — | — |
-| CommitDetailsViewModelTests | [HoldingAnArrowKey_OnlyLoadsTheCommitWhereTheSelectionStops](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L90) | 1 | — | — |
-| CommitDetailsViewModelTests | [ShowingTheSameCommitAgain_DoesNotReload](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L104) | 1 | — | — |
-| CommitDetailsViewModelTests | [Clear_ResetsEverythingAndCancelsLoading](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L116) | 1 | — | — |
-| CommitDetailsViewModelTests | [Failure_ShowsAnErrorAndNoStaleFiles](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L134) | 1 | — | — |
-| CommitDetailsViewModelTests | [AfterAFailure_TheSameCommitCanBeRetried](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L151) | 1 | — | — |
-| CommitDetailsViewModelTests | [CommitWithoutFiles_SaysSo](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L166) | 1 | — | — |
-| CommitDetailsViewModelTests | [MergeCommit_OffersParentsAndReloadsAgainstTheChosenOne](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L179) | 1 | — | — |
-| CommitDetailsViewModelTests | [OrdinaryCommit_HasNoParentChoices](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L201) | 1 | — | — |
-| CommitDetailsViewModelTests | [FlatMode_RebuildsTheTreeAndKeepsTheSelectedFile](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L213) | 1 | — | — |
-| CommitDetailsViewModelTests | [ContainingRefs_AreSummarisedLazily](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L229) | 1 | — | — |
-| CommitDetailsViewModelTests | [ContainingRefs_UseTheRightWording](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L244) | 2 | — | — |
-| CommitDetailsViewModelTests | [ManyContainingRefs_AreTruncated](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L256) | 1 | — | — |
-| CommitDetailsViewModelTests | [ContainingRefsFailure_DoesNotHideTheCommit](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L269) | 1 | — | — |
-| CommitDetailsViewModelTests | [Labels_AreExposedForTheChips](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L283) | 1 | — | — |
-| CommitDetailsViewModelTests | [DiffRequest_IsBuiltForFilesOnly](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L296) | 1 | — | — |
-| CommitDetailsViewModelTests | [DiffRequest_WithoutACommit_IsNull](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L316) | 1 | — | — |
+| CommitDetailsViewModelTests | [ReturningToDisplayedCommitCancelsPendingSelection](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L27) | 1 | — | — |
+| CommitDetailsViewModelTests | [Show_LoadsMessageAuthorAndFileTree](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L39) | 1 | — | — |
+| CommitDetailsViewModelTests | [BeforeAnySelection_ShowsTheHint](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L60) | 1 | — | — |
+| CommitDetailsViewModelTests | [CommitterLine_AppearsOnlyWhenTheCommitterDiffers](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L69) | 1 | — | — |
+| CommitDetailsViewModelTests | [OnlyTheLatestSelectionWins_EvenIfAnEarlierOneAnswersLater](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L85) | 1 | — | — |
+| CommitDetailsViewModelTests | [HoldingAnArrowKey_OnlyLoadsTheCommitWhereTheSelectionStops](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L102) | 1 | — | — |
+| CommitDetailsViewModelTests | [ShowingTheSameCommitAgain_DoesNotReload](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L116) | 1 | — | — |
+| CommitDetailsViewModelTests | [Clear_ResetsEverythingAndCancelsLoading](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L128) | 1 | — | — |
+| CommitDetailsViewModelTests | [Failure_ShowsAnErrorAndNoStaleFiles](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L146) | 1 | — | — |
+| CommitDetailsViewModelTests | [AfterAFailure_TheSameCommitCanBeRetried](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L163) | 1 | — | — |
+| CommitDetailsViewModelTests | [CommitWithoutFiles_SaysSo](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L178) | 1 | — | — |
+| CommitDetailsViewModelTests | [MergeCommit_OffersParentsAndReloadsAgainstTheChosenOne](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L191) | 1 | — | — |
+| CommitDetailsViewModelTests | [OrdinaryCommit_HasNoParentChoices](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L213) | 1 | — | — |
+| CommitDetailsViewModelTests | [FlatMode_RebuildsTheTreeAndKeepsTheSelectedFile](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L225) | 1 | — | — |
+| CommitDetailsViewModelTests | [ContainingRefs_AreSummarisedLazily](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L241) | 1 | — | — |
+| CommitDetailsViewModelTests | [ContainingRefs_UseTheRightWording](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L256) | 2 | — | — |
+| CommitDetailsViewModelTests | [ManyContainingRefs_AreTruncated](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L268) | 1 | — | — |
+| CommitDetailsViewModelTests | [ContainingRefsFailure_DoesNotHideTheCommit](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L281) | 1 | — | — |
+| CommitDetailsViewModelTests | [Labels_AreExposedForTheChips](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L295) | 1 | — | — |
+| CommitDetailsViewModelTests | [DiffRequest_IsBuiltForFilesOnly](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L308) | 1 | — | — |
+| CommitDetailsViewModelTests | [DiffRequest_WithoutACommit_IsNull](../tests/Branches.Tests/Commits/CommitDetailsViewModelTests.cs#L328) | 1 | — | — |
 | CommitFileOpeningTests | [ClickingCommit_ReopensSavedHiddenFilesPanel_AndReopensTheSameCommitAfterClosing](../tests/Branches.Tests/Commits/CommitFileOpeningTests.cs#L51) | 1 | — | — |
 | CommitFileOpeningTests | [BackgroundRefresh_DoesNotReopenFilesPanel](../tests/Branches.Tests/Commits/CommitFileOpeningTests.cs#L74) | 1 | — | — |
 | CommitFileOpeningTests | [FileInSelectedCommit_OpensLoadedDiffThroughUserInput](../tests/Branches.Tests/Commits/CommitFileOpeningTests.cs#L96) | 4 | — | — |
@@ -475,7 +482,7 @@
 
 ### DiffAndEditor
 
-Методов — 189, случаев Core — 262, UiAudit — 1. [Папка с тестами](../tests/Branches.Tests/DiffAndEditor)
+Методов — 190, случаев Core — 263, UiAudit — 1. [Папка с тестами](../tests/Branches.Tests/DiffAndEditor)
 
 | Класс | Метод | Core | UiAudit | Пропуск |
 |---|---|---:|---:|---:|
@@ -668,6 +675,7 @@
 | WorkingTreeFileTests | [AutosaveProtectsOpenWritersWhenSystemTempIsOnAnotherVolume](../tests/Branches.Tests/DiffAndEditor/WorkingTreeFileTests.cs#L331) | 2 | — | — |
 | WorkingTreeFileTests | [AutosavePreservesAnAttributeChangeEvenWhenTheFileBytesAreUnchanged](../tests/Branches.Tests/DiffAndEditor/WorkingTreeFileTests.cs#L375) | 1 | — | — |
 | WorkingTreeFileTests | [AutosaveCanRetryAfterAWindowReleasesAnOrdinarySharingLock](../tests/Branches.Tests/DiffAndEditor/WorkingTreeFileTests.cs#L414) | 1 | — | 1 |
+| WorkingTreeFileTests | [AttributeNamesPreserveRawBytesAndNullTerminators](../tests/Branches.Tests/DiffAndEditor/WorkingTreeFileTests.cs#L452) | 1 | — | — |
 
 ### History
 
@@ -876,7 +884,7 @@
 
 ### MergeAndStash
 
-Методов — 94, случаев Core — 153, UiAudit — 2. [Папка с тестами](../tests/Branches.Tests/MergeAndStash)
+Методов — 98, случаев Core — 158, UiAudit — 2. [Папка с тестами](../tests/Branches.Tests/MergeAndStash)
 
 | Класс | Метод | Core | UiAudit | Пропуск |
 |---|---|---:|---:|---:|
@@ -941,13 +949,16 @@
 | StashDropConcurrencyTests | [AFailedLooseTipPublicationRestoresTheOriginalReflog](../tests/Branches.Tests/MergeAndStash/StashDropConcurrencyTests.cs#L150) | 1 | — | — |
 | StashDropConcurrencyTests | [LastDropForwardsARejectingHookInASha256RepositoryWithSpecialCharactersInItsPath](../tests/Branches.Tests/MergeAndStash/StashDropConcurrencyTests.cs#L192) | 2 | — | — |
 | StashDropConcurrencyTests | [DropKeepsNewReferenceFilesAccessibleToTheRepositoryGroup](../tests/Branches.Tests/MergeAndStash/StashDropConcurrencyTests.cs#L217) | 2 | — | — |
-| StashPanelTests | [StashAll_IsListed_FilesAreShown_AndPopRestoresThem](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L52) | 1 | — | — |
-| StashPanelTests | [StashSelectedFiles_FromTheCommitPanel_AndDrop](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L78) | 1 | — | — |
-| StashPanelTests | [AStashSelectedBeforeATerminalPush_RemainsTheActionTarget](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L102) | 4 | — | — |
-| StashPanelTests | [AStashRemovedByTheTerminal_DoesNotAffectTheRemainingStash](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L125) | 4 | — | — |
-| StashPanelTests | [Shelve_FromTheCommitPanel_ShowsTheShelf_AndUnshelveReturnsIt](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L152) | 1 | — | — |
-| StashPanelTests | [SmartCheckoutConflict_LeavesAnInspectableRecoveryShelf](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L177) | 2 | — | — |
-| StashPanelTests | [Panel_Screenshot](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L222) | — | 1 | — |
+| StashPanelTests | [SelectedRenameLeavesIndexAndStashIntact](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L52) | 1 | — | — |
+| StashPanelTests | [UntrackedStashShowsFileAndItsSavedContent](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L66) | 1 | — | — |
+| StashPanelTests | [StashAll_IsListed_FilesAreShown_AndPopRestoresThem](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L82) | 1 | — | — |
+| StashPanelTests | [StashSelectedFiles_FromTheCommitPanel_AndDrop](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L108) | 1 | — | — |
+| StashPanelTests | [AStashSelectedBeforeATerminalPush_RemainsTheActionTarget](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L132) | 4 | — | — |
+| StashPanelTests | [AStashRemovedByTheTerminal_DoesNotAffectTheRemainingStash](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L155) | 4 | — | — |
+| StashPanelTests | [Shelve_FromTheCommitPanel_ShowsTheShelf_AndUnshelveReturnsIt](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L182) | 1 | — | — |
+| StashPanelTests | [SmartCheckoutConflict_LeavesAnInspectableRecoveryShelf](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L207) | 2 | — | — |
+| StashPanelTests | [Panel_Screenshot](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L252) | — | 1 | — |
+| StashPanelTests | [ShelvingGroupsIdenticallyNamedFilesByRepositoryAndIgnoresSectionRows](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L279) | 1 | — | — |
 | StashShelfTests | [Shelf_KeepsAnIgnoredFileInPlaceOfAParentDirectory](../tests/Branches.Tests/MergeAndStash/StashShelfTests.cs#L31) | 1 | — | — |
 | StashShelfTests | [Unshelve_RejectsObstructionsBeforeApplyingAnyPartOfTheSnapshot](../tests/Branches.Tests/MergeAndStash/StashShelfTests.cs#L51) | 2 | — | — |
 | StashShelfTests | [Stash_WithMessageAndUntracked_IsListed_AndPoppedBack](../tests/Branches.Tests/MergeAndStash/StashShelfTests.cs#L73) | 1 | — | — |
@@ -973,7 +984,8 @@
 | StashShelfTests | [Shelf_UsesExactPathsWhenGitDiffPrefixesAreDisabled](../tests/Branches.Tests/MergeAndStash/StashShelfTests.cs#L522) | 1 | — | — |
 | StashShelfTests | [Shelf_DeleteIsRetryableWhenTheSnapshotRefIsAlreadyGone](../tests/Branches.Tests/MergeAndStash/StashShelfTests.cs#L543) | 1 | — | — |
 | StashShelfTests | [Shelf_ProtectsTheIndexDuringRollback](../tests/Branches.Tests/MergeAndStash/StashShelfTests.cs#L556) | 1 | — | — |
-| StashShelfTests | [ShelfIds_CannotEscapeTheShelfFolder](../tests/Branches.Tests/MergeAndStash/StashShelfTests.cs#L607) | 1 | — | — |
+| StashShelfTests | [ShelfIds_CannotEscapeTheShelfFolder](../tests/Branches.Tests/MergeAndStash/StashShelfTests.cs#L611) | 1 | — | — |
+| StashShelfTests | [ShelfCancellationReleasesTheIndexAndKeepsOnlyPublishedSnapshots](../tests/Branches.Tests/MergeAndStash/StashShelfTests.cs#L617) | 2 | — | — |
 
 ### Performance
 
@@ -1097,7 +1109,7 @@
 
 ### Projects
 
-Методов — 80, случаев Core — 99, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Projects)
+Методов — 81, случаев Core — 100, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Projects)
 
 | Класс | Метод | Core | UiAudit | Пропуск |
 |---|---|---:|---:|---:|
@@ -1132,6 +1144,7 @@
 | ProjectFilesGitTests | [BlameFollowsFileRenamesAndLeavesLocalLinesUncommitted](../tests/Branches.Tests/Projects/ProjectFilesGitTests.cs#L89) | 2 | — | — |
 | ProjectFilesGitTests | [StdinRunnerPreservesNulsAndHonorsTimeoutCancellationAndOutputLimits](../tests/Branches.Tests/Projects/ProjectFilesGitTests.cs#L121) | 1 | — | — |
 | ProjectFilesGitTests | [WslIgnoresUseDistributionGitAndPreserveUnicode](../tests/Branches.Tests/Projects/ProjectFilesGitTests.cs#L140) | 1 | — | 1 |
+| ProjectFilesGitTests | [RevisionAndWorkingPreviewKeepTheSameBlankLinesAndEmbeddedCarriageReturns](../tests/Branches.Tests/Projects/ProjectFilesGitTests.cs#L159) | 1 | — | — |
 | ProjectFilesPlatformTests | [CaseSensitiveRepositoriesKeepIndependentIndexesOnWindowsHost](../tests/Branches.Tests/Projects/ProjectFilesPlatformTests.cs#L11) | 1 | — | — |
 | ProjectFilesServiceTests | [ChildrenIncludeEmptyDirectoriesAndUntrackedFiles_ButHideGitAndIgnored](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L13) | 1 | — | — |
 | ProjectFilesServiceTests | [TrackedDescendantsSurviveIgnoredParent_AndNestedRepositoryHasItsOwnRules](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L33) | 1 | — | — |
@@ -1384,7 +1397,7 @@
 
 ### Workspace
 
-Методов — 51, случаев Core — 64, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Workspace)
+Методов — 54, случаев Core — 67, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Workspace)
 
 | Класс | Метод | Core | UiAudit | Пропуск |
 |---|---|---:|---:|---:|
@@ -1432,10 +1445,13 @@
 | MainWindowViewModelTests | [Roots_AreMarkedSoTheViewCanStyleThemApartFromFolders](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L518) | 1 | — | — |
 | PanelToggleTests | [RightPanelHasAVisibleCloseButton_InEveryState_AndCanBeReopened](../tests/Branches.Tests/Workspace/PanelToggleTests.cs#L33) | 5 | — | — |
 | PanelToggleTests | [PointerClick_OpensAndClosesThePanelRepeatedly](../tests/Branches.Tests/Workspace/PanelToggleTests.cs#L107) | 5 | — | — |
-| QuestionHistoryTests | [SelectionsFromCommitWorkingDiffAndFileUseTheSameHistory](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L30) | 2 | — | — |
-| QuestionHistoryTests | [QuestionsWorkspaceIsAccessibleWithoutAnOpenRepository](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L202) | 1 | — | — |
-| QuestionHistoryTests | [ArchiveAndDeleteAreAvailableFromTheListMenuAndPersist](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L232) | 2 | — | — |
-| QuestionHistoryTests | [FailedSaveKeepsTheListEditableAndCanBeRetriedFromThePanel](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L329) | 1 | — | — |
-| QuestionHistoryTests | [MarkdownCanBeWrittenToANonSeekableDestination](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L362) | 1 | — | — |
-| QuestionHistoryTests | [ListsSavedBeforeArchivingWasAddedLoadAsActive](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L380) | 1 | — | — |
-| QuestionHistoryTests | [MarkdownKeepsCodeFencesAndSeparateLineRanges](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L403) | 1 | — | — |
+| QuestionHistoryTests | [StaleListCannotOverwriteArchiveOrDeleteNewerNotes](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L28) | 1 | — | — |
+| QuestionHistoryTests | [DamagedItemsAreSkippedWithoutLosingOtherLists](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L48) | 1 | — | — |
+| QuestionHistoryTests | [CloseCanBeCancelledAndRetriedAfterFailedNoteSave](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L61) | 1 | — | — |
+| QuestionHistoryTests | [SelectionsFromCommitWorkingDiffAndFileUseTheSameHistory](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L90) | 2 | — | — |
+| QuestionHistoryTests | [QuestionsWorkspaceIsAccessibleWithoutAnOpenRepository](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L262) | 1 | — | — |
+| QuestionHistoryTests | [ArchiveAndDeleteAreAvailableFromTheListMenuAndPersist](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L292) | 2 | — | — |
+| QuestionHistoryTests | [FailedSaveKeepsTheListEditableAndCanBeRetriedFromThePanel](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L389) | 1 | — | — |
+| QuestionHistoryTests | [MarkdownCanBeWrittenToANonSeekableDestination](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L422) | 1 | — | — |
+| QuestionHistoryTests | [ListsSavedBeforeArchivingWasAddedLoadAsActive](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L440) | 1 | — | — |
+| QuestionHistoryTests | [MarkdownKeepsCodeFencesAndSeparateLineRanges](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L463) | 1 | — | — |

@@ -27,7 +27,7 @@ BRANCHES_SCREENSHOT_DIR="$PWD/artifacts/ui-audit" dotnet test Branches.sln --con
 python scripts/check-ui-artifacts.py artifacts/ui-audit
 ```
 
-For a focused run, filter by the test class or method under change. Use the [performance fixture](../README.md#performance-testing) for scale and latency checks. Use a real desktop, Windows with WSL, or the packaged app for behavior that headless tests and hosted runners cannot exercise. See the [design system](design/design-system.md#regression-protection) for the visual checks.
+For a focused run, filter by the test class or method under change. Use the [performance fixture](maintenance.md#performance-testing) for scale and latency checks. Use a real desktop, Windows with WSL, or the packaged app for behavior that headless tests and hosted runners cannot exercise. See the [design system](design/design-system.md#regression-protection) for the visual checks.
 
 ## Update the test inventory
 

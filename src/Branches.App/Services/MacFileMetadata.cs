@@ -58,15 +58,7 @@ internal static class MacFileMetadata
         var count = ListAttributes(file, bytes, (nuint)bytes.Length, 0);
         if (count < 0) throw WorkingTreeFile.NativeError();
         if (count != required) throw new IOException(L.T("diff.workingFileChanged"));
-        var names = new List<byte[]>();
-        var start = 0;
-        for (var i = 0; i < count; i++)
-        {
-            if (bytes[i] != 0) continue;
-            names.Add(bytes[start..(i + 1)]);
-            start = i + 1;
-        }
-        return names;
+        return WorkingTreeFile.SplitAttributeNames(bytes.AsSpan(0, checked((int)count)));
     }
 
     private static byte[] HashAttribute(SafeFileHandle file, byte[] name)

@@ -81,7 +81,25 @@ public sealed class ReadmeScreenshotTests
     {
         if (Environment.GetEnvironmentVariable("BRANCHES_SCREENSHOT_DIR") is null) return;
         var previousLanguage = L.Language;
-        L.SetLanguage("en");
+        try
+        {
+            await CaptureAsync("en", "What happens when the minimum price exceeds the maximum?");
+            await CaptureAsync("ru", "Что произойдёт, если минимальная цена выше максимальной?");
+            await CaptureAsync("de", "Was passiert, wenn der Mindestpreis über dem Höchstpreis liegt?");
+            await CaptureAsync("es", "¿Qué pasa si el precio mínimo supera al máximo?");
+            await CaptureAsync("zh", "如果最低价高于最高价，会发生什么？");
+        }
+        finally
+        {
+            L.SetLanguage(previousLanguage);
+            ThemeService.Apply(new AppearanceSettings { ReduceMotion = true });
+        }
+    }
+
+    private static async Task CaptureAsync(string language, string question)
+    {
+        var folder = language == "en" ? "readme" : Path.Combine("readme", language);
+        L.SetLanguage(language);
         ThemeService.Apply(new AppearanceSettings { ReduceMotion = true });
         var repo = TestPaths.P(@"C:\Demo\northstar-shop");
         var commits = History();
@@ -123,7 +141,7 @@ public sealed class ReadmeScreenshotTests
         };
         settings.Favorites[repo] = ["Local:main"];
         var vm = new MainWindowViewModel(git, new MemorySettingsService(settings));
-        var window = new MainWindow(vm) { Width = 1600, Height = 740 };
+        var window = new MainWindow(vm) { Width = 1500, Height = 700 };
         try
         {
             window.Show();
@@ -133,33 +151,35 @@ public sealed class ReadmeScreenshotTests
             vm.Log.SelectedRow = vm.Log.Rows[0];
             await vm.Details.ShowAsync(repo, commits[0]);
             await SettleAsync(window);
-            DesignSnapshots.Save(window, "readme", "main.png");
+            DesignSnapshots.Save(window, folder, "main.png");
 
             vm.ToggleLeftPanel(LeftPanelMode.Commit);
             await vm.CommitPanel.RefreshAsync();
             vm.CommitPanel.Message = "fix: calculate shipping for an empty cart";
             window.FindControl<Grid>("ContentGrid")!.ColumnDefinitions[1].Width = new GridLength(420);
             await SettleAsync(window);
-            DesignSnapshots.Save(window, "readme", "commit.png");
+            DesignSnapshots.Save(window, folder, "commit.png");
 
             var diff = new DiffViewModel(git, repo, new DiffRequest(Hash(1), Files[0]),
                 $"{Hash(1)[..8]} · {commits[0].Subject}") { SideBySide = true };
-            var diffWindow = new DiffWindow(diff) { Width = 1280, Height = 480 };
+            var diffWindow = new DiffWindow(diff) { Width = 1560, Height = 436 };
             try
             {
                 diffWindow.Show();
                 for (var i = 0; i < 100 && diff.Document is null; i++) await Task.Delay(20);
                 Assert.NotNull(diff.Document);
+                var notes = diffWindow.FindControl<QuestionsPanel>("QuestionPreview")!;
+                notes.Add(new QuestionItem("northstar-shop", [new QuestionLocation(Files[0].Path, Hash(1)[..8], "13–14")],
+                    ".Where(p => p.Price >= options.MinPrice)\n.Where(p => p.Price <= options.MaxPrice)")
+                    { Question = question }, createNew: true);
                 await SettleAsync(diffWindow);
-                DesignSnapshots.Save(diffWindow, "readme", "diff.png");
+                DesignSnapshots.Save(diffWindow, folder, "diff.png");
             }
             finally { diffWindow.Close(); }
         }
         finally
         {
             window.Close();
-            L.SetLanguage(previousLanguage);
-            ThemeService.Apply(new AppearanceSettings { ReduceMotion = true });
         }
     }
 

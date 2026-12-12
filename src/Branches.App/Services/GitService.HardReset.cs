@@ -43,13 +43,10 @@ public sealed partial class GitService
         var sparse = await ReadSparseCheckoutStateAsync(path, failure, token);
         var reftable = format == "reftable";
         var name = "branches-reset-" + Guid.NewGuid().ToString("N");
-        var scratch = Path.Combine(git.Windows, name);
-        var native = git.Native.TrimEnd('/', '\\') + "/" + name;
-        var shadow = Path.Combine(scratch, "worktree");
+        var (scratch, native) = OperationScratchPaths(git, name);
+        var (shadow, privateIndex, nativeIndex) = PrivateWorktreePaths(scratch, native);
         var index = Path.Combine(git.Windows, "index");
-        var privateIndex = Path.Combine(scratch, "index");
         var originalIndex = Path.Combine(scratch, "original-index");
-        var nativeIndex = native + "/index";
         var indexLock = File.Open(index + ".lock", FileMode.CreateNew, FileAccess.Write, FileShare.None);
         var ownsIndexLock = true;
         var installed = false;

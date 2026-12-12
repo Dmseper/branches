@@ -24,6 +24,66 @@ public sealed class QuestionHistoryTests : IDisposable
 
     public void Dispose() => TestGit.DeleteDirectory(_root);
 
+    [AvaloniaFact]
+    public void StaleListCannotOverwriteArchiveOrDeleteNewerNotes()
+    {
+        var store = new QuestionHistoryStore(_root);
+        var first = new QuestionHistoryViewModel(store);
+        first.Add(new QuestionItem("repo", [], "first"), true);
+        var second = new QuestionHistoryViewModel(store);
+        var stale = Assert.Single(second.Lists);
+        first.Add(new QuestionItem("repo", [], "second"), false);
+        stale.Name = "renamed";
+        Assert.True(stale.SaveFailed);
+        Assert.False(second.SetArchived(stale, true));
+        Assert.False(second.Delete(stale));
+        Assert.Equal(2, Assert.Single(store.Load()).Items.Count);
+        Assert.True(first.Delete(first.Current!));
+        stale.Flush();
+        Assert.True(stale.SaveFailed);
+        Assert.Empty(store.Load());
+    }
+
+    [AvaloniaFact]
+    public void DamagedItemsAreSkippedWithoutLosingOtherLists()
+    {
+        var store = new QuestionHistoryStore(_root);
+        new QuestionHistoryViewModel(store).Add(new QuestionItem("repo", [], "ok"), true);
+        var id = Guid.NewGuid();
+        var path = Path.Combine(_root, $"{id:N}.json");
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new { Id = id, Name = "broken", Items = new object?[] { null } }));
+        var history = new QuestionHistoryViewModel(store);
+        Assert.Equal("ok", Assert.Single(Assert.Single(history.Lists).Items).Excerpt);
+        Assert.True(File.Exists(path));
+    }
+
+    [AvaloniaFact]
+    public async Task CloseCanBeCancelledAndRetriedAfterFailedNoteSave()
+    {
+        var path = Path.Combine(_root, "history");
+        var store = new QuestionHistoryStore(path);
+        var history = new QuestionHistoryViewModel(store);
+        var window = new MainWindow(new MainWindowViewModel(new GitService(), new MemorySettingsService(new AppSettings())), history);
+        window.Show();
+        history.Add(new QuestionItem("repo", [], "draft"), true);
+        Directory.Move(path, path + "-saved");
+        File.WriteAllText(path, "busy");
+        history.Current!.Items[0].Question = "last edit";
+        window.Close();
+        await Until(window, () => window.OwnedWindows.OfType<ConfirmDialog>().Any());
+        Assert.True(window.IsVisible);
+        Assert.True(history.Current.SaveFailed);
+        var dialog = Assert.Single(window.OwnedWindows.OfType<ConfirmDialog>());
+        DesignSnapshots.Save(dialog, "questions", "failed-exit.png");
+        dialog.Close(false);
+        Dispatcher.UIThread.RunJobs();
+        File.Delete(path);
+        Directory.Move(path + "-saved", path);
+        window.Close();
+        Assert.False(window.IsVisible);
+        Assert.Equal("last edit", Assert.Single(Assert.Single(store.Load()).Items).Question);
+    }
+
     [AvaloniaTheory]
     [InlineData(760)]
     [InlineData(1240)]

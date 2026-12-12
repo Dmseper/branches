@@ -11,6 +11,12 @@ public partial class MainWindowViewModel
     /// </summary>
     public async Task StashChangesAsync(StashRequest request, IReadOnlyList<ChangeNodeViewModel>? files = null)
     {
+        // A path-limited stash of the destination leaves the staged deletion behind.
+        if (files?.FirstOrDefault(file => file.Change is { Index: 'R' } or { WorkTree: 'R' })?.Change is { } rename)
+        {
+            ShowError(L.T("stash.selectedRename"), rename.Path);
+            return;
+        }
         var targets = files is { Count: > 0 }
             ? files.Where(f => f.Change is not null).GroupBy(f => f.RepositoryPath)
                 .Select(g => (Member: MemberOf(g.Key), Request: request with { Paths = g.Select(f => f.Change!.Path).ToList() }))
@@ -57,9 +63,7 @@ public partial class MainWindowViewModel
     /// <summary>Shelve selected files: move changes to the shelf and revert them in the working copy.</summary>
     public async Task ShelveAsync(string name, IReadOnlyList<ChangeNodeViewModel> files)
     {
-        var targets = files.Where(f => f.Change is not null).GroupBy(f => f.RepositoryPath)
-            .Select(g => (Member: MemberOf(g.Key), Changes: (IReadOnlyList<WorkingChange>)g.Select(f => f.Change!).ToList()))
-            .Where(t => t.Member is not null).Select(t => (t.Member!, t.Changes)).ToList();
+        var targets = GroupFileChanges(files);
         await RunOnMembersAsync(L.T("stash.shelving"), targets, async (member, changes, ct) =>
         {
             await _git.ShelveAsync(member.Path, name, changes, ct);

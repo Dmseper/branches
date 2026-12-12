@@ -10,6 +10,7 @@
         <ResourceInclude Source="avares://Branches.App/Styles/Tokens.axaml" />
         <ResourceInclude Source="avares://Branches.App/Styles/Icons.axaml" />
         <ResourceInclude Source="avares://Branches.App/Styles/WindowDecorations.axaml" />
+        <ResourceInclude Source="avares://Branches.App/Styles/ChangedFiles.axaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Application.Resources>
