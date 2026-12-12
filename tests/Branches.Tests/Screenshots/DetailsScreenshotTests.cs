@@ -11,6 +11,7 @@ using Branches.App.Views;
 namespace Branches.Tests;
 
 /// <summary>M3 screenshots: changed files panel and diff window. Runs only when BRANCHES_SCREENSHOT_DIR is set.</summary>
+[Trait("TestTier", "UiAudit")]
 public sealed class DetailsScreenshotTests
 {
     private static readonly string? Directory = Environment.GetEnvironmentVariable("BRANCHES_SCREENSHOT_DIR");

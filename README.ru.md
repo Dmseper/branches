@@ -122,14 +122,17 @@ Force Checkout, Hard Reset, принудительное удаление вет
 ```sh
 dotnet restore Branches.sln
 dotnet run --project src/Branches.App/Branches.App.csproj
-dotnet test Branches.sln
+dotnet test Branches.sln --filter 'TestTier!=UiAudit'
 ```
 
 Если SDK установлен локально в `.dotnet-sdk`, используйте соответствующий исполняемый файл вместо `dotnet` (например, `.\.dotnet-sdk\dotnet.exe` на Windows).
 
+Основной прогон, полный UI-аудит и правила добавления тестов описаны в [руководстве по тестированию](docs/testing.md).
+В [каталоге тестов](docs/test-inventory.md) можно найти проверки по функциям приложения и посмотреть, какие сценарии требуют отдельного запуска.
+
 ### Обновление скриншотов README
 
-Демонстрационные сценарии находятся в [ReadmeScreenshotTests.cs](tests/Branches.Tests/ReadmeScreenshotTests.cs). Они отрисовывают окна приложения с английским интерфейсом через Avalonia Headless, используя фиксированные вымышленные имена, историю и содержимое файлов.
+Демонстрационные сценарии находятся в [ReadmeScreenshotTests.cs](tests/Branches.Tests/Screenshots/ReadmeScreenshotTests.cs). Они отрисовывают окна приложения с английским интерфейсом через Avalonia Headless, используя фиксированные вымышленные имена, историю и содержимое файлов.
 
 Linux / macOS:
 

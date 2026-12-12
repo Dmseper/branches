@@ -94,32 +94,6 @@ public sealed class GitServiceIntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task EmptyRepository_IsReportedWithoutBranches()
-    {
-        var repo = Path.Combine(_root, "empty");
-        Directory.CreateDirectory(repo);
-        Run(repo, "init", "-b", "main");
-
-        var state = await _git.GetStateAsync(repo);
-
-        Assert.False(state.HasCommits);
-        Assert.Empty(state.Branches);
-    }
-
-    [Fact]
-    public async Task DetachedHead_IsReported()
-    {
-        var repo = CreateRepository("detached");
-        Run(repo, "switch", "--detach");
-
-        var state = await _git.GetStateAsync(repo);
-
-        Assert.True(state.IsDetached);
-        Assert.Null(state.CurrentBranch);
-        Assert.DoesNotContain(state.Branches, b => b.IsCurrent);
-    }
-
-    [Fact]
     public async Task DeleteUnmergedBranch_IsRefusedAndBranchSurvives()
     {
         var repo = CreateRepository("unmerged");

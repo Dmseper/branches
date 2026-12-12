@@ -2,7 +2,6 @@ using System.Diagnostics;
 using Branches.App.Models;
 using Branches.App.Services;
 using Branches.App.ViewModels;
-using Xunit.Sdk;
 
 namespace Branches.Tests;
 
@@ -22,7 +21,7 @@ public sealed class PerformanceTests(ITestOutputHelper output)
     [Fact]
     public async Task GitCalls_OnLargeRepository()
     {
-        if (RepositoryPath is null) return;
+        Assert.SkipWhen(RepositoryPath is null, "Set BRANCHES_PERF_REPO to the performance fixture.");
         var git = new GitService();
 
         var watch = Start();
@@ -49,7 +48,7 @@ public sealed class PerformanceTests(ITestOutputHelper output)
     [Fact]
     public async Task ViewModel_OpensAndPagesThroughLargeLog()
     {
-        if (RepositoryPath is null) return;
+        Assert.SkipWhen(RepositoryPath is null, "Set BRANCHES_PERF_REPO to the performance fixture.");
         var settings = new AppSettings { Repositories = [RepositoryPath], SelectedRepository = RepositoryPath };
         var viewModel = new MainWindowViewModel(new GitService(), new MemorySettingsService(settings));
 

@@ -11,6 +11,7 @@ namespace Branches.Tests;
 
 /// <summary>Reproducible README captures of the real UI, using fictional demo data only.</summary>
 [Collection(nameof(LanguageCollection))]
+[Trait("TestTier", "UiAudit")]
 public sealed class ReadmeScreenshotTests
 {
     private static readonly DateTimeOffset DemoDate = new(2026, 11, 12, 14, 30, 0, TimeSpan.Zero);

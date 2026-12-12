@@ -31,24 +31,26 @@ public sealed class DesignSourceTests
                 var property = attribute.Name.LocalName.Split('.').Last();
                 // Window dimensions are persisted/content-specific defaults, listed in the audit's geometry policy.
                 if (element.Name.LocalName == "Window" && property is "Width" or "Height" or "MinWidth" or "MinHeight") continue;
-                if (TokenProperties.Contains(property) && IsLiteral(attribute.Value))
+                if (TokenProperties.Contains(property) && IsLiteral(attribute.Value, includeZero: property == "FontSize"))
                     yield return $"{((IXmlLineInfo)element).LineNumber}: {property}={attribute.Value}";
                 if (Regex.IsMatch(attribute.Value, @"#[0-9a-fA-F]{3,8}\b"))
                     yield return $"{((IXmlLineInfo)element).LineNumber}: color in {attribute.Name}";
             }
-            if (element.Name.LocalName == "Setter" && TokenProperties.Contains((string?)element.Attribute("Property") ?? "") &&
-                IsLiteral((string?)element.Attribute("Value") ?? ""))
+            var setterProperty = (string?)element.Attribute("Property") ?? "";
+            if (element.Name.LocalName == "Setter" && TokenProperties.Contains(setterProperty) &&
+                IsLiteral((string?)element.Attribute("Value") ?? "", includeZero: setterProperty == "FontSize"))
                 yield return $"{((IXmlLineInfo)element).LineNumber}: {element}";
         }
     }
 
-    private static bool IsLiteral(string value) => Regex.IsMatch(value, @"^-?\d") &&
+    private static bool IsLiteral(string value, bool includeZero = false) => Regex.IsMatch(value, @"^-?\d") &&
         value.Split(',').Any(part => double.TryParse(part, System.Globalization.NumberStyles.Float,
-            System.Globalization.CultureInfo.InvariantCulture, out var number) && number != 0);
+            System.Globalization.CultureInfo.InvariantCulture, out var number) && (includeZero || number != 0));
 
     [Theory]
     [InlineData("<Border Margin='8,4' />")]
     [InlineData("<Style><Setter Property='FontSize' Value='9' /></Style>")]
+    [InlineData("<TextBlock FontSize='0' />")]
     [InlineData("<Style><Setter Property='BoxShadow' Value='0 4 16 0 #60000000' /></Style>")]
     [InlineData("<Border Background='#FFFFFF' />")]
     [InlineData("<Button Height='18' />")]

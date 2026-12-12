@@ -19,6 +19,24 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Select test scope
+        id: test-scope
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          core_only=false
+          if [ -n "$BASE_SHA" ] && git diff --quiet --no-renames "$BASE_SHA" HEAD -- \
+            src/Branches.App tests/Branches.Tests docs/design \
+            .gitattributes .github/workflows/ci.yml Branches.sln global.json scripts/check-ui-artifacts.py \
+            ':(exclude)src/Branches.App/Git' \
+            ':(exclude,glob)src/Branches.App/Services/GitService*.cs'; then
+            core_only=true
+          fi
+          echo "core_only=$core_only" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -32,14 +50,20 @@ jobs:
           if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$' -or $env:RELEASE_TAG -cne "v$version") {
             throw "Release tag must match the application version: v$version"
           }
-      - name: Test
+      - name: Run core tests
+        if: steps.test-scope.outputs.core_only == 'true'
+        run: dotnet test Branches.sln --configuration Release --filter 'TestTier!=UiAudit'
+      - name: Run core tests and full UI audit
+        id: full-tests
+        if: steps.test-scope.outputs.core_only != 'true'
         env:
           BRANCHES_SCREENSHOT_DIR: ${{ github.workspace }}/artifacts/ui-audit
         run: dotnet test Branches.sln --configuration Release
       - name: Validate UI audit evidence
+        if: steps.full-tests.outcome == 'success'
         run: python scripts/check-ui-artifacts.py artifacts/ui-audit
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() && (steps.full-tests.outcome == 'success' || steps.full-tests.outcome == 'failure') }}
         with:
           name: ui-audit-${{ runner.os }}
           path: artifacts/ui-audit

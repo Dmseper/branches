@@ -1,4 +1,3 @@
-using Branches.App.Localization;
 using Branches.App.Models;
 using Branches.App.ViewModels;
 
@@ -136,25 +135,5 @@ public sealed class ChangedFilesTreeTests
 
         Assert.Equal("документы", root.Children.Single().Title);
         Assert.Equal("Мой файл (копия).md", root.Children.Single().Children.Single().Title);
-    }
-
-    [Theory]
-    [InlineData(0, "0 файлов")]
-    [InlineData(1, "1 файл")]
-    [InlineData(2, "2 файла")]
-    [InlineData(4, "4 файла")]
-    [InlineData(5, "5 файлов")]
-    [InlineData(11, "11 файлов")]
-    [InlineData(12, "12 файлов")]
-    [InlineData(14, "14 файлов")]
-    [InlineData(21, "21 файл")]
-    [InlineData(22, "22 файла")]
-    [InlineData(25, "25 файлов")]
-    [InlineData(101, "101 файл")]
-    [InlineData(111, "111 файлов")]
-    [InlineData(112, "112 файлов")]
-    public void RussianPlurals_FollowTheRules(int count, string expected)
-    {
-        Assert.Equal(expected, L.Files(count));
     }
 }

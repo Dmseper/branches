@@ -451,13 +451,14 @@ public sealed class MainWindowOperationsUiTests
     [AvaloniaFact]
     public async Task NarrowWindow_ShrinksSidePanels_SoTheLogStaysReadable()
     {
-        var (window, _, _) = await OpenAsync(width: 780);
+        var (window, viewModel, _) = await OpenAsync(width: 780);
         var grid = window.FindControl<Grid>("ContentGrid")!;
         var branches = grid.ColumnDefinitions[1].ActualWidth;
         var details = grid.ColumnDefinitions[5].ActualWidth;
 
         Assert.InRange(branches, LayoutSettings.MinPanelWidth, 300 - 1);
         Assert.Equal(LayoutSettings.MinPanelWidth, details);
+        Assert.False(viewModel.Log.Metrics.ShowAuthor);
         Assert.True(window.CommitLogContent.FindControl<Grid>("LogPanel")!.Bounds.Width >= 320);
         Assert.False(((Avalonia.Controls.Control)window.CommitLogContent.FindControl<Grid>("LogPanel")!).DataContext is null);
     }
@@ -471,13 +472,6 @@ public sealed class MainWindowOperationsUiTests
         Assert.Equal(260, grid.ColumnDefinitions[1].ActualWidth);
         Assert.Equal(400, grid.ColumnDefinitions[5].ActualWidth);
         Assert.True(viewModel.Log.Metrics.ShowAuthor);
-    }
-
-    [AvaloniaFact]
-    public async Task NarrowLog_HidesAuthorColumn()
-    {
-        var (_, viewModel, _) = await OpenAsync(width: 780);
-        Assert.False(viewModel.Log.Metrics.ShowAuthor);
     }
 
     [AvaloniaFact]

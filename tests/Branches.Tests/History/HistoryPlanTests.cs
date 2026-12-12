@@ -111,6 +111,7 @@ public sealed class HistoryPlanTests
 
     /// <summary>Screenshot of the interactive rebase window (only when BRANCHES_SCREENSHOT_DIR is set).</summary>
     [AvaloniaFact]
+    [Trait("TestTier", "UiAudit")]
     public void Screenshot_InteractiveRebaseDialog()
     {
         var directory = Environment.GetEnvironmentVariable("BRANCHES_SCREENSHOT_DIR");

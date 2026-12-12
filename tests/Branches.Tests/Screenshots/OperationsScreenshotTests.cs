@@ -9,6 +9,7 @@ using Branches.App.Views;
 namespace Branches.Tests;
 
 /// <summary>M5 screenshots: unfinished operation banner, branch menu, Push, comparison, dialogs. Run only when BRANCHES_SCREENSHOT_DIR is set.</summary>
+[Trait("TestTier", "UiAudit")]
 public sealed class OperationsScreenshotTests
 {
     private static readonly string? Directory = Environment.GetEnvironmentVariable("BRANCHES_SCREENSHOT_DIR");
@@ -137,7 +138,7 @@ public sealed class OperationsScreenshotTests
     public void RevisionFilesWindow_ListsFiles()
     {
         if (Directory is null) return;
-        string[] files = ["README.md", "src/Branches.App/App.axaml", "src/Branches.App/Program.cs", "src/Branches.App/Views/MainWindow.axaml", "tests/Branches.Tests/Fakes.cs"];
+        string[] files = ["README.md", "src/Branches.App/App.axaml", "src/Branches.App/Program.cs", "src/Branches.App/Views/MainWindow.axaml", "tests/Branches.Tests/Support/Fakes.cs"];
         var window = new RevisionFilesWindow("1a2b3c4d · fix: обложка профиля", "5 файлов в дереве ревизии; двойной щелчок открывает файл", files, _ => null)
         {
             Width = 720,

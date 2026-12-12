@@ -3,14 +3,16 @@
 from pathlib import Path
 import argparse
 import itertools
+import xml.etree.ElementTree as ET
 
 
 def expected_files(repo: Path) -> set[str]:
-    expected = {
-        f"design/{view.stem}-{density}-{size}.png"
-        for view in (repo / "src/Branches.App/Views").glob("*.axaml")
-        for density, size in itertools.product(("normal", "compact"), ("min", "default"))
-    }
+    expected = set()
+    for view in (repo / "src/Branches.App/Views").glob("*.axaml"):
+        fixed_size = ET.parse(view).getroot().get("CanResize", "").lower() == "false"
+        sizes = ("default",) if fixed_size else ("default", "min")
+        for density, size in itertools.product(("normal", "compact"), sizes):
+            expected.add(f"design/{view.stem}-{density}-{size}.png")
     expected.update(
         f"components/{accent}-{density}-{scale}.png"
         for accent, density, scale in itertools.product(

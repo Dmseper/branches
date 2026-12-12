@@ -18,6 +18,7 @@ public sealed class DesignComponentTests
         .SelectMany(compact => new[] { 1d, 1.25, 1.5, 2 }.Select(scale => new object[] { a.Id, compact, scale })));
 
     [AvaloniaTheory]
+    [Trait("TestTier", "UiAudit")]
     [MemberData(nameof(Variants))]
     public void ComponentsKeepGeometryContrastAndFocusAcrossAllVariants(string accent, bool compact, double scale)
     {

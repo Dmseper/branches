@@ -129,7 +129,7 @@ Si el SDK está instalado localmente en `.dotnet-sdk`, utilice el ejecutable cor
 
 ### Actualización de las capturas del README
 
-Los escenarios de demostración se encuentran en [ReadmeScreenshotTests.cs](tests/Branches.Tests/ReadmeScreenshotTests.cs). Renderizan las ventanas de la aplicación mediante Avalonia Headless, con nombres ficticios, historial y contenido de archivos fijos.
+Los escenarios de demostración se encuentran en [ReadmeScreenshotTests.cs](tests/Branches.Tests/Screenshots/ReadmeScreenshotTests.cs). Renderizan las ventanas de la aplicación mediante Avalonia Headless, con nombres ficticios, historial y contenido de archivos fijos.
 
 Linux / macOS:
 

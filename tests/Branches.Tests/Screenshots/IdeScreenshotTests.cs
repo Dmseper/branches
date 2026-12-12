@@ -10,6 +10,7 @@ using Branches.App.Views;
 namespace Branches.Tests;
 
 /// <summary>M4 screenshots: editor settings window and Open in IDE buttons. Runs only when BRANCHES_SCREENSHOT_DIR is set.</summary>
+[Trait("TestTier", "UiAudit")]
 public sealed class IdeScreenshotTests
 {
     private static readonly string? Directory = Environment.GetEnvironmentVariable("BRANCHES_SCREENSHOT_DIR");

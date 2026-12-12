@@ -218,10 +218,11 @@ public sealed class StashPanelTests : IDisposable
     }
 
     [AvaloniaFact]
+    [Trait("TestTier", "UiAudit")]
     public async Task Panel_Screenshot()
     {
         var directory = Environment.GetEnvironmentVariable("BRANCHES_SCREENSHOT_DIR");
-        if (directory is null) return;
+        Assert.SkipWhen(directory is null, "Set BRANCHES_SCREENSHOT_DIR to capture the stash panel.");
         Write("file.txt", "one");
         TestGit.Run(_repo, "stash", "push", "-m", "SVK-362: half-done cards");
         Write("file.txt", "two");

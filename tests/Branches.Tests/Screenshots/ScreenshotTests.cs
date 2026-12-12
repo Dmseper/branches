@@ -15,6 +15,7 @@ namespace Branches.Tests;
 /// Saves screenshots of the main window for visual design review.
 /// Runs only when BRANCHES_SCREENSHOT_DIR is set; does nothing in a normal test run.
 /// </summary>
+[Trait("TestTier", "UiAudit")]
 public sealed class ScreenshotTests
 {
     private static readonly string? Directory = Environment.GetEnvironmentVariable("BRANCHES_SCREENSHOT_DIR");

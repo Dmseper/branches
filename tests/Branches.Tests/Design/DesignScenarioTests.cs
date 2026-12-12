@@ -12,12 +12,23 @@ namespace Branches.Tests;
 [Collection(nameof(LanguageCollection))]
 public sealed class DesignScenarioTests
 {
-    public static IEnumerable<object[]> MainScenarios =>
+    private static readonly HashSet<(int Width, int Height, bool Compact, string Language, LeftPanelMode Mode)> CoreScenarios =
+    [
+        (760, 480, false, "zh", LeftPanelMode.Branches),
+        (760, 480, true, "ru", LeftPanelMode.Branches),
+        (760, 480, false, "de", LeftPanelMode.Commit),
+        (760, 480, true, "es", LeftPanelMode.Commit),
+        (760, 480, false, "ru", LeftPanelMode.Stash),
+        (760, 480, true, "en", LeftPanelMode.Stash)
+    ];
+
+    public static IEnumerable<TheoryDataRow<int, int, bool, string, LeftPanelMode>> MainScenarios =>
         from size in new[] { (760, 480), (780, 500), (1024, 640), (1280, 720), (1360, 780) }
         from compact in new[] { false, true }
         from language in new[] { "ru", "en", "de", "es", "zh" }
         from mode in new[] { LeftPanelMode.Branches, LeftPanelMode.Commit, LeftPanelMode.Stash }
-        select new object[] { size.Item1, size.Item2, compact, language, mode };
+        let row = new TheoryDataRow<int, int, bool, string, LeftPanelMode>(size.Item1, size.Item2, compact, language, mode)
+        select CoreScenarios.Contains((size.Item1, size.Item2, compact, language, mode)) ? row : row.WithTrait("TestTier", "UiAudit");
 
     [AvaloniaTheory]
     [MemberData(nameof(MainScenarios))]

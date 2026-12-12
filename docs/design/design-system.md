@@ -134,10 +134,11 @@ Arbitrary control dimensions are not allowed. Initial dimensions of individual w
 are listed explicitly in `geometry-exceptions.json`: element path, property, value, and reason. Removing or
 changing an exception requires updating its entry; whole-file exceptions are not allowed.
 
-The automated matrix covers eligible views at 2 sizes and 2 densities, shared components at 6 accents,
-2 densities and 4 scales, and the main window at 5 sizes, 5 languages, 2 densities and 3 left-panel modes.
+The automated matrix covers each view at both densities. Fixed-size windows use their default size.
+Resizable windows and hosted controls also run at their minimum test size. Shared components cover
+6 accents, 2 densities and 4 scales, and the main window covers 5 sizes, 5 languages, 2 densities and 3 left-panel modes.
 Screenshots complement geometry assertions.
-CI verifies the matrix against the current view list with `scripts/check-ui-artifacts.py` and stores the screenshots separately for each operating system.
+The [testing guide](../testing.md) describes when CI runs the full matrix. In that run, CI verifies the matrix against the current view list with `scripts/check-ui-artifacts.py` and stores the screenshots separately for each operating system.
 
 `UiAlignmentTests` checks navigation axes, panel edges, splitters, dialog insets, focus geometry, and commit-message history.
 `TerminalUiTests` checks terminal alignment and split layout; `DesignMenuTests` and `ContextMenuInteractionTests`

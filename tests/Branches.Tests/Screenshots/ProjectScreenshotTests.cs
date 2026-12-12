@@ -15,6 +15,7 @@ namespace Branches.Tests;
 /// BRANCHES_PROJECT_DIR (a real project, read-only) or a temporary folder containing three repositories.
 /// </summary>
 [Collection(nameof(LanguageCollection))]
+[Trait("TestTier", "UiAudit")]
 public sealed class ProjectScreenshotTests : IDisposable
 {
     private static readonly string? Directory = Environment.GetEnvironmentVariable("BRANCHES_SCREENSHOT_DIR");

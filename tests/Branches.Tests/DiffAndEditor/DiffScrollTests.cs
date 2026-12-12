@@ -79,6 +79,7 @@ public sealed class DiffScrollTests
 
     /// <summary>Documentation screenshot (only when BRANCHES_SCREENSHOT_DIR is set).</summary>
     [AvaloniaFact]
+    [Trait("TestTier", "UiAudit")]
     public async Task Screenshot_ScrolledDiff()
     {
         var directory = Environment.GetEnvironmentVariable("BRANCHES_SCREENSHOT_DIR");

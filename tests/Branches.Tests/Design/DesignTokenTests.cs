@@ -43,20 +43,6 @@ public sealed class DesignTokenTests : IDisposable
         Assert.True(offenders.Count == 0, "Цвета вне токенов:\n" + string.Join('\n', offenders));
     }
 
-    [Fact]
-    public void Views_UseTypographyScale_NoRawFontSizes()
-    {
-        var root = AppSource();
-        var raw = new Regex(@"FontSize=""\d", RegexOptions.Compiled);
-        var offenders = Directory.EnumerateFiles(Path.Combine(root, "Views"), "*.axaml", SearchOption.AllDirectories)
-            .SelectMany(f => File.ReadLines(f).Select((line, i) => (File: Path.GetFileName(f), Line: i + 1, Text: line)))
-            .Where(l => raw.IsMatch(l.Text))
-            .Select(l => $"{l.File}:{l.Line}: {l.Text.Trim()}")
-            .ToList();
-
-        Assert.True(offenders.Count == 0, "Размер шрифта мимо шкалы (FontCaption…FontHeading):\n" + string.Join('\n', offenders));
-    }
-
     [AvaloniaFact]
     public void Accent_RecolorsSharedBrushesInPlace()
     {

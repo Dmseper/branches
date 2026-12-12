@@ -33,6 +33,7 @@ public sealed class RepositoryStateTests : IDisposable
         var state = await new GitService().GetStateAsync(repo);
 
         Assert.False(state.HasCommits);
+        Assert.Null(state.HeadCommit);
         Assert.False(state.IsDetached);
         Assert.Empty(state.Branches);
         Assert.NotNull(state.GitDir);
@@ -162,17 +163,9 @@ public sealed class RepositoryStateTests : IDisposable
         var state = await new GitService().GetStateAsync(repo);
 
         Assert.True(state.IsDetached);
+        Assert.Null(state.CurrentBranch);
+        Assert.DoesNotContain(state.Branches, b => b.IsCurrent);
         Assert.Equal(Head(repo), state.HeadCommit);
-    }
-
-    [Fact]
-    public async Task UnbornBranch_HasNoHeadCommit()
-    {
-        var repo = Path.Combine(_root, "unborn-head");
-        Directory.CreateDirectory(repo);
-        TestGit.Run(repo, "init", "-b", "main");
-
-        Assert.Null((await new GitService().GetStateAsync(repo)).HeadCommit);
     }
 
     public void Dispose() => TestGit.DeleteDirectory(_root);

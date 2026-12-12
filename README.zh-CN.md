@@ -129,7 +129,7 @@ dotnet test Branches.sln
 
 ### 更新 README 截图
 
-演示场景位于 [ReadmeScreenshotTests.cs](tests/Branches.Tests/ReadmeScreenshotTests.cs)。这些场景通过 Avalonia Headless 渲染应用窗口，使用固定的虚构姓名、历史记录和文件内容。
+演示场景位于 [ReadmeScreenshotTests.cs](tests/Branches.Tests/Screenshots/ReadmeScreenshotTests.cs)。这些场景通过 Avalonia Headless 渲染应用窗口，使用固定的虚构姓名、历史记录和文件内容。
 
 Linux / macOS：
 

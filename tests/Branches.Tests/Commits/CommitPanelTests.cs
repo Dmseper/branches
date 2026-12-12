@@ -262,6 +262,7 @@ public sealed class CommitPanelTests : IDisposable
 
     /// <summary>Screenshot of the Commit window in a project with two repositories (only when BRANCHES_SCREENSHOT_DIR is set).</summary>
     [AvaloniaFact]
+    [Trait("TestTier", "UiAudit")]
     public async Task Screenshot_ProjectCommitPanel()
     {
         if (Environment.GetEnvironmentVariable("BRANCHES_SCREENSHOT_DIR") is not { } directory) return;

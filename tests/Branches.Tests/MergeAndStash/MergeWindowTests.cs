@@ -83,6 +83,7 @@ public sealed class MergeWindowTests
 
     /// <summary>Documentation screenshot (only when BRANCHES_SCREENSHOT_DIR is set).</summary>
     [AvaloniaFact]
+    [Trait("TestTier", "UiAudit")]
     public async Task Screenshot_MergeWindow()
     {
         var directory = Environment.GetEnvironmentVariable("BRANCHES_SCREENSHOT_DIR");

@@ -122,14 +122,16 @@ Native Linux builds, including WSL, also need a C compiler (`cc`) with static li
 ```sh
 dotnet restore Branches.sln
 dotnet run --project src/Branches.App/Branches.App.csproj
-dotnet test Branches.sln
+dotnet test Branches.sln --filter 'TestTier!=UiAudit'
 ```
 
 If the SDK is installed locally in `.dotnet-sdk`, use its executable instead of `dotnet`, for example `.\.dotnet-sdk\dotnet.exe` on Windows.
 
+See the [testing guide](docs/testing.md) for the core run, the full UI audit, and rules for adding tests.
+
 ### Updating README screenshots
 
-Demo scenarios are defined in [ReadmeScreenshotTests.cs](tests/Branches.Tests/ReadmeScreenshotTests.cs). They render real application windows through Avalonia Headless, using the English interface and fixed fictional names, history, and file contents.
+Demo scenarios are defined in [ReadmeScreenshotTests.cs](tests/Branches.Tests/Screenshots/ReadmeScreenshotTests.cs). They render real application windows through Avalonia Headless, using the English interface and fixed fictional names, history, and file contents.
 
 Linux / macOS:
 

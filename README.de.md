@@ -129,7 +129,7 @@ Wenn das SDK lokal unter `.dotnet-sdk` installiert ist, verwenden Sie die entspr
 
 ### README-Screenshots aktualisieren
 
-Die Demo-Szenarien befinden sich in [ReadmeScreenshotTests.cs](tests/Branches.Tests/ReadmeScreenshotTests.cs). Sie rendern Anwendungsfenster mit Avalonia Headless und verwenden festgelegte fiktive Namen, Verläufe und Dateiinhalte.
+Die Demo-Szenarien befinden sich in [ReadmeScreenshotTests.cs](tests/Branches.Tests/Screenshots/ReadmeScreenshotTests.cs). Sie rendern Anwendungsfenster mit Avalonia Headless und verwenden festgelegte fiktive Namen, Verläufe und Dateiinhalte.
 
 Linux / macOS:
 

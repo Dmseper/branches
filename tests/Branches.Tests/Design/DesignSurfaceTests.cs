@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -21,8 +22,23 @@ public sealed class DesignSurfaceTests
         "MultiPushDialog", "PathInputDialog", "PreviewWindowSelector", "ProjectFilesView", "ProjectSearchDialog", "PushDialog", "QuestionsPanel", "RevisionFilesWindow",
         "RevisionInputDialog", "SettingsWindow", "StashDialog", "StashPanelView", "TagDialog", "TerminalPanel"];
 
-    public static IEnumerable<object[]> Surfaces => Names.SelectMany(name => new[] { false, true }
-        .SelectMany(compact => new[] { false, true }.Select(minimum => new object[] { name, compact, minimum })));
+    public static IEnumerable<object[]> Surfaces
+    {
+        get
+        {
+            var views = Path.Combine(DesignSourceTests.Root, "src", "Branches.App", "Views");
+            foreach (var name in Names)
+            {
+                var view = XElement.Load(Path.Combine(views, name + ".axaml"));
+                var fixedSize = string.Equals((string?)view.Attribute("CanResize"), "False", StringComparison.OrdinalIgnoreCase);
+                foreach (var compact in new[] { false, true })
+                {
+                    yield return new object[] { name, compact, false };
+                    if (!fixedSize) yield return new object[] { name, compact, true };
+                }
+            }
+        }
+    }
 
     [Fact]
     public void EveryXamlSurfaceHasAnAuditFixture() => Assert.Equal(Names.Order(),
@@ -30,8 +46,9 @@ public sealed class DesignSurfaceTests
             .Select(Path.GetFileNameWithoutExtension).Order());
 
     [AvaloniaTheory]
+    [Trait("TestTier", "UiAudit")]
     [MemberData(nameof(Surfaces))]
-    public void SurfaceActionsFitAtBothSizesAndDensities(string name, bool compact, bool minimum)
+    public void SurfaceActionsFitAtSupportedSizesAndDensities(string name, bool compact, bool minimum)
     {
         var language = Branches.App.Localization.L.Language;
         ThemeService.Apply(new AppearanceSettings { Compact = compact, ReduceMotion = true });
