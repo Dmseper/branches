@@ -166,6 +166,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/releases
       - uses: actions/download-artifact@v4
         with:
           pattern: Branches-*
@@ -192,7 +196,11 @@ jobs:
             test -s "$file"
           done
           sha256sum "${files[@]}" > SHA256SUMS.txt
-          options=()
+          notes="$GITHUB_WORKSPACE/docs/releases/$RELEASE_TAG.md"
+          options=(--generate-notes)
+          if [[ -s "$notes" ]]; then
+            options=(--notes-file "$notes")
+          fi
           if [[ "$RELEASE_TAG" == *-* ]]; then
             options+=(--prerelease)
           fi
@@ -200,5 +208,13 @@ jobs:
             gh release upload "$RELEASE_TAG" "${files[@]}" SHA256SUMS.txt --clobber
           else
             gh release create "$RELEASE_TAG" "${files[@]}" SHA256SUMS.txt \
-              --verify-tag --generate-notes --title "Branches $RELEASE_TAG" "${options[@]}"
+              --verify-tag --title "Branches $RELEASE_TAG" "${options[@]}"
+          fi
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' > published.txt
+          for file in "${files[@]}" SHA256SUMS.txt; do
+            grep -Fxq "$file" published.txt
+          done
+          if [[ -s "$notes" ]]; then
+            gh release view "$RELEASE_TAG" --json body --jq '.body' > published.md
+            diff --strip-trailing-cr -B "$notes" published.md
           fi

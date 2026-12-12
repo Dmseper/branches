@@ -38,6 +38,8 @@ dotnet test Branches.sln --filter PerformanceTests --logger 'console;verbosity=d
 
 Run `./scripts/publish.ps1` in PowerShell 7 with Python 3. Add `-Runtime linux-x64` for a single target. Look in `artifacts/` for the output. The Windows installer needs Inno Setup 6 (`ISCC` can point to `ISCC.exe`). To build the AppImage from the Linux archive, run `bash scripts/package-appimage.sh` with `appimagetool` available.
 
+Write bilingual release notes in `docs/releases/v<Version>.md`. CI falls back to generated notes if the file is absent.
+
 For a release, set `Version` in the [project file](../src/Branches.App/Branches.App.csproj), merge the change into main and push an annotated tag named `v<Version>` on that commit. Include the same prerelease suffix in both places. [CI](../.github/workflows/ci.yml) checks the version, runs the platform suites, builds the packages and publishes the release with checksums. The macOS job applies an ad hoc signature. Branch pushes and pull requests do not publish releases.
 
 ## Local data
