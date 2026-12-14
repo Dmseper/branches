@@ -14,6 +14,14 @@ Añade un repositorio o la carpeta que contiene varios. Filtra el historial conj
 
 En el proyecto de ejemplo Northstar Shop, `main` lleva dos commits de ventaja sobre `origin/main`. Selecciona el primero de la lista y abre `ProductFilter.cs` en el árbol de la derecha. En un commit de fusión puedes elegir el padre con el que quieres comparar el resultado.
 
+Al cambiar de proyecto, Branches ejecuta Fetch en los repositorios con remotos configurados. El número junto a **Update** indica cuántos commits entrantes hay para las ramas actuales. Pulsa **Update** para aplicar los cambios a las copias de trabajo.
+
+## Gestionar archivos del proyecto
+
+En **Archivos**, pulsa **+** para crear un archivo o una carpeta. En el árbol, usa `F2` para cambiar el nombre y `Delete` para enviar el elemento a la papelera tras confirmar. En Linux se necesita `gio` para usar la papelera. El árbol y la búsqueda incluyen los archivos `.env` y `.env.*` que Git ignora.
+
+Arrastra un elemento a una carpeta o usa `Ctrl+X` y `Ctrl+V` para moverlo dentro del proyecto. Comprueba ambas rutas antes de confirmar. Para copiar, mantén pulsada la tecla `Ctrl` al arrastrar (`Option` en macOS).
+
 ## Notas y revisión
 
 El filtro nuevo comprueba dos límites de precio. ¿Qué pasa si el mínimo supera al máximo? Selecciona las líneas 13–14 y añádelas a las notas. El fragmento conserva la ruta, la revisión y los números de línea. Copia la lista en Markdown o guárdala en un archivo para la revisión.

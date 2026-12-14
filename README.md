@@ -14,6 +14,14 @@ Add a repository or its parent folder. In a project with several repositories, u
 
 In the fictional Northstar Shop project above, `main` is two commits ahead of `origin/main`. Select the top commit and open `ProductFilter.cs` in the file tree on the right. For a merge, choose the parent you want to compare against.
 
+When you switch projects, Branches fetches from configured remotes. The number next to **Update** shows incoming commits across current branches. Select **Update** when you want to bring those changes into your working copies.
+
+## Manage project files
+
+In **Files**, use **+** to create a file or folder. In the tree, press `F2` to rename or `Delete` to move an item to the Trash after confirmation. On Linux, this requires `gio`. The tree and search include ignored `.env` and `.env.*` files.
+
+Drag an item onto a folder or use `Ctrl+X` and `Ctrl+V` to move it within the project. Check both paths before confirming. To copy instead, hold `Ctrl` while dragging (`Option` on macOS).
+
 ## Notes and Review
 
 The new filter checks both price limits. What if the minimum exceeds the maximum? Select lines 13–14 and add them to Notes. The excerpt keeps the path, revision and line numbers. Copy the list as Markdown or save it for a review.

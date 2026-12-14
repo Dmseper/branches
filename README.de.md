@@ -14,6 +14,14 @@ Füge ein Repository oder seinen übergeordneten Ordner hinzu. Den gemeinsamen V
 
 Im Beispielprojekt Northstar Shop liegt `main` zwei Commits vor `origin/main`. Wähle den obersten Commit und öffne rechts im Dateibaum `ProductFilter.cs`. Bei einem Merge kannst du den Eltern-Commit für den Vergleich wählen.
 
+Beim Projektwechsel ruft Branches per Fetch die Änderungen von den konfigurierten Remotes ab. Die Zahl neben **Update** zeigt die eingehenden Commits für die aktuellen Branches an. Mit **Update** übernimmst du die Änderungen in die Arbeitskopien.
+
+## Projektdateien verwalten
+
+Erstelle unter **Dateien** mit **+** eine Datei oder einen Ordner. Mit `F2` benennst du den ausgewählten Eintrag um. Mit `Delete` verschiebst du ihn nach Bestätigung in den Papierkorb. Unter Linux ist dafür `gio` erforderlich. Auch von Git ignorierte Dateien wie `.env` und `.env.*` erscheinen im Baum und in der Suche.
+
+Ziehe einen Eintrag auf einen Ordner oder verwende `Ctrl+X` und `Ctrl+V`, um ihn im Projekt zu verschieben. Prüfe beide Pfade vor der Bestätigung. Zum Kopieren halte beim Ziehen `Ctrl` gedrückt (unter macOS `Option`).
+
 ## Notizen und Review
 
 Der neue Filter prüft beide Preisgrenzen. Was passiert, wenn der Mindestpreis über dem Höchstpreis liegt? Markiere die Zeilen 13–14 und füge sie den Notizen hinzu. Pfad, Revision und Zeilennummern bleiben beim Ausschnitt erhalten. Kopiere die Liste als Markdown oder speichere sie für das Review.
