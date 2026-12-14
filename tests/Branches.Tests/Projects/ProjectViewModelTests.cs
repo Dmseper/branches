@@ -461,6 +461,28 @@ public sealed class ProjectViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task SwitchingProjectsFetchesCurrentBranchesWithoutMovingHead()
+    {
+        var start = TestGit.CreateRepository(_root, "start");
+        foreach (var repo in new[] { _backend, _vue })
+        {
+            var remote = Path.Combine(_root, Path.GetFileName(repo) + "-remote");
+            TestGit.Run(_root, "clone", "--quiet", repo, remote);
+            TestGit.Run(repo, "remote", "add", "origin", remote);
+            TestGit.Run(repo, "fetch", "origin");
+            TestGit.Run(repo, "branch", "--set-upstream-to=origin/SVK-362");
+            TestGit.Commit(remote, "incoming", "A", new DateTime(2026, 10, 20), "incoming.txt");
+        }
+        var vm = await OpenAsync(new AppSettings { Repositories = [start], SelectedRepository = start });
+        Assert.Equal([1, 1], vm.CurrentBranches().Where(b => b.Upstream != null).Select(b => b.Behind));
+        Assert.Equal(2, vm.IncomingCommitCount);
+        Assert.All(new[] { _backend, _vue }, repo => Assert.False(File.Exists(Path.Combine(repo, "incoming.txt"))));
+        await vm.UpdateCommand.ExecuteAsync(null);
+        Assert.Equal(0, vm.IncomingCommitCount);
+        Assert.All(new[] { _backend, _vue }, repo => Assert.True(File.Exists(Path.Combine(repo, "incoming.txt"))));
+    }
+
+    [Fact]
     public async Task Update_WithoutRemotes_FetchesEverywhere_AndSaysWhatWasSkipped()
     {
         var viewModel = await OpenAsync();

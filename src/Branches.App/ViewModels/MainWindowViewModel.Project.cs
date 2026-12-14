@@ -129,6 +129,7 @@ public partial class MainWindowViewModel
         else OnPropertyChanged(nameof(AllBranches));
 
         HasCommits = LoadedMembers.Any(m => m.State!.HasCommits);
+        IncomingCommitCount = CurrentBranches().Where(b => b.HasRemoteUpstream && !b.IsGone).Sum(b => b.Behind);
         await LoadConflictsAsync(repo, selection);
         if (!IsCurrentSelection(repo, selection)) return;
         CurrentBranchLabel = BuildBranchLabel();
@@ -158,6 +159,7 @@ public partial class MainWindowViewModel
         BranchTree.Clear();
         ClearOperationState();
         HasCommits = false;
+        IncomingCommitCount = 0;
         CurrentBranchLabel = L.T("common.folderNotAvailable");
         OnPropertyChanged(nameof(AllBranches));
         ShowError(L.T("project.repositoryNotAvailable"), message);

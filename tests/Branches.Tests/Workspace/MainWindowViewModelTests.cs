@@ -95,6 +95,34 @@ public sealed class MainWindowViewModelTests
     }
 
     [Fact]
+    public async Task SwitchingCancelsThePreviousAutoFetchAndRefreshDoesNotFetchAgain()
+    {
+        var settings = CreateSettings();
+        settings.Repositories.Add(OtherPath);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var git = new FakeGitService { FetchGate = gate };
+        var vm = new MainWindowViewModel(git, new MemorySettingsService(settings));
+        await vm.InitializeAsync();
+        await vm.RefreshSilentAsync();
+        Assert.DoesNotContain(git.Calls, call => call.StartsWith("fetch:"));
+        var first = vm.SelectedRepository!;
+        try
+        {
+            await vm.SelectRepositoryAsync(vm.Repositories.Single(r => r.Path == OtherPath));
+            await WaitUntil(() => git.Calls.Contains($"fetch:{OtherPath}"));
+            Assert.Equal("main", vm.CurrentBranchName);
+            git.FetchGate = null;
+            await vm.SelectRepositoryAsync(first);
+            await WaitUntil(() => git.Calls.Contains($"fetch:{RepoPath}") && !vm.IsBusy);
+            await vm.SelectRepositoryAsync(first);
+            await vm.RefreshAsync();
+            Assert.Equal([$"fetch:{OtherPath}", $"fetch:{RepoPath}"], git.Calls.Where(c => c.StartsWith("fetch:")));
+            Assert.False(vm.HasError);
+        }
+        finally { gate.TrySetResult(); }
+    }
+
+    [Fact]
     public async Task OperationStartedWhileBusy_IsQueuedNotDropped()
     {
         var git = new FakeGitService { FetchGate = new TaskCompletionSource() };

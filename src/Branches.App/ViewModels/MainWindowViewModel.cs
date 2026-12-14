@@ -22,6 +22,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly ProjectRefreshQueue _projectRefreshes;
     private long _repositorySelection;
     private Task _selectionTask = Task.CompletedTask;
+    private CancellationTokenSource? _selectionFetch;
     private bool _nativeGitAvailable = true;
     private bool _trackExpansion = true;
     private bool _rebuildingTree;
@@ -194,6 +195,9 @@ public partial class MainWindowViewModel : ObservableObject
     private string currentBranchLabel = L.T("common.noBranchSelected");
 
     [ObservableProperty]
+    private int incomingCommitCount;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanPushFromCommit))]
     private bool hasCommits;
 
@@ -278,32 +282,35 @@ public partial class MainWindowViewModel : ObservableObject
         catch (OperationCanceledException) { }
     }
 
-    partial void OnSelectedRepositoryChanged(RepositoryItemViewModel? value)
+    partial void OnSelectedRepositoryChanged(RepositoryItemViewModel? oldValue, RepositoryItemViewModel? newValue)
     {
         var selection = ++_repositorySelection;
+        _selectionFetch?.Cancel();
         CancelPendingSearch();
         ClearWorkingFile();
-        _projectFiles?.SetRoot(value?.Path);
+        _projectFiles?.SetRoot(newValue?.Path);
         _repositoryWatchers.Clear();
         _members = [];
         ++_pushAvailabilityGeneration;
         HasUnpushedCommits = false;
+        IncomingCommitCount = 0;
         OnMembersChanged();
         BranchTree.Clear();
         ClearOperationState();
-        Log.SetRepository(value?.Path);
+        Log.SetRepository(newValue?.Path);
         HasCommits = false;
-        if (value is null)
+        if (newValue is null)
         {
             CurrentBranchLabel = L.T("common.noBranchSelected");
             return;
         }
 
         CurrentBranchLabel = L.T("common.loading");
-        _settings.Repositories = [value.Path, .. _settings.Repositories.Where(path => !PathUtil.Comparer.Equals(path, value.Path))];
-        if (!value.IsPinned) MoveRepositoryToSavedPosition(value);
-        _settings.SelectedRepository = value.Path;
-        _selectionTask = SaveAndRefreshAsync(value, selection);
+        _settings.Repositories = [newValue.Path, .. _settings.Repositories.Where(path => !PathUtil.Comparer.Equals(path, newValue.Path))];
+        if (!newValue.IsPinned) MoveRepositoryToSavedPosition(newValue);
+        _settings.SelectedRepository = newValue.Path;
+        var switching = oldValue is not null && !PathUtil.Same(oldValue.Path, newValue.Path);
+        _selectionTask = SaveAndRefreshAsync(newValue, selection, switching);
     }
 
     partial void OnSelectedBranchChanged(BranchNodeViewModel? value)
@@ -793,18 +800,69 @@ public partial class MainWindowViewModel : ObservableObject
     private bool IsCurrentSelection(RepositoryItemViewModel repo, long selection) =>
         selection == _repositorySelection && ReferenceEquals(repo, SelectedRepository);
 
-    private async Task SaveAndRefreshAsync(RepositoryItemViewModel repo, long selection)
+    private async Task SaveAndRefreshAsync(RepositoryItemViewModel repo, long selection, bool switching)
     {
+        using var fetch = switching ? new CancellationTokenSource() : null;
+        _selectionFetch = fetch;
         try
         {
             await SaveSettingsAsync();
             if (IsCurrentSelection(repo, selection)) await QueueRefreshAsync(repo, silent: false);
+            if (fetch is not null && !fetch.IsCancellationRequested && LoadedMembers.Any())
+                await FetchOnSwitchAsync(repo, selection, fetch.Token);
         }
         catch (Exception ex)
         {
             if (IsCurrentSelection(repo, selection)) HandleException(ex);
             else _logger?.Invoke(ex);
         }
+        finally
+        {
+            if (ReferenceEquals(_selectionFetch, fetch)) _selectionFetch = null;
+        }
+    }
+
+    // Show local state first. Serialize fetch with other Git operations, including a manual Update.
+    private Task FetchOnSwitchAsync(RepositoryItemViewModel repo, long selection, CancellationToken switched) =>
+        RunBusyAsync("", async cancel =>
+        {
+            if (switched.IsCancellationRequested || !IsCurrentSelection(repo, selection)) return;
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(switched, cancel);
+            var targets = LoadedMembers.Select(m => (m, true)).ToList();
+            var previousStatus = StatusText;
+            StatusText = L.T("main.fetchingChanges");
+            try
+            {
+                var results = await ProjectOperationExecutor.ExecuteAsync(targets, async (member, _, ct) =>
+                {
+                    if ((await _git.GetRemotesAsync(member.Path, ct)).Count == 0)
+                        return ProjectOperationExecutor.Skip("");
+                    await _git.FetchAsync(member.Path, ct);
+                    return null;
+                }, parallel: true, stop.Token);
+                if (switched.IsCancellationRequested || !IsCurrentSelection(repo, selection)) return;
+                foreach (var result in results)
+                    if (result.Error is { } error) ReportFetchFailure(result.Member.Name, error);
+                if (results.All(r => r.Skipped)) return;
+            }
+            catch (OperationCanceledException) when (switched.IsCancellationRequested) { }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (!switched.IsCancellationRequested && IsCurrentSelection(repo, selection))
+                    ReportFetchFailure(repo.DisplayName, ex);
+            }
+            finally
+            {
+                if (IsCurrentSelection(repo, selection) && StatusText == L.T("main.fetchingChanges")) StatusText = previousStatus;
+            }
+            // A failed fetch can still have updated some remote references.
+            if (!switched.IsCancellationRequested && IsCurrentSelection(repo, selection)) await RefreshCoreAsync(repo);
+        }, silent: true, cancellable: true);
+
+    private void ReportFetchFailure(string repository, Exception error)
+    {
+        var (title, details) = Describe(error);
+        if (title is not null) Notifications.ShowError($"{repository} · {title}", details);
     }
 
     private Task QueueRefreshAsync(RepositoryItemViewModel? repo, bool silent, bool notify = false)
@@ -942,7 +1000,11 @@ public partial class MainWindowViewModel : ObservableObject
         _repositoryWatchers.SetActive(active);
     }
 
-    internal void CloseRepositoryWatchers() => _repositoryWatchers.Dispose();
+    internal void CloseRepositoryWatchers()
+    {
+        _selectionFetch?.Cancel();
+        _repositoryWatchers.Dispose();
+    }
 
     private void ShowWorktreeError(BranchInfo branch) =>
         ShowError(L.T("common.branchCheckedOutAnother"),
