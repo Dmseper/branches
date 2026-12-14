@@ -191,10 +191,8 @@ public partial class MainWindow : Window
             var panelMinimums = branchMinimum + (detailsVisible ? LayoutSettings.MinPanelWidth : 0);
             minLog = Math.Min(minLog, Math.Max(0, contentWidth - chrome - panelMinimums));
         }
-        // At minimum window width, the log yields a few DIP rather than pushing a card outside the client area.
-        LogCard.MinWidth = minLog;
-        FileWorkspace.MinWidth = minLog;
-        QuestionsWorkspace.MinWidth = minLog;
+        // The splitters constrain columns. A minimum on the card alone lets it overlap adjacent columns during a drag.
+        ContentGrid.ColumnDefinitions[3].MinWidth = minLog;
         var available = contentWidth - chrome - minLog;
         if (contentWidth > 0 && branches + details > available)
         {

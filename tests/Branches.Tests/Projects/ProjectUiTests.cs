@@ -1,9 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using Avalonia.Headless;
 using Branches.App.Models;
 using Branches.App.Services;
 using Branches.App.ViewModels;
@@ -70,6 +71,87 @@ public sealed class ProjectUiTests : IDisposable
     {
         viewModel.SelectedBranch = Flatten(viewModel.BranchTree).First(n => n.Branch is { Kind: BranchKind.Local } b && b.Name == name);
         window.BranchTreeContent.UpdateBranchMenuState();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task DraggingEitherSplitterKeepsBranchCountsAndLogFiltersInsideTheirPanels(double scale)
+    {
+        var git = new FakeGitService
+        {
+            RootFor = path => path == _project ? null : path,
+            StateFor = path => FakeGitService.DefaultState(path) with
+            {
+                Branches = path.EndsWith("docker") ? [] :
+                    [new("main", BranchKind.Local, true, "origin/main", Behind: path.EndsWith("vue") ? 5 : 0)]
+            }
+        };
+        var layout = new LayoutSettings { BranchesPanelWidth = 472, DetailsPanelWidth = 700 };
+        var vm = new MainWindowViewModel(git, new MemorySettingsService(new AppSettings
+            { Repositories = [_project], SelectedRepository = _project, Layout = layout }));
+        var window = new MainWindow(vm) { Width = 1360, Height = 780 };
+        window.SetRenderScaling(scale);
+        window.Show();
+        try
+        {
+            for (var i = 0; i < 300 && (vm.IncomingCommitCount != 5 || vm.IsBusy); i++) await Task.Delay(10);
+            DesignSystemTests.Settle(window);
+            var branches = window.FindControl<Border>("BranchesPanel")!;
+            var log = window.FindControl<Border>("LogCard")!;
+            var details = window.FindControl<Border>("DetailsPanel")!;
+            var left = window.FindControl<GridSplitter>("BranchesSplitter")!;
+            var right = window.FindControl<GridSplitter>("DetailsSplitter")!;
+            var count = Assert.Single(branches.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "↓5");
+            var repositories = Assert.Single(branches.GetVisualDescendants().OfType<TextBlock>(),
+                t => t.Text == "(backend, vue)");
+            var filters = window.CommitLogContent.FindControl<Button>("FiltersButton")!;
+            var search = window.CommitLogContent.FindControl<TextBox>("LogSearchBox")!;
+            var picker = window.CommitLogContent.GetVisualDescendants().OfType<ComboBox>().Single(c => c.IsEffectivelyVisible);
+            CheckPanels();
+            Drag(right, -220);
+            Drag(right, 160);
+            Assert.True(log.Bounds.Width > 400);
+            Assert.Equal(search.TranslatePoint(default, log)!.Value.Y, picker.TranslatePoint(default, log)!.Value.Y);
+            Drag(left, 260);
+            Assert.True(branches.Bounds.Width > 600);
+            window.Width = 760;
+            DesignSystemTests.Settle(window);
+            CheckPanels();
+            vm.Log.SetBranchFilter(["main"], "main");
+            DesignSystemTests.Settle(window);
+            CheckPanels();
+            Assert.True(picker.TranslatePoint(default, search)!.Value.Y >= search.Bounds.Height);
+
+            void Drag(GridSplitter splitter, double offset)
+            {
+                var start = splitter.TranslatePoint(new Point(splitter.Bounds.Width / 2, 70), window)!.Value;
+                var end = start + new Vector(offset, 0);
+                window.MouseDown(start, MouseButton.Left);
+                window.MouseMove(end);
+                DesignSystemTests.Settle(window);
+                CheckPanels();
+                window.MouseUp(end, MouseButton.Left);
+                DesignSystemTests.Settle(window);
+                CheckPanels();
+            }
+
+            void CheckPanels()
+            {
+                Assert.True(branches.Bounds.Right <= left.Bounds.Left && left.Bounds.Right <= log.Bounds.Left &&
+                    log.Bounds.Right <= right.Bounds.Left && right.Bounds.Right <= details.Bounds.Left,
+                    $"branches {branches.Bounds}, left {left.Bounds}, log {log.Bounds}, right {right.Bounds}, details {details.Bounds}");
+                Assert.True(log.Bounds.Width >= 328);
+                Assert.True(details.Bounds.Right <= window.FindControl<Grid>("ContentGrid")!.Bounds.Width + 0.1,
+                    $"details {details.Bounds} exceed the grid");
+                Assert.True(count.IsEffectivelyVisible && count.Bounds.Width > 0);
+                Assert.True(repositories.TranslatePoint(new Point(repositories.Bounds.Width, 0), count)!.Value.X <= 0);
+                Assert.True(count.TranslatePoint(new Point(count.Bounds.Width, 0), branches)!.Value.X <= branches.Bounds.Width);
+                Assert.True(search.Bounds.Width >= 150);
+                Assert.True(filters.TranslatePoint(new Point(filters.Bounds.Width, 0), log)!.Value.X <= log.Bounds.Width);
+            }
+        }
+        finally { window.Close(); }
     }
 
     [AvaloniaFact]

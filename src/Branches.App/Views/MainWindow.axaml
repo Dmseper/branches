@@ -456,7 +456,7 @@
       </Border>
 
       <!-- Commit log: filters, column headers, graph -->
-      <Border Grid.Column="3" x:Name="LogCard" Classes="card" Margin="{StaticResource GapBottomActions}" MinWidth="{StaticResource LogMinWidth}" IsVisible="{Binding ShowCommitLog}">
+      <Border Grid.Column="3" x:Name="LogCard" Classes="card" Margin="{StaticResource GapBottomActions}" IsVisible="{Binding ShowCommitLog}">
         <views:CommitLogView x:Name="CommitLogContent" />
       </Border>
 

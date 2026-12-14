@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Branches.App.Localization;
 using Branches.App.Models;
+using Branches.App.Styles;
 using Branches.App.ViewModels;
 
 namespace Branches.App.Views;
@@ -24,6 +25,9 @@ public partial class CommitLogView : UserControl
         _owner = owner;
         DatePanel.DataContext = viewModel.Log;
         LogPanel.SizeChanged += (_, e) => viewModel.Log.Metrics.UpdateForWidth(e.NewSize.Width);
+        LogToolbar.SizeChanged += ArrangeFilters;
+        foreach (var control in ScopeFilters.Children.Append(FiltersButton).Append(ClearFiltersButton))
+            control.SizeChanged += ArrangeFilters;
         WireLog();
         LogPatchItem.Click += owner.LogPatch_Click;
         LogCherryPickItem.Click += owner.LogCherryPick_Click;
@@ -43,6 +47,20 @@ public partial class CommitLogView : UserControl
         LogNewBranchItem.Click += owner.LogNewBranch_Click;
         LogNewTagItem.Click += owner.LogNewTag_Click;
         LogBrowseItem.Click += owner.LogBrowse_Click;
+    }
+
+    private void ArrangeFilters(object? sender, SizeChangedEventArgs e)
+    {
+        // Measure a single line even when the repository and branch are currently wrapped.
+        var gap = ScopeFilters.ItemSpacing;
+        var scope = ScopeFilters.Children.Where(c => c.IsVisible).Sum(c => c.DesiredSize.Width + gap);
+        var actions = FiltersButton.DesiredSize.Width + ClearFiltersButton.DesiredSize.Width;
+        var wrap = scope > 0 && LogToolbar.Bounds.Width < DesignResources.Get<double>("SearchMinWidth") + scope + actions;
+        Grid.SetRow(ScopeFilters, wrap ? 1 : 0);
+        Grid.SetColumn(ScopeFilters, wrap ? 0 : 1);
+        Grid.SetColumnSpan(ScopeFilters, wrap ? 4 : 1);
+        ScopeFilters.Margin = scope == 0 ? default
+            : DesignResources.Get<Thickness>(wrap ? "GapTopIcon" : "GapLeftIcon");
     }
 
     internal void FocusSearch()

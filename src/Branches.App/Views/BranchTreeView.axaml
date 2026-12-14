@@ -125,12 +125,13 @@
                 <Path Classes="ico accent" Data="{StaticResource IconCircleDot}" />
               </Canvas>
             </Viewbox>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+            <DockPanel Grid.Column="1" LastChildFill="False">
               <TextBlock Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                          Classes.current="{Binding IsCurrent}" Classes.root="{Binding IsPlainRoot}" Classes.repository="{Binding IsRepositoryGroup}" />
               <TextBlock Text="{Binding RepositoryLabel}" IsVisible="{Binding HasRepositoryLabel}" VerticalAlignment="Center"
+                         Margin="{StaticResource GapLeftIcon}" TextTrimming="CharacterEllipsis"
                          Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineSmall}" />
-            </StackPanel>
+            </DockPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource GapActions}" Margin="{StaticResource TextCellInset}" VerticalAlignment="Center">
               <Viewbox Classes="iconFrame small" IsVisible="{Binding IsFavorite}">
                 <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">

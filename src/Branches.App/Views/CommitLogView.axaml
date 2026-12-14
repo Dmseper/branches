@@ -7,7 +7,7 @@
              x:DataType="vm:MainWindowViewModel">
   <Grid x:Name="LogPanel" RowDefinitions="Auto,Auto,*">
     <Border Grid.Row="0" Classes="cardHeader">
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+      <Grid x:Name="LogToolbar" ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
         <TextBox x:Name="LogSearchBox" PlaceholderText="{l:T main.textHashCtrlF}"
                  Text="{Binding Log.TextFilter, Mode=TwoWay}">
           <TextBox.InnerLeftContent>
@@ -26,10 +26,10 @@
           </TextBox.InnerRightContent>
         </TextBox>
 
-        <StackPanel Grid.Column="1" Orientation="Horizontal">
-          <ComboBox Margin="{StaticResource GapLeftIcon}" MinWidth="{StaticResource RepositoryFilterMinWidth}" IsVisible="{Binding Log.IsMultiRepository}" ItemsSource="{Binding Log.RepositoryChoices}"
+        <WrapPanel x:Name="ScopeFilters" Grid.Column="1" ItemSpacing="{StaticResource GapIcon}" LineSpacing="{StaticResource GapIcon}">
+          <ComboBox MinWidth="{StaticResource RepositoryFilterMinWidth}" IsVisible="{Binding Log.IsMultiRepository}" ItemsSource="{Binding Log.RepositoryChoices}"
                     SelectedItem="{Binding Log.RepositoryFilter, Mode=TwoWay}" ToolTip.Tip="{l:T main.repositoryHeader}" AutomationProperties.Name="{l:T main.filterRepository}" />
-          <Button Classes="flat filterChip" Margin="{StaticResource GapLeftIcon}" IsVisible="{Binding Log.HasBranchFilter}"
+          <Button Classes="flat filterChip" IsVisible="{Binding Log.HasBranchFilter}"
                   Command="{Binding Log.ClearBranchFilterCommand}" ToolTip.Tip="{l:T main.showAllBranches}" AutomationProperties.Name="{l:T main.showAllBranches}">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
               <Viewbox Classes="iconFrame small">
@@ -45,7 +45,7 @@
               </Viewbox>
             </StackPanel>
           </Button>
-        </StackPanel>
+        </WrapPanel>
 
         <!-- Author, dates, and paths are in a flyout: the row stays short even in a narrow window -->
         <Button Grid.Column="2" x:Name="FiltersButton" Classes="flat" Classes.filterChip="{Binding Log.HasExtraFilters}" Margin="{StaticResource GapLeftIcon}"
@@ -91,7 +91,7 @@
           </Button.Flyout>
         </Button>
 
-        <Button Grid.Column="3" Classes="flat icon" Margin="{StaticResource GapLeftSmall}" Command="{Binding Log.ClearFiltersCommand}"
+        <Button Grid.Column="3" x:Name="ClearFiltersButton" Classes="flat icon" Margin="{StaticResource GapLeftSmall}" Command="{Binding Log.ClearFiltersCommand}"
                 IsVisible="{Binding Log.HasAnyFilter}" ToolTip.Tip="{l:T main.resetFilters}" AutomationProperties.Name="{l:T main.resetFilters}">
           <Viewbox Classes="iconFrame">
             <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
