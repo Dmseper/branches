@@ -62,6 +62,8 @@ public partial class MainWindow : Window
         {
             if (e.PropertyName == nameof(MainWindowViewModel.SelectedRepository))
                 _filePreviews.Questions.SelectProject(viewModel.SelectedRepository?.Path);
+            if (e.PropertyName is nameof(MainWindowViewModel.IncomingCommitCount) or nameof(MainWindowViewModel.CurrentBranchLabel))
+                ApplyBranchHints();
             if (e.PropertyName == nameof(MainWindowViewModel.HasUnpushedCommits)) CommitPanelView.HasUnpushedCommits = viewModel.HasUnpushedCommits;
             if (e.PropertyName == nameof(MainWindowViewModel.CanPushFromCommit)) CommitPanelView.CanPush = viewModel.CanPushFromCommit;
             if (e.PropertyName == nameof(MainWindowViewModel.FileViewing))
@@ -166,6 +168,9 @@ public partial class MainWindow : Window
     /// </summary>
     private void ApplyLayout()
     {
+        var toolbarWidth = ClientSize.Width - TitleBar.Padding.Left - TitleBar.Padding.Right;
+        NewBranchLabel.IsVisible = QuestionsLabel.IsVisible = toolbarWidth >= 920;
+        RepositoryLabel.MaxWidth = Math.Clamp(toolbarWidth * 0.16, 72, 240);
         MainQuestions.Width = Math.Min(DesignResources.Get<double>("QuestionPanelMaxWidth"), ClientSize.Width * 0.35);
         var contentWidth = ClientSize.Width - (MainQuestions.IsVisible ? MainQuestions.Width : 0);
         var branchesVisible = _viewModel.BranchesPanelVisible;
@@ -523,14 +528,27 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ApplyBranchHints()
+    {
+        var update = WithKey(L.T("main.updateFetchBringChanges"), KeyCommand.Update);
+        if (_viewModel.IncomingCommitCount > 0)
+            update += Environment.NewLine + L.T("branchTree.behindUpstream", _viewModel.IncomingCommitCount);
+        ToolTip.SetTip(UpdateButton, update);
+        Avalonia.Automation.AutomationProperties.SetName(UpdateButton, update);
+        var branch = WithKey(L.T("common.quickBranchList"), KeyCommand.BranchPopup);
+        ToolTip.SetTip(BranchButton, branch + Environment.NewLine +
+            (_viewModel.IsMultiRepository ? _viewModel.CurrentBranchToolTip : _viewModel.CurrentBranchLabel));
+    }
+
+    private string WithKey(string text, string command) =>
+        _viewModel.Keys.Describe(command) is { Length: > 0 } g ? $"{text} ({g})" : text;
+
     /// <summary>Button and menu tooltips show the shortcuts actually in effect, rather than the defaults.</summary>
     private void ApplyKeyHints()
     {
-        string With(string text, string command) => _viewModel.Keys.Describe(command) is { Length: > 0 } g ? $"{text} ({g})" : text;
-        ToolTip.SetTip(UpdateButton, With(L.T("main.updateFetchBringChanges"), KeyCommand.Update));
-        ToolTip.SetTip(PushButton, With(L.T("main.pushCurrentBranch"), KeyCommand.Push));
-        ToolTip.SetTip(BranchButton, With(L.T("common.quickBranchList"), KeyCommand.BranchPopup));
-        ToolTip.SetTip(RefreshButton, With(L.T("common.refresh"), KeyCommand.Refresh));
+        ApplyBranchHints();
+        ToolTip.SetTip(PushButton, WithKey(L.T("main.pushCurrentBranch"), KeyCommand.Push));
+        ToolTip.SetTip(RefreshButton, WithKey(L.T("common.refresh"), KeyCommand.Refresh));
         BranchTreeContent.ApplyKeyHints();
         CommitLogContent.ApplyKeyHints();
         OpenFolderButton.Content = Platform.OsPlatform.Current switch

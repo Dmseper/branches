@@ -88,137 +88,155 @@
     <!-- Top toolbar also serves as the title bar (the client area extends into the frame on Windows and macOS): repository, branch, actions -->
     <Border Grid.Row="0" x:Name="TitleBar" Background="{StaticResource BaseBrush}" Padding="{DynamicResource InputPadding}" MinHeight="{StaticResource TitleBarHeight}"
             WindowDecorationProperties.ElementRole="TitleBar">
-      <WrapPanel>
-        <Button x:Name="RepoButton" Classes="flat" ToolTip.Tip="{l:T main.repositoryHeader}" AutomationProperties.Name="{l:T main.repositoryHeader}">
-          <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapActions}">
-            <Viewbox Classes="iconFrame" Width="{StaticResource RailIconSize}" Height="{StaticResource RailIconSize}">
-              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                <Path Classes="ico" Data="{StaticResource IconFolder}" />
-              </Canvas>
-            </Viewbox>
-            <TextBlock Text="{Binding SelectedRepository.DisplayName, FallbackValue={l:T main.selectRepository}}"
-                       FontWeight="SemiBold" VerticalAlignment="Center" />
-            <Viewbox Classes="iconFrame small">
-              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                <Path Classes="ico small" Data="{StaticResource IconChevronDown}" />
-              </Canvas>
-            </Viewbox>
-          </StackPanel>
-          <Button.Flyout>
-            <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="menu" Opened="RepoFlyout_Opened">
-              <StackPanel x:Name="RepoPanel" Classes="menu" x:DataType="vm:MainWindowViewModel" Width="{StaticResource RepositoryPopupWidth}">
-                <ListBox x:Name="RepositoryList" Classes="menuList" MaxHeight="300"
-                         ItemsSource="{Binding Repositories}"
-                         SelectedItem="{Binding SelectedRepository, Mode=OneWay}"
-                         SelectionChanged="RepositoryList_SelectionChanged">
-                  <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:RepositoryItemViewModel">
-                      <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" ToolTip.Tip="{Binding Path}">
-                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Row="1" Text="{Binding Subtitle}"
-                                   Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" TextTrimming="CharacterEllipsis" />
-                        <ToggleButton Grid.RowSpan="2" Grid.Column="1" Classes="flat icon" VerticalAlignment="Center"
-                                      Margin="{StaticResource GapLeftActions}" IsChecked="{Binding IsPinned, Mode=OneWay}"
-                                      ToolTip.Tip="{Binding PinActionLabel}" AutomationProperties.Name="{Binding PinActionLabel}"
-                                      Click="ToggleRepositoryPin_Click">
-                          <Viewbox Classes="iconFrame" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}">
-                            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                              <Path Classes="ico" Data="{StaticResource IconPin}" />
-                            </Canvas>
-                          </Viewbox>
-                        </ToggleButton>
-                      </Grid>
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-                <Separator />
-                <Button Classes="flat menu" Content="{l:T main.addRepository}" Click="AddRepository_Click" />
-                <!-- The folder picker does not show the Linux node, so WSL distributions are listed separately here. -->
-                <StackPanel x:Name="WslPanel" />
-                <Button Classes="flat menu" Content="{l:T main.addRepositoryByPath}" Click="AddRepositoryByPath_Click" />
-                <Button Classes="flat menu" Content="{l:T main.openRepositoryIde}" Click="OpenRepositoryInIde_Click" />
-                <Button x:Name="OpenFolderButton" Classes="flat menu" Click="OpenInExplorer_Click" />
-                <Button Classes="flat menu" Content="{l:T main.openTerminal}" Click="OpenInTerminal_Click" />
-                <Button Classes="flat menu" Content="{l:T main.openExternalTerminal}" Click="OpenInExternalTerminal_Click" />
-                <Button Classes="flat menu" Content="{l:T main.removeList}" Click="RemoveRepository_Click" Command="{Binding RemoveRepositoryCommand}" />
-              </StackPanel>
-            </Flyout>
-          </Button.Flyout>
-        </Button>
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource GapActions}">
+        <Grid ColumnDefinitions="Auto,*,Auto" HorizontalAlignment="Left">
+          <Button x:Name="RepoButton" Classes="flat" ToolTip.Tip="{l:T main.repositoryHeader}" AutomationProperties.Name="{l:T main.repositoryHeader}">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapActions}">
+              <Viewbox Classes="iconFrame" Width="{StaticResource RailIconSize}" Height="{StaticResource RailIconSize}">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico" Data="{StaticResource IconFolder}" />
+                </Canvas>
+              </Viewbox>
+              <TextBlock x:Name="RepositoryLabel" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedRepository.Path}"
+                         Text="{Binding SelectedRepository.DisplayName, FallbackValue={l:T main.selectRepository}}"
+                         FontWeight="SemiBold" VerticalAlignment="Center" />
+              <Viewbox Classes="iconFrame small">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico small" Data="{StaticResource IconChevronDown}" />
+                </Canvas>
+              </Viewbox>
+            </StackPanel>
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="menu" Opened="RepoFlyout_Opened">
+                <StackPanel x:Name="RepoPanel" Classes="menu" x:DataType="vm:MainWindowViewModel" Width="{StaticResource RepositoryPopupWidth}">
+                  <ListBox x:Name="RepositoryList" Classes="menuList" MaxHeight="300"
+                           ItemsSource="{Binding Repositories}"
+                           SelectedItem="{Binding SelectedRepository, Mode=OneWay}"
+                           SelectionChanged="RepositoryList_SelectionChanged">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:RepositoryItemViewModel">
+                        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" ToolTip.Tip="{Binding Path}">
+                          <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Row="1" Text="{Binding Subtitle}"
+                                     Foreground="{StaticResource SecondaryTextBrush}" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" TextTrimming="CharacterEllipsis" />
+                          <ToggleButton Grid.RowSpan="2" Grid.Column="1" Classes="flat icon" VerticalAlignment="Center"
+                                        Margin="{StaticResource GapLeftActions}" IsChecked="{Binding IsPinned, Mode=OneWay}"
+                                        ToolTip.Tip="{Binding PinActionLabel}" AutomationProperties.Name="{Binding PinActionLabel}"
+                                        Click="ToggleRepositoryPin_Click">
+                            <Viewbox Classes="iconFrame" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}">
+                              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                                <Path Classes="ico" Data="{StaticResource IconPin}" />
+                              </Canvas>
+                            </Viewbox>
+                          </ToggleButton>
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <Separator />
+                  <Button Classes="flat menu" Content="{l:T main.addRepository}" Click="AddRepository_Click" />
+                  <!-- The folder picker does not show the Linux node, so WSL distributions are listed separately here. -->
+                  <StackPanel x:Name="WslPanel" />
+                  <Button Classes="flat menu" Content="{l:T main.addRepositoryByPath}" Click="AddRepositoryByPath_Click" />
+                  <Button Classes="flat menu" Content="{l:T main.openRepositoryIde}" Click="OpenRepositoryInIde_Click" />
+                  <Button x:Name="OpenFolderButton" Classes="flat menu" Click="OpenInExplorer_Click" />
+                  <Button Classes="flat menu" Content="{l:T main.openTerminal}" Click="OpenInTerminal_Click" />
+                  <Button Classes="flat menu" Content="{l:T main.openExternalTerminal}" Click="OpenInExternalTerminal_Click" />
+                  <Button Classes="flat menu" Content="{l:T main.removeList}" Click="RemoveRepository_Click" Command="{Binding RemoveRepositoryCommand}" />
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
 
-        <Button x:Name="BranchButton" Classes="flat" Margin="{StaticResource GapLeftActions}" VerticalAlignment="Center" Click="BranchPopup_Click"
-                IsEnabled="{Binding HasCommits}" ToolTip.Tip="{l:T common.quickBranchList}" AutomationProperties.Name="{l:T common.quickBranchList}">
-          <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+          <Button Grid.Column="1" x:Name="BranchButton" Classes="flat" Margin="{StaticResource GapLeftActions}" VerticalAlignment="Center" Click="BranchPopup_Click"
+                  IsEnabled="{Binding HasCommits}" ToolTip.Tip="{l:T common.quickBranchList}" AutomationProperties.Name="{l:T common.quickBranchList}">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource GapIcon}">
+              <Viewbox Classes="iconFrame">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico accent" Data="{StaticResource IconBranch}" />
+                </Canvas>
+              </Viewbox>
+              <TextBlock Grid.Column="1" Text="{Binding CurrentBranchLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <Viewbox Grid.Column="2" Classes="iconFrame small">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico small" Data="{StaticResource IconChevronDown}" />
+                </Canvas>
+              </Viewbox>
+            </Grid>
+          </Button>
+          <Popup x:Name="BranchWidgetPopup" PlacementTarget="{Binding #BranchButton}" Placement="BottomEdgeAlignedLeft"
+                 IsLightDismissEnabled="True" VerticalOffset="4">
+            <views:BranchWidget x:Name="BranchWidgetView" />
+          </Popup>
+          <Button Grid.Column="2" Margin="{StaticResource GapLeftActions}" IsEnabled="{Binding HasCommits}"
+                  ToolTip.Tip="{l:T main.createBranchCurrentOne}" AutomationProperties.Name="{l:T main.createBranchCurrentOne}" Click="CreateBranch_Click">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+              <Viewbox Classes="iconFrame">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico" Data="{StaticResource IconPlus}" />
+                </Canvas>
+              </Viewbox>
+              <TextBlock x:Name="NewBranchLabel" Text="{l:T common.newBranch}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="RefreshButton" Classes="flat icon" Command="{Binding RefreshCommand}" ToolTip.Tip="{l:T common.refresh}" AutomationProperties.Name="{l:T common.refresh}">
             <Viewbox Classes="iconFrame">
               <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                <Path Classes="ico accent" Data="{StaticResource IconBranch}" />
+                <Path Classes="ico" Data="{StaticResource IconRefresh}" />
               </Canvas>
             </Viewbox>
-            <TextBlock Text="{Binding CurrentBranchLabel}" VerticalAlignment="Center" />
-            <Viewbox Classes="iconFrame small">
-              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                <Path Classes="ico small" Data="{StaticResource IconChevronDown}" />
-              </Canvas>
-            </Viewbox>
-          </StackPanel>
-        </Button>
-        <Popup x:Name="BranchWidgetPopup" PlacementTarget="{Binding #BranchButton}" Placement="BottomEdgeAlignedLeft"
-               IsLightDismissEnabled="True" VerticalOffset="4">
-          <views:BranchWidget x:Name="BranchWidgetView" />
-        </Popup>
-
-        <Button Classes="flat" Command="{Binding FetchCommand}" ToolTip.Tip="{l:T main.fetchChangesFetchAll}" AutomationProperties.Name="{l:T main.fetchChangesFetchAll}">
-          <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
-            <Viewbox Classes="iconFrame">
-              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                <Path Classes="ico" Data="{StaticResource IconDownload}" />
-              </Canvas>
-            </Viewbox>
-            <TextBlock Text="Fetch" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="UpdateButton" Classes="flat" Command="{Binding UpdateCommand}"
-                ToolTip.Tip="{l:T main.updateFetchBringChanges}" AutomationProperties.Name="{l:T main.updateFetchBringChanges}">
-          <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
-            <Viewbox Classes="iconFrame">
-              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                <Path Classes="ico" Data="{StaticResource IconArrowDown}" />
-              </Canvas>
-            </Viewbox>
-            <TextBlock Text="Update" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="PushButton" Classes="flat" IsEnabled="{Binding HasCommits}" Click="PushCurrent_Click" ToolTip.Tip="{l:T main.pushCurrentBranch}" AutomationProperties.Name="{l:T main.pushCurrentBranch}">
-          <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
-            <Viewbox Classes="iconFrame">
-              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                <Path Classes="ico" Data="{StaticResource IconArrowUp}" />
-              </Canvas>
-            </Viewbox>
-            <TextBlock Text="Push…" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="RefreshButton" Classes="flat icon" Command="{Binding RefreshCommand}" ToolTip.Tip="{l:T common.refresh}" AutomationProperties.Name="{l:T common.refresh}">
-          <Viewbox Classes="iconFrame">
-            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-              <Path Classes="ico" Data="{StaticResource IconRefresh}" />
-            </Canvas>
-          </Viewbox>
-        </Button>
-        <Button Margin="{StaticResource GapLeftActions}" IsEnabled="{Binding HasCommits}"
-                ToolTip.Tip="{l:T main.createBranchCurrentOne}" AutomationProperties.Name="{l:T main.createBranchCurrentOne}" Click="CreateBranch_Click">
-          <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
-            <Viewbox Classes="iconFrame">
-              <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                <Path Classes="ico" Data="{StaticResource IconPlus}" />
-              </Canvas>
-            </Viewbox>
-            <TextBlock Text="{l:T common.newBranch}" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="QuestionsToolButton" Classes="flat" Click="QuestionsTool_Click" Content="{l:T questions.title}"
-                IsVisible="{Binding !IsQuestionsMode}" />
-      </WrapPanel>
+          </Button>
+          <Button Classes="flat" Command="{Binding FetchCommand}" ToolTip.Tip="{l:T main.fetchChangesFetchAll}" AutomationProperties.Name="{l:T main.fetchChangesFetchAll}">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+              <Viewbox Classes="iconFrame">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico" Data="{StaticResource IconDownload}" />
+                </Canvas>
+              </Viewbox>
+              <TextBlock Text="Fetch" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="UpdateButton" Classes="flat" Command="{Binding UpdateCommand}"
+                  ToolTip.Tip="{l:T main.updateFetchBringChanges}" AutomationProperties.Name="{l:T main.updateFetchBringChanges}">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+              <Viewbox Classes="iconFrame">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico" Data="{StaticResource IconArrowDown}" />
+                </Canvas>
+              </Viewbox>
+              <TextBlock Text="Update" VerticalAlignment="Center" />
+              <Border Classes="chip current" IsVisible="{Binding !!IncomingCommitCount}">
+                <TextBlock Text="{Binding IncomingCommitCount}" />
+              </Border>
+            </StackPanel>
+          </Button>
+          <Button x:Name="PushButton" Classes="flat" IsEnabled="{Binding HasCommits}" Click="PushCurrent_Click" ToolTip.Tip="{l:T main.pushCurrentBranch}" AutomationProperties.Name="{l:T main.pushCurrentBranch}">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+              <Viewbox Classes="iconFrame">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico" Data="{StaticResource IconArrowUp}" />
+                </Canvas>
+              </Viewbox>
+              <TextBlock Text="Push" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Border Width="{StaticResource HairlineSize}" Background="{StaticResource BorderDefaultBrush}" Height="{StaticResource IconSize}" Margin="{StaticResource InsetHorizontalSmall}"
+                  IsVisible="{Binding !IsQuestionsMode}" />
+          <Button x:Name="QuestionsToolButton" Classes="flat" Click="QuestionsTool_Click" IsVisible="{Binding !IsQuestionsMode}"
+                  ToolTip.Tip="{l:T questions.title}" AutomationProperties.Name="{l:T questions.title}">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapIcon}">
+              <Viewbox Classes="iconFrame">
+                <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                  <Path Classes="ico" Data="{StaticResource IconListTree}" />
+                </Canvas>
+              </Viewbox>
+              <TextBlock x:Name="QuestionsLabel" Text="{l:T questions.title}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
     </Border>
 
     <ScrollViewer Grid.Row="1" x:Name="BannerScroll" MaxHeight="240" HorizontalScrollBarVisibility="Disabled">

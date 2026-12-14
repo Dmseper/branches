@@ -33,7 +33,7 @@
   "MainWindow.axaml:Window[0]@Height=780": "Initial or minimum size of an individual working window; preserves existing geometry and platform constraints.",
   "MainWindow.axaml:Window[0]@MinWidth=760": "Initial or minimum size of an individual working window; preserves existing geometry and platform constraints.",
   "MainWindow.axaml:Window[0]@MinHeight=480": "Initial or minimum size of an individual working window; preserves existing geometry and platform constraints.",
-  "MainWindow.axaml:Window[0]/Grid[0]/Border[0]/WrapPanel[0]/Button[0]/Button.Flyout[0]/Flyout[0]/StackPanel[0]/ListBox[0]@MaxHeight=300": "Content viewport limit: long text wraps or truncates; additional information remains accessible through scrolling or a tooltip.",
+  "MainWindow.axaml:Window[0]/Grid[0]/Border[0]/Grid[0]/Grid[0]/Button[0]/Button.Flyout[0]/Flyout[0]/StackPanel[0]/ListBox[0]@MaxHeight=300": "Content viewport limit: long text wraps or truncates; additional information remains accessible through scrolling or a tooltip.",
   "MainWindow.axaml:Window[0]/Grid[0]/ScrollViewer[0]@MaxHeight=240": "Content viewport limit: long text wraps or truncates; additional information remains accessible through scrolling or a tooltip.",
   "CommitLogView.axaml:UserControl[0]/Grid[0]/Border[0]/Grid[0]/TextBox[0]/TextBox.InnerRightContent[0]/StackPanel[0]/TextBlock[0]@MaxWidth=200": "Content viewport limit: long text wraps or truncates; additional information remains accessible through scrolling or a tooltip.",
   "CommitLogView.axaml:UserControl[0]/Grid[0]/Border[0]/Grid[0]/StackPanel[0]/Button[0]/StackPanel[0]/TextBlock[0]@MaxWidth=180": "Content viewport limit: long text wraps or truncates; additional information remains accessible through scrolling or a tooltip.",

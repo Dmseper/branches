@@ -33,7 +33,15 @@ public sealed class UiAlignmentTests
     public async Task RepositoryAndRailShareLeadingEdgeAndIconAxis(bool compact, int width, int height, double scale)
     {
         ThemeService.Apply(new AppearanceSettings { Compact = compact, ReduceMotion = true });
-        var vm = new MainWindowViewModel(new FakeGitService(), new MemorySettingsService(new AppSettings
+        var git = new FakeGitService
+        {
+            StateFor = path => FakeGitService.DefaultState(path) with
+            {
+                Branches = [new("main", BranchKind.Local, true, "origin/main", Behind: 12),
+                    new("topic", BranchKind.Local, false, "origin/topic", Behind: 7)]
+            }
+        };
+        var vm = new MainWindowViewModel(git, new MemorySettingsService(new AppSettings
         { Repositories = [FakeGitService.RepoPath], SelectedRepository = FakeGitService.RepoPath }));
         var window = new MainWindow(vm) { Width = width, Height = height };
         window.SetRenderScaling(scale);
@@ -61,6 +69,17 @@ public sealed class UiAlignmentTests
             Assert.True(details.TranslatePoint(new Point(details.Bounds.Width, 0), cards)!.Value.X <= cards.Bounds.Width + 1 / scale,
                 "details card extends beyond client area");
             DesignSnapshots.Save(window, "alignment", FormattableString.Invariant($"shell-{compact}-{width}-{scale}.png"));
+            var update = window.FindControl<Button>("UpdateButton")!;
+            var push = window.FindControl<Button>("PushButton")!;
+            Assert.Contains(push.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Push" && text.IsEffectivelyVisible);
+            var count = Assert.Single(update.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "12");
+            Assert.True(count.IsEffectivelyVisible);
+            Assert.True(update.TranslatePoint(default, title)!.Value.X > title.Bounds.Width / 2);
+            Close(repo.TranslatePoint(default, title)!.Value.Y, push.TranslatePoint(default, title)!.Value.Y, "one toolbar row");
+            git.StateFor = path => FakeGitService.DefaultState(path);
+            await vm.RefreshSilentAsync();
+            DesignSystemTests.Settle(window);
+            Assert.False(count.IsEffectivelyVisible);
         }
         finally { window.Close(); ThemeService.Apply(new AppearanceSettings { ReduceMotion = true }); }
     }

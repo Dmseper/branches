@@ -281,12 +281,37 @@ public sealed class MainWindowUiTests
     [AvaloniaFact]
     public async Task RepositoryFlyout_ListsRepositoriesFromViewModel()
     {
-        var (window, viewModel) = await OpenAsync(repositories: [FakeGitService.RepoPath, TestPaths.P(@"C:\code\other")]);
-
-        var panel = window.FindControl<StackPanel>("RepoPanel")!;
-
-        Assert.Same(viewModel, panel.DataContext);
-        Assert.Equal(2, viewModel.Repositories.Count);
+        var other = TestPaths.P(@"C:\code\another-repository-with-a-very-long-name");
+        var git = new FakeGitService();
+        var (window, viewModel) = await OpenAsync(git, repositories: [FakeGitService.RepoPath, other]);
+        try
+        {
+            window.Width = 760;
+            var panel = window.FindControl<StackPanel>("RepoPanel")!;
+            Assert.Same(viewModel, panel.DataContext);
+            Assert.Equal(2, viewModel.Repositories.Count);
+            const string branch = "feature/another-branch-name-too-long-for-the-toolbar";
+            git.StateFor = path => FakeGitService.DefaultState(path) with
+            {
+                CurrentBranch = branch,
+                Branches = [new(branch, BranchKind.Local, true, "origin/main", Behind: git.Calls.Contains($"fetch:{path}") ? 3 : 0)]
+            };
+            var button = window.FindControl<Button>("RepoButton")!;
+            button.Flyout!.ShowAt(button);
+            DesignSystemTests.Settle(window);
+            window.FindControl<ListBox>("RepositoryList")!.SelectedIndex = 1;
+            for (var i = 0; i < 300 && viewModel.IncomingCommitCount != 3; i++) await Task.Delay(10);
+            DesignSystemTests.Settle(window);
+            Assert.Equal(other, viewModel.SelectedRepository?.Path);
+            Assert.Equal(3, viewModel.IncomingCommitCount);
+            var update = window.FindControl<Button>("UpdateButton")!;
+            Assert.Contains(update.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible && text.Text == "3");
+            var create = window.FindControl<TextBlock>("NewBranchLabel")!.GetVisualAncestors().OfType<Button>().First();
+            var refresh = window.FindControl<Button>("RefreshButton")!;
+            Assert.True(create.TranslatePoint(default, refresh)!.Value.X + create.Bounds.Width <= 0);
+            DesignSnapshots.Save(window, "alignment", "toolbar-long-names.png");
+        }
+        finally { window.Close(); }
     }
 
     private static List<TreeViewItem> RootItems(MainWindow window) =>
