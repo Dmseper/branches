@@ -169,7 +169,12 @@ public partial class ProjectFilesView
             var suggestion = source.Name[..^extension.Length] + " (2)" + extension;
             operation = await AskNameAsync(owner, root, folder, action, source, suggestion);
         }
-        return operation;
+        if (!move || operation is null) return operation;
+
+        var title = source.IsDirectory ? L.T("projectFiles.moveFolder") : L.T("projectFiles.moveFile");
+        var message = L.T("projectFiles.movePaths", source.RelativePath, operation.Destination);
+        var confirm = new ConfirmDialog(title, message, L.T("projectFiles.move"), focusCancel: true);
+        return await confirm.ShowDialog<bool>(owner) ? operation : null;
     }
 
     private static async Task<ProjectFileOperation?> AskNameAsync(Window owner, string root, string folder,

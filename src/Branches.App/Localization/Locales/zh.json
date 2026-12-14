@@ -47,6 +47,10 @@
     "repositoryOpened": "已打开 {0}"
   },
   "projectFiles": {
+    "move": "移动",
+    "moveFile": "移动文件？",
+    "moveFolder": "移动文件夹及其全部内容？",
+    "movePaths": "当前路径\n{0}\n\n新路径\n{1}",
     "newFile": "新建文件",
     "newFolder": "新建文件夹",
     "nameIn": "在“{0}”中的名称",

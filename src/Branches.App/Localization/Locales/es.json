@@ -47,6 +47,10 @@
     "repositoryOpened": "Se abrió {0}"
   },
   "projectFiles": {
+    "move": "Mover",
+    "moveFile": "¿Mover el archivo?",
+    "moveFolder": "¿Mover la carpeta con todo su contenido?",
+    "movePaths": "Ruta actual\n{0}\n\nNueva ruta\n{1}",
     "newFile": "Nuevo archivo",
     "newFolder": "Nueva carpeta",
     "nameIn": "Nombre en «{0}»",

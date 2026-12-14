@@ -12,7 +12,8 @@ public partial class ConfirmDialog : Window
     /// Irreversible action (hard reset, deletion, discarding changes): red button and icon; Enter does not confirm because
     /// Cancel has focus.
     /// </param>
-    public ConfirmDialog(string title, string message, string? confirmText = null, string? cancelText = null, bool danger = false)
+    public ConfirmDialog(string title, string message, string? confirmText = null, string? cancelText = null,
+        bool danger = false, bool focusCancel = false)
     {
         InitializeComponent();
         Title = title;
@@ -21,12 +22,15 @@ public partial class ConfirmDialog : Window
         ConfirmButton.Content = confirmText ?? L.T("common.deleteButton");
         CancelButton.Content = cancelText ?? L.T("common.cancel");
         IsDanger = danger;
+        if (danger || focusCancel)
+        {
+            ConfirmButton.IsDefault = false;
+            Opened += (_, _) => CancelButton.Focus();
+        }
         if (!danger) return;
         DangerIcon.IsVisible = true;
         ConfirmButton.Classes.Remove("primary");
         ConfirmButton.Classes.Add("danger");
-        ConfirmButton.IsDefault = false;
-        Opened += (_, _) => CancelButton.Focus();
     }
 
     public bool IsDanger { get; }

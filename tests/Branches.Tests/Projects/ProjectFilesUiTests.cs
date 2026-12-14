@@ -72,6 +72,14 @@ public sealed class ProjectFilesUiTests : IDisposable
             Press(Key.X, command);
             files.SelectedRow = folder;
             Press(Key.V, command);
+            var move = await MoveDialogAsync(window, "renamed.txt", "folder/renamed.txt");
+            move.FindControl<Button>("CancelButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(original, File.ReadAllText(Path.Combine(repo, "renamed.txt")));
+            Assert.False(File.Exists(Path.Combine(repo, "folder", "renamed.txt")));
+            Assert.Equal("renamed.txt", vm.WorkingFile?.Title);
+            Press(Key.V, command);
+            move = await MoveDialogAsync(window, "renamed.txt", "folder/renamed.txt");
+            move.FindControl<Button>("ConfirmButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Until(() => files.SelectedRow?.Entry.RelativePath == "folder/renamed.txt" &&
                 vm.WorkingFile is { Title: "folder/renamed.txt", IsLoading: false });
             Assert.False(File.Exists(Path.Combine(repo, "renamed.txt")));
@@ -96,7 +104,7 @@ public sealed class ProjectFilesUiTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task DraggingAFileOntoAFolderMovesItAndRevealsIt()
+    public async Task DraggingAFileOntoAFolderRequiresConfirmationBeforeMovingButNotCopying()
     {
         var repo = TestGit.CreateRepository(_root, "drag");
         Directory.CreateDirectory(Path.Combine(repo, "dest"));
@@ -128,6 +136,11 @@ public sealed class ProjectFilesUiTests : IDisposable
             window.MouseDown(At("file.txt"), MouseButton.Left);
             window.MouseMove(target, RawInputModifiers.LeftMouseButton);
             window.MouseUp(target, MouseButton.Left);
+            var dialog = await MoveDialogAsync(window, "file.txt", "dest/file.txt");
+            Assert.True(File.Exists(Path.Combine(repo, "file.txt")));
+            Assert.False(File.Exists(Path.Combine(repo, "dest", "file.txt")));
+            DesignSnapshots.Save(dialog, "files", "confirm-move.png");
+            dialog.FindControl<Button>("ConfirmButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Until(() => vm.ProjectFiles.SelectedRow?.Entry.RelativePath == "dest/file.txt");
             Assert.Equal("initial", File.ReadAllText(Path.Combine(repo, "dest", "file.txt")));
             Assert.False(File.Exists(Path.Combine(repo, "file.txt")));
@@ -142,6 +155,56 @@ public sealed class ProjectFilesUiTests : IDisposable
             Assert.Equal("initial", File.ReadAllText(Path.Combine(repo, "file.txt")));
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task FolderMoveConfirmsTheResolvedNameAndEscapeKeepsBothFolders()
+    {
+        var repo = TestGit.CreateRepository(_root, "move");
+        Directory.CreateDirectory(Path.Combine(repo, "dest", "src"));
+        Directory.CreateDirectory(Path.Combine(repo, "src"));
+        File.WriteAllText(Path.Combine(repo, "src", "work.txt"), "draft");
+        var vm = new MainWindowViewModel(new GitService(), new MemorySettingsService(new AppSettings
+            { Repositories = [repo], SelectedRepository = repo }), watchers: new FakeWatcherFactory());
+        var window = new MainWindow(vm);
+        window.Show();
+        try
+        {
+            await Until(() => vm.Log.Rows.Count > 0);
+            vm.ToggleLeftPanel(LeftPanelMode.Files);
+            var files = vm.ProjectFiles;
+            await Until(() => files.Rows.Any(r => r.Name == "src"));
+            var command = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+            window.ProjectFilesView.FindControl<ListBox>("ProjectFilesList")!.Focus();
+            files.SelectedRow = files.Rows.Single(r => r.Name == "src");
+            window.KeyPress(Key.X, command, PhysicalKey.X, null);
+            files.SelectedRow = files.Rows.Single(r => r.Name == "dest");
+            window.KeyPress(Key.V, command, PhysicalKey.V, null);
+            await Until(() => window.OwnedWindows.OfType<BranchInputDialog>().Any());
+            var rename = Assert.Single(window.OwnedWindows.OfType<BranchInputDialog>());
+            rename.FindControl<TextBox>("InputBox")!.Text = "new-src";
+            rename.FindControl<Button>("AcceptButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var dialog = await MoveDialogAsync(window, "src", "dest/new-src");
+            Assert.Equal(L.T("projectFiles.moveFolder"), dialog.Title);
+            dialog.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            await Until(() => !dialog.IsVisible);
+            Assert.Equal("draft", File.ReadAllText(Path.Combine(repo, "src", "work.txt")));
+            Assert.True(Directory.Exists(Path.Combine(repo, "dest", "src")));
+            Assert.False(Directory.Exists(Path.Combine(repo, "dest", "new-src")));
+        }
+        finally { window.Close(); }
+    }
+
+    private static async Task<ConfirmDialog> MoveDialogAsync(Window window, string from, string to)
+    {
+        await Until(() => window.OwnedWindows.OfType<ConfirmDialog>().Any());
+        var dialog = Assert.Single(window.OwnedWindows.OfType<ConfirmDialog>());
+        DesignSystemTests.Settle(dialog);
+        var message = dialog.FindControl<TextBlock>("MessageText")!.Text!;
+        Assert.Equal(L.T("projectFiles.movePaths", from, to), message);
+        Assert.True(dialog.FindControl<Button>("CancelButton")!.IsFocused);
+        Assert.False(dialog.FindControl<Button>("ConfirmButton")!.IsDefault);
+        return dialog;
     }
 
     [AvaloniaFact]

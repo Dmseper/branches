@@ -47,6 +47,10 @@
     "repositoryOpened": "{0} geöffnet"
   },
   "projectFiles": {
+    "move": "Verschieben",
+    "moveFile": "Datei verschieben?",
+    "moveFolder": "Ordner mit allen Inhalten verschieben?",
+    "movePaths": "Aktueller Pfad\n{0}\n\nNeuer Pfad\n{1}",
     "newFile": "Neue Datei",
     "newFolder": "Neuer Ordner",
     "nameIn": "Name in „{0}“",
