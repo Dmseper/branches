@@ -1,4 +1,5 @@
 using Branches.App.Models;
+using Branches.App.Localization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Branches.App.Services;
 
@@ -177,6 +178,35 @@ public partial class MainWindowViewModel
             AllowWorkingFileEdit = allowWorkingEdit && !node.Entry.IsLink,
             WorkingFileSaved = allowWorkingEdit ? () => RefreshAfterWorkingFileSaveAsync(editorPath) : null
         };
+    }
+
+    internal async Task RefreshAfterFileOperationAsync(ProjectFileOperation operation)
+    {
+        if (SelectedRepository?.Path != operation.Root) return;
+        ProjectFileEntry? reopen = null;
+        if (operation.Action is ProjectFileAction.Move or ProjectFileAction.Trash &&
+            _workingFileNode is { } open && operation.RelativeToSource(operation.Root, open.Entry.RelativePath) is { } suffix)
+        {
+            if (operation.Destination is { } path)
+                reopen = open.Entry with { RelativePath = suffix.Length == 0 ? path : ProjectFileOperation.Child(path, suffix) };
+            ClearWorkingFile();
+        }
+
+        var navigation = _projectFileNavigation;
+        if (operation.Destination is not null) ProjectFiles.SearchText = "";
+        await Task.WhenAll(ProjectFiles.RefreshAsync(), _commitPanel?.RefreshAsync() ?? Task.CompletedTask);
+        if (navigation != _projectFileNavigation || SelectedRepository?.Path != operation.Root) return;
+        if (operation.Destination is { } destination && IsFilesShown && !ProjectFiles.IsSearch)
+        {
+            var row = await ProjectFiles.RevealEntryAsync(destination);
+            if (navigation != _projectFileNavigation || SelectedRepository?.Path != operation.Root) return;
+            if (row is not null) ProjectFiles.SelectedRow = row;
+            else if (!ProjectFiles.ShowIgnored && !ProjectFiles.HasError) ProjectFiles.Error = L.T("projectFiles.hidden", destination);
+        }
+        if (reopen is not null) await OpenProjectFileAsync(new(reopen));
+        else if (operation.Action == ProjectFileAction.NewFile && ProjectFiles.SelectedRow is { } created &&
+            created.Entry.RelativePath == operation.Destination && IsFilesShown)
+            await OpenProjectFileAsync(created);
     }
 
     private async Task RefreshAfterWorkingFileSaveAsync(string path)

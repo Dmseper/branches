@@ -128,6 +128,48 @@ public sealed class ProjectFilesServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task FolderCopyAndMoveIncludeHiddenFilesAndEmptyDirectoriesWithoutReplacingAnything()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "original", "empty"));
+        File.WriteAllText(Path.Combine(_root, "original", ".env"), "test");
+        await new ProjectFileOperation(_root, ProjectFileAction.Copy, new("original", true), "copy").ExecuteAsync();
+        Assert.True(Directory.Exists(Path.Combine(_root, "copy", "empty")));
+        Assert.Equal("test", File.ReadAllText(Path.Combine(_root, "copy", ".env")));
+        await new ProjectFileOperation(_root, ProjectFileAction.Move, new("copy", true), "renamed").ExecuteAsync();
+        Assert.False(Directory.Exists(Path.Combine(_root, "copy")));
+        var target = Path.Combine(_root, "renamed", ".env");
+        File.WriteAllText(target, "keep");
+        foreach (var action in new[] { ProjectFileAction.Copy, ProjectFileAction.Move, ProjectFileAction.NewFile })
+            await Assert.ThrowsAsync<IOException>(() => new ProjectFileOperation(_root, action,
+                new("original/.env", false), "renamed/.env").ExecuteAsync());
+        Assert.Equal("keep", File.ReadAllText(target));
+        Assert.Equal("test", File.ReadAllText(Path.Combine(_root, "original", ".env")));
+    }
+
+    [Fact]
+    public async Task ProjectEditsProtectRootsNestedRepositoriesAndLinkTargets()
+    {
+        var repo = TestGit.CreateRepository(_root, "repo");
+        Directory.CreateDirectory(Path.Combine(repo, "src"));
+        foreach (var path in new[] { "", "../outside", ".git/new", "src/../new", "src/.git" })
+            await Assert.ThrowsAsync<IOException>(() => new ProjectFileOperation(repo, ProjectFileAction.NewFile, null, path).ExecuteAsync());
+        foreach (var action in new[] { ProjectFileAction.Move, ProjectFileAction.Copy })
+        {
+            await Assert.ThrowsAsync<IOException>(() => new ProjectFileOperation(repo, action, new("src", true), "src/sub").ExecuteAsync());
+            await Assert.ThrowsAsync<IOException>(() => new ProjectFileOperation(_root, action, new("repo", true), "other").ExecuteAsync());
+            await Assert.ThrowsAsync<IOException>(() => new ProjectFileOperation(repo, action, new("", true), "other").ExecuteAsync());
+        }
+        Assert.True(File.Exists(Path.Combine(repo, ".git", "HEAD")));
+        if (OperatingSystem.IsWindows()) return;
+        Directory.CreateSymbolicLink(Path.Combine(repo, "src", "link"), _root);
+        await Assert.ThrowsAsync<IOException>(() => new ProjectFileOperation(repo, ProjectFileAction.NewFolder, null, "src/link/outside").ExecuteAsync());
+        await Assert.ThrowsAsync<IOException>(() => new ProjectFileOperation(repo, ProjectFileAction.Copy, new("src", true), "copy").ExecuteAsync());
+        Assert.False(Directory.Exists(Path.Combine(_root, "outside")));
+        Assert.False(Directory.Exists(Path.Combine(repo, "copy")));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(repo, ".branches-copy-*"));
+    }
+
+    [Fact]
     public async Task DirectorySymlinksAreVisibleButNeverSearched()
     {
         if (OperatingSystem.IsWindows()) return;

@@ -10,18 +10,37 @@
     <Style Selector="ListBox#ProjectFilesList ListBoxItem">
       <Setter Property="Padding" Value="{StaticResource InsetHorizontalActions}" />
     </Style>
+    <Style Selector="ListBox#ProjectFilesList ListBoxItem.dropTarget">
+      <Setter Property="Background" Value="{StaticResource AccentMutedBrush}" />
+    </Style>
+    <Style Selector="Grid.cutEntry">
+      <Setter Property="Opacity" Value="0.55" />
+    </Style>
+    <Style Selector="Grid#FileTools > Button.icon, Grid#FileTools > ToggleButton.icon">
+      <Setter Property="MinWidth" Value="{DynamicResource RowHeight}" />
+      <Setter Property="Width" Value="{DynamicResource RowHeight}" />
+    </Style>
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,Auto,*,Auto">
-    <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="{StaticResource ToolbarPadding}">
-      <TextBlock Text="{l:T projectFiles.title}" FontWeight="SemiBold" VerticalAlignment="Center" />
-      <Button Grid.Column="1" Classes="flat icon" Click="Collapse_Click" ToolTip.Tip="{l:T projectFiles.collapseAll}" AutomationProperties.Name="{l:T projectFiles.collapseAll}">
+    <Grid x:Name="FileTools" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="{StaticResource ToolbarPadding}">
+      <TextBlock Text="{l:T projectFiles.title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Classes="flat icon" ToolTip.Tip="{l:T common.create}" AutomationProperties.Name="{l:T common.create}">
+        <Viewbox Classes="iconFrame"><Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}"><Path Classes="ico" Data="{StaticResource IconPlus}" /></Canvas></Viewbox>
+        <Button.Flyout>
+          <MenuFlyout>
+            <MenuItem Header="{l:T projectFiles.newFile}" Click="NewFile_Click" />
+            <MenuItem Header="{l:T projectFiles.newFolder}" Click="NewFolder_Click" />
+          </MenuFlyout>
+        </Button.Flyout>
+      </Button>
+      <Button Grid.Column="2" Classes="flat icon" Click="Collapse_Click" ToolTip.Tip="{l:T projectFiles.collapseAll}" AutomationProperties.Name="{l:T projectFiles.collapseAll}">
         <Viewbox Classes="iconFrame"><Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}"><Path Classes="ico" Data="{StaticResource IconChevronUp}" /></Canvas></Viewbox>
       </Button>
-      <ToggleButton Grid.Column="2" Classes="flat icon" IsChecked="{Binding ShowIgnored, Mode=TwoWay}"
+      <ToggleButton Grid.Column="3" Classes="flat icon" IsChecked="{Binding ShowIgnored, Mode=TwoWay}"
                     ToolTip.Tip="{l:T projectFiles.showIgnored}" AutomationProperties.Name="{l:T projectFiles.showIgnored}">
         <Viewbox Classes="iconFrame"><Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}"><Path Classes="ico" Data="{StaticResource IconEye}" /></Canvas></Viewbox>
       </ToggleButton>
-      <Button Grid.Column="3" Classes="flat icon" Click="Refresh_Click" ToolTip.Tip="{l:T common.refresh}" AutomationProperties.Name="{l:T common.refresh}">
+      <Button Grid.Column="4" Classes="flat icon" Click="Refresh_Click" ToolTip.Tip="{l:T common.refresh}" AutomationProperties.Name="{l:T common.refresh}">
         <Viewbox Classes="iconFrame"><Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}"><Path Classes="ico" Data="{StaticResource IconRefresh}" /></Canvas></Viewbox>
       </Button>
     </Grid>
@@ -40,7 +59,21 @@
       <ListBox x:Name="ProjectFilesList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" AutoScrollToSelectedItem="False"
                Background="Transparent" Padding="0" Focusable="True" DoubleTapped="Files_DoubleTapped" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.ContextMenu>
-          <ContextMenu>
+          <ContextMenu Opening="FilesMenu_Opening">
+            <MenuItem x:Name="NewFileItem" Header="{l:T projectFiles.newFile}" Click="NewFile_Click" />
+            <MenuItem x:Name="NewFolderItem" Header="{l:T projectFiles.newFolder}" Click="NewFolder_Click" />
+            <Separator />
+            <MenuItem x:Name="CutItem" Header="{l:T projectFiles.cut}" Click="FileAction_Click" />
+            <MenuItem x:Name="CopyItem" Header="{l:T common.copy}" Click="FileAction_Click" />
+            <MenuItem x:Name="PasteItem" Header="{l:T common.paste}" Click="FileAction_Click" />
+            <MenuItem x:Name="RenameItem" Header="{l:T common.renameEllipsis}" Click="FileAction_Click" />
+            <MenuItem x:Name="MoveItem" Header="{l:T projectFiles.moveTo}" Click="FileAction_Click" />
+            <MenuItem x:Name="TrashItem" Header="{l:T projectFiles.trash}" Click="FileAction_Click" />
+            <Separator />
+            <MenuItem x:Name="CopyPathItem" Header="{l:T main.copyPath}" Click="FileAction_Click" />
+            <MenuItem x:Name="RelativePathItem" Header="{l:T projectFiles.relativePath}" Click="FileAction_Click" />
+            <MenuItem x:Name="FolderItem" Header="{l:T projectFiles.openFolder}" Click="FileAction_Click" />
+            <Separator />
             <MenuItem Header="{l:T fileView.blameShow}" Click="Annotate_Click" IsEnabled="{Binding CanOpenSelectedFile}" />
             <MenuItem Header="{l:T projectFiles.openNewWindow}" Click="OpenInNewWindow_Click" IsEnabled="{Binding CanOpenSelectedFile}" />
           </ContextMenu>
@@ -48,7 +81,7 @@
         <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:ProjectFileNodeViewModel">
-            <Grid Margin="{Binding Depth, Converter={x:Static views:ProjectFilesView.IndentConverter}}" ToolTip.Tip="{Binding Entry.RelativePath}"
+            <Grid Classes.cutEntry="{Binding IsCut}" Margin="{Binding Depth, Converter={x:Static views:ProjectFilesView.IndentConverter}}" ToolTip.Tip="{Binding Entry.RelativePath}"
                   RowDefinitions="Auto,Auto,Auto,Auto">
               <Grid Height="{DynamicResource RowHeight}" ColumnDefinitions="Auto,Auto,*">
                 <Border Width="{StaticResource SmallButtonSize}">

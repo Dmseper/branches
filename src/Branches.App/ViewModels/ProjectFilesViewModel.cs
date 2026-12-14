@@ -44,6 +44,8 @@ public sealed partial class ProjectFileNodeViewModel(ProjectFileEntry entry, Pro
     };
 
     [ObservableProperty]
+    private bool isCut;
+    [ObservableProperty]
     private bool isExpanded;
     [ObservableProperty]
     private bool isLoading;
@@ -100,7 +102,10 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowEmpty), nameof(IsLoading))]
     private bool isRefreshing;
-    public bool IsLoading => IsRefreshing || IsSearching;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowEmpty), nameof(IsLoading))]
+    private bool isApplying;
+    public bool IsLoading => IsRefreshing || IsSearching || IsApplying;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
     private string? error;
@@ -224,7 +229,10 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
         RebuildRows();
     }
 
-    internal async Task<ProjectFileNodeViewModel?> RevealFileAsync(string relativePath)
+    internal async Task<ProjectFileNodeViewModel?> RevealFileAsync(string relativePath) =>
+        await RevealEntryAsync(relativePath) is { Entry.IsDirectory: false } file ? file : null;
+
+    internal async Task<ProjectFileNodeViewModel?> RevealEntryAsync(string relativePath)
     {
         if (_disposed || _root is not { } node) return null;
         var epoch = _epoch;
@@ -245,7 +253,7 @@ public sealed partial class ProjectFilesViewModel : ObservableObject, IDisposabl
             if (child is null) return null;
             node = child;
         }
-        if (IsSearch || node.Entry.IsDirectory) return null;
+        if (IsSearch) return null;
         RebuildRows();
         return Rows.Contains(node) ? node : null;
     }

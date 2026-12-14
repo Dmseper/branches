@@ -29,6 +29,165 @@ public sealed class ProjectFilesUiTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task FileTreeCreatesRenamesMovesAndCopiesWithoutOverwritingTheOriginal()
+    {
+        var repo = TestGit.CreateRepository(_root, "tree");
+        var vm = new MainWindowViewModel(new GitService(), new MemorySettingsService(new AppSettings
+            { Repositories = [repo], SelectedRepository = repo }), watchers: new FakeWatcherFactory());
+        var window = new MainWindow(vm) { Width = 1100, Height = 760 };
+        window.Show();
+        var files = vm.ProjectFiles;
+        var list = window.ProjectFilesView.FindControl<ListBox>("ProjectFilesList")!;
+        var command = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+        void Press(Key key, RawInputModifiers modifiers = RawInputModifiers.None)
+        {
+            list.Focus();
+            window.KeyPress(key, modifiers, default, null);
+        }
+        async Task NameAsync(string name)
+        {
+            await Until(() => window.OwnedWindows.OfType<BranchInputDialog>().Any());
+            var dialog = window.OwnedWindows.OfType<BranchInputDialog>().Single();
+            dialog.FindControl<TextBox>("InputBox")!.Text = name;
+            dialog.FindControl<Button>("AcceptButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        try
+        {
+            await Until(() => vm.Log.Rows.Count > 0);
+            vm.ToggleLeftPanel(LeftPanelMode.Files);
+            await Until(() => files.Rows.Any(r => r.Name == "file.txt"));
+            files.SelectedRow = files.Rows.Single(r => r.Name == "file.txt");
+            const string original = "Edited before rename\n";
+            await vm.OpenProjectFileAsync(files.SelectedRow);
+            vm.WorkingFile!.WorkingText = original;
+            Press(Key.F2);
+            await NameAsync("renamed.txt");
+            await Until(() => files.SelectedRow?.Name == "renamed.txt" && vm.WorkingFile is { Title: "renamed.txt", IsLoading: false });
+            Assert.Equal(original, File.ReadAllText(Path.Combine(repo, "renamed.txt")));
+            Press(Key.N, command | RawInputModifiers.Shift);
+            await NameAsync("folder");
+            await Until(() => files.SelectedRow?.Name == "folder");
+            var folder = files.SelectedRow;
+            files.SelectedRow = files.Rows.Single(r => r.Name == "renamed.txt");
+            Press(Key.X, command);
+            files.SelectedRow = folder;
+            Press(Key.V, command);
+            await Until(() => files.SelectedRow?.Entry.RelativePath == "folder/renamed.txt" &&
+                vm.WorkingFile is { Title: "folder/renamed.txt", IsLoading: false });
+            Assert.False(File.Exists(Path.Combine(repo, "renamed.txt")));
+            Press(Key.C, command);
+            Press(Key.V, command);
+            await NameAsync("second.txt");
+            await Until(() => files.SelectedRow?.Name == "second.txt");
+            Assert.Equal(original, File.ReadAllText(Path.Combine(repo, "folder", "second.txt")));
+            Press(Key.Delete);
+            await Until(() => window.OwnedWindows.OfType<ConfirmDialog>().Any());
+            var confirm = window.OwnedWindows.OfType<ConfirmDialog>().Single();
+            Assert.True(confirm.IsDanger);
+            confirm.FindControl<Button>("CancelButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(original, File.ReadAllText(Path.Combine(repo, "folder", "second.txt")));
+            Press(Key.N, command);
+            await NameAsync("blank.txt");
+            await Until(() => vm.WorkingFile is { Title: "folder/blank.txt", IsLoading: false });
+            Assert.Empty(File.ReadAllText(Path.Combine(repo, "folder", "blank.txt")));
+            TestGit.Run(repo, "diff", "--cached", "--exit-code");
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task DraggingAFileOntoAFolderMovesItAndRevealsIt()
+    {
+        var repo = TestGit.CreateRepository(_root, "drag");
+        Directory.CreateDirectory(Path.Combine(repo, "dest"));
+        var vm = new MainWindowViewModel(new GitService(), new MemorySettingsService(new AppSettings
+            { Repositories = [repo], SelectedRepository = repo }), watchers: new FakeWatcherFactory());
+        var window = new MainWindow(vm) { Width = 1024, Height = 680 };
+        window.Show();
+        var list = window.ProjectFilesView.FindControl<ListBox>("ProjectFilesList")!;
+        Point At(string name)
+        {
+            var row = vm.ProjectFiles.Rows.Single(r => r.Name == name);
+            var item = list.ContainerFromIndex(vm.ProjectFiles.Rows.IndexOf(row))!;
+            return item.TranslatePoint(new Point(90, item.Bounds.Height / 2), window)!.Value;
+        }
+        try
+        {
+            await Until(() => vm.Log.Rows.Count > 0);
+            vm.ToggleLeftPanel(LeftPanelMode.Files);
+            await Until(() => vm.ProjectFiles.Rows.Any(r => r.Name == "file.txt"));
+            DesignSystemTests.Settle(window);
+            var target = At("dest");
+            window.MouseDown(At("file.txt"), MouseButton.Left);
+            window.MouseMove(target, RawInputModifiers.LeftMouseButton);
+            Assert.Contains("dropTarget", list.ContainerFromIndex(1)!.Classes);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            window.MouseUp(target, MouseButton.Left);
+            Assert.DoesNotContain("dropTarget", list.ContainerFromIndex(1)!.Classes);
+            Assert.True(File.Exists(Path.Combine(repo, "file.txt")));
+            window.MouseDown(At("file.txt"), MouseButton.Left);
+            window.MouseMove(target, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(target, MouseButton.Left);
+            await Until(() => vm.ProjectFiles.SelectedRow?.Entry.RelativePath == "dest/file.txt");
+            Assert.Equal("initial", File.ReadAllText(Path.Combine(repo, "dest", "file.txt")));
+            Assert.False(File.Exists(Path.Combine(repo, "file.txt")));
+            DesignSystemTests.Settle(window);
+            var root = At("drag");
+            var modifier = OperatingSystem.IsMacOS() ? RawInputModifiers.Alt : RawInputModifiers.Control;
+            window.MouseDown(At("file.txt"), MouseButton.Left);
+            window.MouseMove(root, RawInputModifiers.LeftMouseButton | modifier);
+            window.MouseUp(root, MouseButton.Left, modifier);
+            await Until(() => vm.ProjectFiles.SelectedRow?.Entry.RelativePath == "file.txt");
+            Assert.Equal("initial", File.ReadAllText(Path.Combine(repo, "dest", "file.txt")));
+            Assert.Equal("initial", File.ReadAllText(Path.Combine(repo, "file.txt")));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task FileMenuTargetsTheRightClickedRowAndProtectsTheProjectRoot()
+    {
+        var repo = TestGit.CreateRepository(_root, "menu");
+        var vm = new MainWindowViewModel(new GitService(), new MemorySettingsService(new AppSettings
+            { Repositories = [repo], SelectedRepository = repo }), watchers: new FakeWatcherFactory());
+        var window = new MainWindow(vm) { Width = 1024, Height = 680 };
+        window.Show();
+        var list = window.ProjectFilesView.FindControl<ListBox>("ProjectFilesList")!;
+        var menu = list.ContextMenu!;
+        var trash = menu.Items.OfType<MenuItem>().Single(i => i.Name == "TrashItem");
+        void RightClick(int index)
+        {
+            DesignSystemTests.Settle(window);
+            var row = list.ContainerFromIndex(index)!;
+            var p = row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(p, MouseButton.Right);
+            window.MouseUp(p, MouseButton.Right);
+            DesignSystemTests.Settle(window);
+            Assert.True(menu.IsOpen);
+        }
+        try
+        {
+            await Until(() => vm.Log.Rows.Count > 0);
+            vm.ToggleLeftPanel(LeftPanelMode.Files);
+            await Until(() => vm.ProjectFiles.Rows.Any(r => r.Name == "file.txt"));
+            RightClick(0);
+            Assert.False(trash.IsEnabled);
+            menu.Close();
+            RightClick(1);
+            Assert.Equal("file.txt", vm.ProjectFiles.SelectedRow?.Name);
+            Assert.True(trash.IsEnabled);
+            DesignSnapshots.Save(TopLevel.GetTopLevel(menu)!, "files", "file-actions.png");
+            trash.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.Close();
+            var dialog = Assert.Single(window.OwnedWindows.OfType<ConfirmDialog>());
+            Assert.Contains("file.txt", dialog.FindControl<TextBlock>("MessageText")!.Text);
+            dialog.FindControl<Button>("CancelButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(File.Exists(Path.Combine(repo, "file.txt")));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task FilesPanelPicksUpNewFilesOnItsRefreshTimer()
     {
         var repo = TestGit.CreateRepository(_root, "repo");

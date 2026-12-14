@@ -559,6 +559,7 @@ public partial class MainWindow : Window
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
+        if (ProjectFilesView.HandleFileKey(e)) { e.Handled = true; return; }
         if (InlineFilePreview.TryCopySelection(e)) return;
         if (InlineFilePreview.IsKeyboardFocusWithin && _viewModel.WorkingFile is { IsEditing: true }
             && (e.Key == Key.Escape || (Platform.OsPlatform.IsCommand(e.KeyModifiers)

@@ -156,9 +156,42 @@ public partial class MainWindow
             Close();
     }
 
+    private async Task<bool> ApplyFileOperationAsync(ProjectFileOperation operation)
+    {
+        bool Affected(object? model) => model switch
+        {
+            FileViewViewModel { WorkingPath: { } path } file => operation.RelativeToSource(file.RepositoryPath, path) is not null,
+            DiffViewModel diff when diff.Request.WorkingTree || diff.Request.Untracked =>
+                operation.RelativeToSource(diff.RepositoryPath, diff.Request.File.Path) is not null,
+            _ => false
+        };
+
+        var inline = Affected(_viewModel.WorkingFile);
+        var windows = OwnedWorkingEditors(this).Where(w => Affected(w.DataContext)).ToArray();
+        if (!await TryFinishWorkingEditorsAsync(inline, windows.Where(HasPendingWorkingEdit).ToArray()) ||
+            _viewModel.SelectedRepository?.Path != operation.Root) return false;
+        // Keep edits made during a slow folder operation from being saved to a stale path.
+        if (inline) InlineFilePreview.IsEnabled = false;
+        foreach (var window in windows) window.IsEnabled = false;
+        try
+        {
+            await operation.ExecuteAsync();
+            if (operation.Action is ProjectFileAction.Move or ProjectFileAction.Trash)
+                foreach (var window in windows.Where(w => w.IsVisible && Affected(w.DataContext))) window.Close();
+            await _viewModel.RefreshAfterFileOperationAsync(operation);
+            return true;
+        }
+        finally
+        {
+            if (inline) InlineFilePreview.IsEnabled = true;
+            foreach (var window in windows) window.IsEnabled = true;
+        }
+    }
+
     private void WireProjectFiles()
     {
         InlineFilePreview.UseQuestionPanel(MainQuestions);
+        ProjectFilesView.ApplyOperationAsync = ApplyFileOperationAsync;
         _viewModel.ConfirmWorkingFileNavigationAsync = ConfirmWorkingFileNavigationAsync;
         _viewModel.FinishDetachedWorkingEditsAsync = () =>
             TryFinishWorkingEditorsAsync(includeInline: false, OwnedWorkingEditors(this).Where(HasPendingWorkingEdit).ToArray());

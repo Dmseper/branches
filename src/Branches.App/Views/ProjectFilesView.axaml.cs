@@ -23,6 +23,7 @@ public partial class ProjectFilesView : UserControl
     public ProjectFilesView()
     {
         InitializeComponent();
+        WireFileActions();
         DataContextChanged += (_, _) => TrackViewportSource();
         TrackViewportSource();
         AddHandler(KeyDownEvent, Panel_KeyDown, RoutingStrategies.Tunnel);
@@ -55,6 +56,7 @@ public partial class ProjectFilesView : UserControl
     {
         var viewport = _viewportBeforeRefresh;
         _viewportBeforeRefresh = null;
+        if (_transfer is { } transfer) SetTransfer(transfer.Root == Model?.RootPath ? transfer : null);
         viewport?.Restore(ProjectFilesList, FindAnchor);
     }
 
