@@ -16,14 +16,23 @@ public sealed class ProjectFilesServiceTests : IDisposable
         Directory.CreateDirectory(Path.Combine(repo, "empty"));
         Directory.CreateDirectory(Path.Combine(repo, "build"));
         File.WriteAllText(Path.Combine(repo, "build", "generated.txt"), "generated");
-        File.WriteAllText(Path.Combine(repo, ".gitignore"), "build/\n*.tmp\n");
+        File.WriteAllText(Path.Combine(repo, ".gitignore"), "build/\n*.tmp\n.env*\n!.env.example\n");
+        Directory.CreateDirectory(Path.Combine(repo, ".env.cache"));
+        Directory.CreateDirectory(Path.Combine(repo, "src"));
+        File.WriteAllText(Path.Combine(repo, "src", ".env.local"), "MODE=local");
+        File.WriteAllText(Path.Combine(repo, ".env.example"), "MODE=");
+        File.WriteAllText(Path.Combine(repo, ".environment"), "hidden");
         File.WriteAllText(Path.Combine(repo, "new.txt"), "new");
         File.WriteAllText(Path.Combine(repo, "scratch.tmp"), "hidden");
         var service = new ProjectFilesService();
         var entries = await service.GetChildrenAsync(repo, "", false);
         Assert.Contains(entries, e => e.RelativePath == "empty" && e.IsDirectory);
         Assert.Contains(entries, e => e.RelativePath == "new.txt");
-        Assert.DoesNotContain(entries, e => e.RelativePath is ".git" or "build" or "scratch.tmp");
+        Assert.DoesNotContain(entries, e => e.RelativePath is ".git" or "build" or "scratch.tmp" or ".env.cache" or ".environment");
+        var matches = new List<string>();
+        await foreach (var item in service.SearchAsync(repo, ".env", false))
+            matches.Add(Assert.IsType<ProjectFileEntry>(item.Entry).RelativePath);
+        Assert.Equal([".env.example", "src/.env.local"], matches);
         var all = await service.GetChildrenAsync(repo, "", true);
         Assert.Contains(all, e => e.RelativePath == "build");
         Assert.DoesNotContain(all, e => e.RelativePath == ".git");

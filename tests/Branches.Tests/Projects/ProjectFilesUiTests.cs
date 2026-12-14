@@ -132,6 +132,8 @@ public sealed class ProjectFilesUiTests : IDisposable
         File.WriteAllText(path, "heading\nafter\nanchor one\nanchor two\nnew line\nend\n");
         File.WriteAllText(Path.Combine(repo, "new.txt"), "untracked\nsecond line\n");
         File.WriteAllText(Path.Combine(repo, "empty.txt"), "");
+        File.WriteAllText(Path.Combine(repo, ".gitignore"), ".env\n");
+        File.WriteAllText(Path.Combine(repo, ".env"), "MODE=local\n");
 
         var settings = new MemorySettingsService(new AppSettings { Repositories = [repo], SelectedRepository = repo });
         var vm = new MainWindowViewModel(new GitService(), settings, watchers: new FakeWatcherFactory());
@@ -172,6 +174,10 @@ public sealed class ProjectFilesUiTests : IDisposable
             detached.UpdateLayout();
             Assert.Equal(2, Assert.IsType<CodeLineRow>(Assert.Single(Markers(detached, "git-modified")).DataContext).Number);
             detached.Close();
+
+            await OpenFromTree(".env");
+            Assert.Equal(["MODE=local"], vm.WorkingFile!.Content!.Lines);
+            Assert.Empty(MarkedLines("git-added"));
 
             await OpenFromTree("new.txt");
             Assert.Equal([1, 2], MarkedLines("git-added"));

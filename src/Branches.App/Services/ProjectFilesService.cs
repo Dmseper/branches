@@ -97,9 +97,16 @@ public sealed class ProjectFilesService : IProjectFilesService
                     throw new GitOperationException(L.T("projectFiles.readFailed"), result);
                 ignored.UnionWith(result.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries));
             }
-            entries.RemoveAll(e => ignored.Contains(Relative(repository, FullPath(root, e.RelativePath))));
+            entries.RemoveAll(e => ignored.Contains(Relative(repository, FullPath(root, e.RelativePath))) && !IsDotEnvFile(e));
         }
         return entries.OrderByDescending(e => e.IsDirectory).ThenBy(e => e.Name, PathUtil.SortComparer).ToList();
+    }
+
+    private static bool IsDotEnvFile(ProjectFileEntry entry)
+    {
+        if (entry.IsDirectory) return false;
+        var name = entry.Name;
+        return name == ".env" || name.StartsWith(".env.", StringComparison.Ordinal);
     }
 
     private static async Task<HashSet<string>> ReadTrackedAsync(string repository, IGitRunner runner)
