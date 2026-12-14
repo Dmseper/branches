@@ -44,7 +44,7 @@
 
 <!-- generated test inventory -->
 
-Срез на 2026-12-12. Методов — **1296**, файлов с тестами — **137**. Случаев в полном прогоне Linux — **2244**, из них Core — **1902**, UiAudit — **342**.
+Срез на 2026-12-14. Методов — **1306**, файлов с тестами — **137**. Случаев в полном прогоне Linux — **2255**, из них Core — **1913**, UiAudit — **342**.
 
 ### Branches
 
@@ -471,11 +471,11 @@
 | DesignTokenTests | [Appearance_AndLanguage_SurviveSaveAndLoad](../tests/Branches.Tests/Design/DesignTokenTests.cs#L192) | 1 | — | — |
 | RailIconTests | [RailIcons_AreCenteredInTheirButtons](../tests/Branches.Tests/Design/RailIconTests.cs#L29) | 8 | — | — |
 | UiAlignmentTests | [RepositoryAndRailShareLeadingEdgeAndIconAxis](../tests/Branches.Tests/Design/UiAlignmentTests.cs#L33) | 8 | — | — |
-| UiAlignmentTests | [QuestionWorkspaceAlignsItsHeadingTabsRowsAndTerminal](../tests/Branches.Tests/Design/UiAlignmentTests.cs#L75) | 6 | — | — |
-| UiAlignmentTests | [MessageHistoryLivesInsideTheEditorAndRestoresMultilineText](../tests/Branches.Tests/Design/UiAlignmentTests.cs#L179) | 4 | — | — |
-| UiAlignmentTests | [BranchDialogFieldsAndFooterShareTheContentEdges](../tests/Branches.Tests/Design/UiAlignmentTests.cs#L219) | 2 | — | — |
-| UiAlignmentTests | [ComparisonSplittersUseTheSameHitAreaAsOtherPanels](../tests/Branches.Tests/Design/UiAlignmentTests.cs#L240) | 1 | — | — |
-| UiAlignmentTests | [KeyboardFocusDoesNotMoveButtonsOrTheirNeighbours](../tests/Branches.Tests/Design/UiAlignmentTests.cs#L269) | 6 | — | — |
+| UiAlignmentTests | [QuestionWorkspaceAlignsItsHeadingTabsRowsAndTerminal](../tests/Branches.Tests/Design/UiAlignmentTests.cs#L94) | 6 | — | — |
+| UiAlignmentTests | [MessageHistoryLivesInsideTheEditorAndRestoresMultilineText](../tests/Branches.Tests/Design/UiAlignmentTests.cs#L198) | 4 | — | — |
+| UiAlignmentTests | [BranchDialogFieldsAndFooterShareTheContentEdges](../tests/Branches.Tests/Design/UiAlignmentTests.cs#L238) | 2 | — | — |
+| UiAlignmentTests | [ComparisonSplittersUseTheSameHitAreaAsOtherPanels](../tests/Branches.Tests/Design/UiAlignmentTests.cs#L259) | 1 | — | — |
+| UiAlignmentTests | [KeyboardFocusDoesNotMoveButtonsOrTheirNeighbours](../tests/Branches.Tests/Design/UiAlignmentTests.cs#L288) | 6 | — | — |
 | WindowDecorationsTests | [ModalWindows_ArePresentedToX11AsDialogs](../tests/Branches.Tests/Design/WindowDecorationsTests.cs#L16) | 1 | — | — |
 | WindowDecorationsTests | [Confirmation_HidesUnavailableCaptionButtons](../tests/Branches.Tests/Design/WindowDecorationsTests.cs#L44) | 1 | — | — |
 | WindowDecorationsTests | [ResizableWindow_KeepsAvailableCaptionButtons](../tests/Branches.Tests/Design/WindowDecorationsTests.cs#L66) | 1 | — | — |
@@ -634,7 +634,7 @@
 | WorkingEditorPasteTests | [PasteUsesTheWorkingFilesLineEndingAndCanBeUndone](../tests/Branches.Tests/DiffAndEditor/WorkingEditorPasteTests.cs#L29) | 4 | — | — |
 | WorkingEditorPasteTests | [PasteMenuUsesTheClickedPositionOrSelectionInAWorkingFile](../tests/Branches.Tests/DiffAndEditor/WorkingEditorPasteTests.cs#L100) | 2 | — | — |
 | WorkingEditorPasteTests | [PendingClipboardReadCannotPasteIntoAnotherWorkingFile](../tests/Branches.Tests/DiffAndEditor/WorkingEditorPasteTests.cs#L171) | 2 | — | — |
-| WorkingFileCrashRecoveryTests | [PlainFolderStagesDisplacedFileUnderApplicationData](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L10) | 1 | — | 1 |
+| WorkingFileCrashRecoveryTests | [PlainFolderStagesDisplacedFileUnderApplicationData](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L10) | 1 | — | — |
 | WorkingFileCrashRecoveryTests | [GitRepositoryKeepsTheDisplacedFileInItsAdministrativeDirectory](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L36) | 2 | — | — |
 | WorkingFileCrashRecoveryTests | [SaveDoesNotReuseAStageAfterItsOwnershipFileWasRemoved](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L65) | 1 | — | — |
 | WorkingFileCrashRecoveryTests | [ReopenReportsLateExternalWritesInAnAbandonedBackup](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L93) | 1 | — | — |
@@ -998,7 +998,7 @@
 
 ### Platform
 
-Методов — 104, случаев Core — 108, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Platform)
+Методов — 105, случаев Core — 109, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Platform)
 
 | Класс | Метод | Core | UiAudit | Пропуск |
 |---|---|---:|---:|---:|
@@ -1070,13 +1070,14 @@
 | TerminalTests | [Restore_UnknownProfile_FallsBackToDefaultForFolder](../tests/Branches.Tests/Platform/TerminalTests.cs#L385) | 1 | — | — |
 | TerminalTests | [Restore_RemovedDistribution_UsesDefaultShellAtHome](../tests/Branches.Tests/Platform/TerminalTests.cs#L398) | 1 | — | — |
 | TerminalTests | [KeyBindings_TerminalCommandsHaveIdeaLikeDefaults](../tests/Branches.Tests/Platform/TerminalTests.cs#L416) | 1 | — | — |
-| TerminalUiTests | [NewTabFromProjectStartsAtTheSelectedRoot](../tests/Branches.Tests/Platform/TerminalUiTests.cs#L61) | 2 | — | — |
-| TerminalUiTests | [SplitTreeUsesABoundedScrollableViewport](../tests/Branches.Tests/Platform/TerminalUiTests.cs#L198) | 1 | — | — |
-| TerminalUiTests | [ExitedShellActionsAndMessageFitNarrowSplitPanes](../tests/Branches.Tests/Platform/TerminalUiTests.cs#L222) | 1 | — | — |
-| TerminalUiTests | [OperationBannerToastAndTerminalStayInsideTheMinimumWindow](../tests/Branches.Tests/Platform/TerminalUiTests.cs#L243) | 1 | — | — |
-| TerminalUiTests | [AltF12_ShowsPanelWithTabAndGivesItHeight_AndHidesItAgain](../tests/Branches.Tests/Platform/TerminalUiTests.cs#L270) | 1 | — | — |
-| TerminalUiTests | [RailButton_TogglesPanel](../tests/Branches.Tests/Platform/TerminalUiTests.cs#L300) | 1 | — | — |
-| TerminalUiTests | [GlobalShortcuts_DoNotFireWhileTerminalHasFocus](../tests/Branches.Tests/Platform/TerminalUiTests.cs#L314) | 1 | — | — |
+| TerminalUiTests | [ClosingWarnsWhileAHiddenTerminalRunsACommandButNotAfterItReturnsToBash](../tests/Branches.Tests/Platform/TerminalUiTests.cs#L61) | 1 | — | — |
+| TerminalUiTests | [NewTabFromProjectStartsAtTheSelectedRoot](../tests/Branches.Tests/Platform/TerminalUiTests.cs#L109) | 2 | — | — |
+| TerminalUiTests | [SplitTreeUsesABoundedScrollableViewport](../tests/Branches.Tests/Platform/TerminalUiTests.cs#L246) | 1 | — | — |
+| TerminalUiTests | [ExitedShellActionsAndMessageFitNarrowSplitPanes](../tests/Branches.Tests/Platform/TerminalUiTests.cs#L270) | 1 | — | — |
+| TerminalUiTests | [OperationBannerToastAndTerminalStayInsideTheMinimumWindow](../tests/Branches.Tests/Platform/TerminalUiTests.cs#L291) | 1 | — | — |
+| TerminalUiTests | [AltF12_ShowsPanelWithTabAndGivesItHeight_AndHidesItAgain](../tests/Branches.Tests/Platform/TerminalUiTests.cs#L318) | 1 | — | — |
+| TerminalUiTests | [RailButton_TogglesPanel](../tests/Branches.Tests/Platform/TerminalUiTests.cs#L348) | 1 | — | — |
+| TerminalUiTests | [GlobalShortcuts_DoNotFireWhileTerminalHasFocus](../tests/Branches.Tests/Platform/TerminalUiTests.cs#L362) | 1 | — | — |
 | WslHealthTests | [ServiceFailure_IsRecognised_EvenInUtf16Output](../tests/Branches.Tests/Platform/WslHealthTests.cs#L17) | 1 | — | — |
 | WslHealthTests | [UnavailableDistribution_RecoversAfterTheCooldown](../tests/Branches.Tests/Platform/WslHealthTests.cs#L27) | 1 | — | — |
 | WslHealthTests | [Runner_FailsFast_WhileTheDistributionIsUnavailable](../tests/Branches.Tests/Platform/WslHealthTests.cs#L48) | 1 | — | — |
@@ -1109,7 +1110,7 @@
 
 ### Projects
 
-Методов — 81, случаев Core — 100, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Projects)
+Методов — 89, случаев Core — 109, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Projects)
 
 | Класс | Метод | Core | UiAudit | Пропуск |
 |---|---|---:|---:|---:|
@@ -1147,17 +1148,23 @@
 | ProjectFilesGitTests | [RevisionAndWorkingPreviewKeepTheSameBlankLinesAndEmbeddedCarriageReturns](../tests/Branches.Tests/Projects/ProjectFilesGitTests.cs#L159) | 1 | — | — |
 | ProjectFilesPlatformTests | [CaseSensitiveRepositoriesKeepIndependentIndexesOnWindowsHost](../tests/Branches.Tests/Projects/ProjectFilesPlatformTests.cs#L11) | 1 | — | — |
 | ProjectFilesServiceTests | [ChildrenIncludeEmptyDirectoriesAndUntrackedFiles_ButHideGitAndIgnored](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L13) | 1 | — | — |
-| ProjectFilesServiceTests | [TrackedDescendantsSurviveIgnoredParent_AndNestedRepositoryHasItsOwnRules](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L33) | 1 | — | — |
-| ProjectFilesServiceTests | [CancelingOneListingDoesNotCancelTheSharedTrackedFilesRead](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L50) | 1 | — | — |
-| ProjectFilesServiceTests | [SearchMatchesOnlyFilename_CaseInsensitively_AndIncludesNewlineNames](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L79) | 1 | — | — |
-| ProjectFilesServiceTests | [WorkingTextHasBoundedReads_AndDetectsBinaryAndEmptyFiles](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L95) | 1 | — | — |
-| ProjectFilesServiceTests | [EveryDirectoryListsFoldersFirstAndSortsNamesIgnoringCase](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L112) | 1 | — | — |
-| ProjectFilesServiceTests | [DirectorySymlinksAreVisibleButNeverSearched](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L122) | 1 | — | — |
-| ProjectFilesUiTests | [FilesPanelPicksUpNewFilesOnItsRefreshTimer](../tests/Branches.Tests/Projects/ProjectFilesUiTests.cs#L32) | 1 | — | — |
-| ProjectFilesUiTests | [ProjectSearchSwitchesScopeAndOpensMatchingFile](../tests/Branches.Tests/Projects/ProjectFilesUiTests.cs#L56) | 1 | — | — |
-| ProjectFilesUiTests | [ProjectSearchFooterOpensTheSelectedResultAndCanCancel](../tests/Branches.Tests/Projects/ProjectFilesUiTests.cs#L88) | 1 | — | — |
-| ProjectFilesUiTests | [OpeningWorkingFilesFromTreeMarksGitChangesBesideTheirLineNumbers](../tests/Branches.Tests/Projects/ProjectFilesUiTests.cs#L121) | 1 | — | — |
-| ProjectFilesUiTests | [FilesToolWindowIsLazyAndVirtualized_AndKeyboardOpensWorkingPreview](../tests/Branches.Tests/Projects/ProjectFilesUiTests.cs#L203) | 1 | — | — |
+| ProjectFilesServiceTests | [TrackedDescendantsSurviveIgnoredParent_AndNestedRepositoryHasItsOwnRules](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L42) | 1 | — | — |
+| ProjectFilesServiceTests | [CancelingOneListingDoesNotCancelTheSharedTrackedFilesRead](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L59) | 1 | — | — |
+| ProjectFilesServiceTests | [SearchMatchesOnlyFilename_CaseInsensitively_AndIncludesNewlineNames](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L88) | 1 | — | — |
+| ProjectFilesServiceTests | [WorkingTextHasBoundedReads_AndDetectsBinaryAndEmptyFiles](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L104) | 1 | — | — |
+| ProjectFilesServiceTests | [EveryDirectoryListsFoldersFirstAndSortsNamesIgnoringCase](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L121) | 1 | — | — |
+| ProjectFilesServiceTests | [FolderCopyAndMoveIncludeHiddenFilesAndEmptyDirectoriesWithoutReplacingAnything](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L131) | 1 | — | — |
+| ProjectFilesServiceTests | [ProjectEditsProtectRootsNestedRepositoriesAndLinkTargets](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L150) | 1 | — | — |
+| ProjectFilesServiceTests | [DirectorySymlinksAreVisibleButNeverSearched](../tests/Branches.Tests/Projects/ProjectFilesServiceTests.cs#L173) | 1 | — | — |
+| ProjectFilesUiTests | [FileTreeCreatesRenamesMovesAndCopiesWithoutOverwritingTheOriginal](../tests/Branches.Tests/Projects/ProjectFilesUiTests.cs#L32) | 1 | — | — |
+| ProjectFilesUiTests | [DraggingAFileOntoAFolderRequiresConfirmationBeforeMovingButNotCopying](../tests/Branches.Tests/Projects/ProjectFilesUiTests.cs#L107) | 1 | — | — |
+| ProjectFilesUiTests | [FolderMoveConfirmsTheResolvedNameAndEscapeKeepsBothFolders](../tests/Branches.Tests/Projects/ProjectFilesUiTests.cs#L161) | 1 | — | — |
+| ProjectFilesUiTests | [FileMenuTargetsTheRightClickedRowAndProtectsTheProjectRoot](../tests/Branches.Tests/Projects/ProjectFilesUiTests.cs#L211) | 1 | — | — |
+| ProjectFilesUiTests | [FilesPanelPicksUpNewFilesOnItsRefreshTimer](../tests/Branches.Tests/Projects/ProjectFilesUiTests.cs#L254) | 1 | — | — |
+| ProjectFilesUiTests | [ProjectSearchSwitchesScopeAndOpensMatchingFile](../tests/Branches.Tests/Projects/ProjectFilesUiTests.cs#L278) | 1 | — | — |
+| ProjectFilesUiTests | [ProjectSearchFooterOpensTheSelectedResultAndCanCancel](../tests/Branches.Tests/Projects/ProjectFilesUiTests.cs#L310) | 1 | — | — |
+| ProjectFilesUiTests | [OpeningWorkingFilesFromTreeMarksGitChangesBesideTheirLineNumbers](../tests/Branches.Tests/Projects/ProjectFilesUiTests.cs#L343) | 1 | — | — |
+| ProjectFilesUiTests | [FilesToolWindowIsLazyAndVirtualized_AndKeyboardOpensWorkingPreview](../tests/Branches.Tests/Projects/ProjectFilesUiTests.cs#L431) | 1 | — | — |
 | ProjectFilesViewModelTests | [TreeReadsOnlyExpandedFolders_AndClearingSearchRestoresSelection](../tests/Branches.Tests/Projects/ProjectFilesViewModelTests.cs#L13) | 1 | — | — |
 | ProjectFilesViewModelTests | [RefreshPreservesExpansionAndFindsCreatedAndDeletedFiles](../tests/Branches.Tests/Projects/ProjectFilesViewModelTests.cs#L40) | 1 | — | — |
 | ProjectFilesViewModelTests | [SwitchingProjectsInvalidatesInFlightReadsAndSearches](../tests/Branches.Tests/Projects/ProjectFilesViewModelTests.cs#L58) | 1 | — | — |
@@ -1170,12 +1177,13 @@
 | ProjectFilesViewModelTests | [ProjectStatusesUseMemberPathsAndRemoveOnlyFailedMembersColors](../tests/Branches.Tests/Projects/ProjectFilesViewModelTests.cs#L258) | 1 | — | — |
 | ProjectOperationExecutorTests | [ParallelOperations_StartAtMostThreeAndReportInInputOrder](../tests/Branches.Tests/Projects/ProjectOperationExecutorTests.cs#L9) | 1 | — | — |
 | ProjectRefreshQueueTests | [WaitingManualRefreshUpgradesSilentRequestAndRunningRefreshAllowsAnotherRequest](../tests/Branches.Tests/Projects/ProjectRefreshQueueTests.cs#L9) | 1 | — | — |
-| ProjectUiTests | [RepositoryGroupsNeverOfferBranchActions](../tests/Branches.Tests/Projects/ProjectUiTests.cs#L76) | 1 | — | — |
-| ProjectUiTests | [BranchMenu_NamesTheCurrentBranches_OfTheRepositoriesThatHaveTheBranch](../tests/Branches.Tests/Projects/ProjectUiTests.cs#L99) | 1 | — | — |
-| ProjectUiTests | [WidgetBranchSubmenu_UsesTheSameActions](../tests/Branches.Tests/Projects/ProjectUiTests.cs#L122) | 1 | — | — |
-| ProjectUiTests | [WidgetOptions_ToggleSynchronousControlAndGrouping](../tests/Branches.Tests/Projects/ProjectUiTests.cs#L144) | 1 | — | — |
-| ProjectUiTests | [RepositoryColumn_ExpandsOnClick_AndIsRemembered](../tests/Branches.Tests/Projects/ProjectUiTests.cs#L159) | 1 | — | — |
-| ProjectUiTests | [WidgetOpens_FromTheBranchButton](../tests/Branches.Tests/Projects/ProjectUiTests.cs#L195) | 1 | — | — |
+| ProjectUiTests | [DraggingEitherSplitterKeepsBranchCountsAndLogFiltersInsideTheirPanels](../tests/Branches.Tests/Projects/ProjectUiTests.cs#L79) | 2 | — | — |
+| ProjectUiTests | [RepositoryGroupsNeverOfferBranchActions](../tests/Branches.Tests/Projects/ProjectUiTests.cs#L158) | 1 | — | — |
+| ProjectUiTests | [BranchMenu_NamesTheCurrentBranches_OfTheRepositoriesThatHaveTheBranch](../tests/Branches.Tests/Projects/ProjectUiTests.cs#L181) | 1 | — | — |
+| ProjectUiTests | [WidgetBranchSubmenu_UsesTheSameActions](../tests/Branches.Tests/Projects/ProjectUiTests.cs#L204) | 1 | — | — |
+| ProjectUiTests | [WidgetOptions_ToggleSynchronousControlAndGrouping](../tests/Branches.Tests/Projects/ProjectUiTests.cs#L226) | 1 | — | — |
+| ProjectUiTests | [RepositoryColumn_ExpandsOnClick_AndIsRemembered](../tests/Branches.Tests/Projects/ProjectUiTests.cs#L241) | 1 | — | — |
+| ProjectUiTests | [WidgetOpens_FromTheBranchButton](../tests/Branches.Tests/Projects/ProjectUiTests.cs#L277) | 1 | — | — |
 | ProjectViewModelTests | [FolderWithRepositories_OpensAsOneProject](../tests/Branches.Tests/Projects/ProjectViewModelTests.cs#L64) | 1 | — | — |
 | ProjectViewModelTests | [Checkout_IsSynchronousAcrossRepositories](../tests/Branches.Tests/Projects/ProjectViewModelTests.cs#L90) | 1 | — | — |
 | ProjectViewModelTests | [PartialFailure_IsReportedPerRepository_AndCanBeRolledBack](../tests/Branches.Tests/Projects/ProjectViewModelTests.cs#L103) | 1 | — | — |
@@ -1192,8 +1200,9 @@
 | ProjectViewModelTests | [SilentRefresh_KeepsCachedMembersUntilExplicitRescan](../tests/Branches.Tests/Projects/ProjectViewModelTests.cs#L404) | 1 | — | — |
 | ProjectViewModelTests | [RecentBranches_ComeFromReflog](../tests/Branches.Tests/Projects/ProjectViewModelTests.cs#L436) | 1 | — | — |
 | ProjectViewModelTests | [TagCheckout_InEveryRepository](../tests/Branches.Tests/Projects/ProjectViewModelTests.cs#L448) | 1 | — | — |
-| ProjectViewModelTests | [Update_WithoutRemotes_FetchesEverywhere_AndSaysWhatWasSkipped](../tests/Branches.Tests/Projects/ProjectViewModelTests.cs#L464) | 1 | — | — |
-| ProjectViewModelTests | [CommitActions_RunInTheCommitRepository](../tests/Branches.Tests/Projects/ProjectViewModelTests.cs#L475) | 1 | — | — |
+| ProjectViewModelTests | [SwitchingProjectsFetchesCurrentBranchesWithoutMovingHead](../tests/Branches.Tests/Projects/ProjectViewModelTests.cs#L464) | 1 | — | — |
+| ProjectViewModelTests | [Update_WithoutRemotes_FetchesEverywhere_AndSaysWhatWasSkipped](../tests/Branches.Tests/Projects/ProjectViewModelTests.cs#L486) | 1 | — | — |
+| ProjectViewModelTests | [CommitActions_RunInTheCommitRepository](../tests/Branches.Tests/Projects/ProjectViewModelTests.cs#L497) | 1 | — | — |
 
 ### Regressions
 
@@ -1397,7 +1406,7 @@
 
 ### Workspace
 
-Методов — 59, случаев Core — 73, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Workspace)
+Методов — 60, случаев Core — 74, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Workspace)
 
 | Класс | Метод | Core | UiAudit | Пропуск |
 |---|---|---:|---:|---:|
@@ -1412,37 +1421,38 @@
 | MainWindowUiTests | [SavedPanelWidth_IsAppliedOnOpen](../tests/Branches.Tests/Workspace/MainWindowUiTests.cs#L251) | 1 | — | — |
 | MainWindowUiTests | [HidingBranchesPanel_CollapsesItsColumnAndSplitter_AndRestoresWidth](../tests/Branches.Tests/Workspace/MainWindowUiTests.cs#L262) | 1 | — | — |
 | MainWindowUiTests | [RepositoryFlyout_ListsRepositoriesFromViewModel](../tests/Branches.Tests/Workspace/MainWindowUiTests.cs#L282) | 1 | — | — |
-| MainWindowUiTests | [DownBeforeSearchDelay_SelectsTheLatestMatchingBranch](../tests/Branches.Tests/Workspace/MainWindowUiTests.cs#L297) | 1 | — | — |
-| MainWindowUiTests | [Escape_InSearchBox_ClearsQuery](../tests/Branches.Tests/Workspace/MainWindowUiTests.cs#L312) | 1 | — | — |
+| MainWindowUiTests | [DownBeforeSearchDelay_SelectsTheLatestMatchingBranch](../tests/Branches.Tests/Workspace/MainWindowUiTests.cs#L322) | 1 | — | — |
+| MainWindowUiTests | [Escape_InSearchBox_ClearsQuery](../tests/Branches.Tests/Workspace/MainWindowUiTests.cs#L337) | 1 | — | — |
 | MainWindowViewModelTests | [Search_BurstRebuildsOnlyOnceForLatestQuery_AndClearCancelsPendingSearch](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L15) | 1 | — | — |
 | MainWindowViewModelTests | [Search_FiltersHierarchyAndKeepsMatchingBranch](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L44) | 1 | — | — |
 | MainWindowViewModelTests | [Search_ExpandsEveryGroupSoMatchesAreVisible](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L57) | 1 | — | — |
 | MainWindowViewModelTests | [Favorite_IsPersistedAndPinnedAboveBranchSections](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L71) | 1 | — | — |
 | MainWindowViewModelTests | [CheckoutCommand_IsDisabledForCurrentBranchAndEnabledForOtherBranch](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L86) | 1 | — | — |
-| MainWindowViewModelTests | [OperationStartedWhileBusy_IsQueuedNotDropped](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L98) | 1 | — | — |
-| MainWindowViewModelTests | [ManualRefresh_UpgradesAWaitingBackgroundRefreshAndWaitsForIt](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L118) | 1 | — | — |
-| MainWindowViewModelTests | [ConflictsFromBeforeSwitchingAwayAndBack_AreNeverPublished](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L141) | 1 | — | — |
-| MainWindowViewModelTests | [SwitchingRepositoryDuringOperation_NeverShowsForeignBranches](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L175) | 1 | — | — |
-| MainWindowViewModelTests | [Refresh_KeepsSelectionAndCollapsedGroups](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L197) | 1 | — | — |
-| MainWindowViewModelTests | [Rename_MovesFavoriteToNewName](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L214) | 1 | — | — |
-| MainWindowViewModelTests | [Checkout_OfBranchInAnotherWorktree_ExplainsWhereWithoutCallingGit](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L232) | 1 | — | — |
-| MainWindowViewModelTests | [MissingRepositoryFolder_IsMarkedUnavailable](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L251) | 1 | — | — |
-| MainWindowViewModelTests | [AddingSubfolder_SelectsRepositoryRootWithoutDuplicates](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L265) | 1 | — | — |
-| MainWindowViewModelTests | [AddingNonRepository_ShowsError](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L278) | 1 | — | — |
-| MainWindowViewModelTests | [GitFailure_IsExplainedWithAffectedFiles](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L291) | 1 | — | — |
-| MainWindowViewModelTests | [SilentRefresh_DoesNotClearVisibleError](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L311) | 1 | — | — |
-| MainWindowViewModelTests | [BranchNodes_ShowAheadBehindAndGoneUpstream](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L326) | 1 | — | — |
-| MainWindowViewModelTests | [Watcher_IsCreatedForGitDirAndTriggersSilentRefresh](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L344) | 1 | — | — |
-| MainWindowViewModelTests | [Watcher_IsReplacedWhenRepositoryChangesAndPausedWhenWindowInactive](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L360) | 1 | — | — |
-| MainWindowViewModelTests | [Watcher_DelayedNotificationIsIgnoredAfterSelectionAndWindowClose](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L382) | 1 | — | — |
-| MainWindowViewModelTests | [UnfinishedOperation_IsShownNextToBranch](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L413) | 4 | — | — |
-| MainWindowViewModelTests | [Layout_IsRestoredFromSettingsWithoutRewritingThem](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L424) | 1 | — | — |
-| MainWindowViewModelTests | [Layout_ChangesArePersisted](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L440) | 1 | — | — |
-| MainWindowViewModelTests | [PanelWidth_IsClampedSoItCannotDisappear](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L456) | 1 | — | — |
-| MainWindowViewModelTests | [FlatMode_ShowsFullBranchNamesWithoutFolders](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L470) | 1 | — | — |
-| MainWindowViewModelTests | [Selection_SurvivesSwitchingBetweenFlatAndGroupedMode](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L484) | 1 | — | — |
-| MainWindowViewModelTests | [NodeToolTip_ExplainsUpstreamSyncAndWorktree](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L498) | 1 | — | — |
-| MainWindowViewModelTests | [Roots_AreMarkedSoTheViewCanStyleThemApartFromFolders](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L518) | 1 | — | — |
+| MainWindowViewModelTests | [SwitchingCancelsThePreviousAutoFetchAndRefreshDoesNotFetchAgain](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L98) | 1 | — | — |
+| MainWindowViewModelTests | [OperationStartedWhileBusy_IsQueuedNotDropped](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L126) | 1 | — | — |
+| MainWindowViewModelTests | [ManualRefresh_UpgradesAWaitingBackgroundRefreshAndWaitsForIt](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L146) | 1 | — | — |
+| MainWindowViewModelTests | [ConflictsFromBeforeSwitchingAwayAndBack_AreNeverPublished](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L169) | 1 | — | — |
+| MainWindowViewModelTests | [SwitchingRepositoryDuringOperation_NeverShowsForeignBranches](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L203) | 1 | — | — |
+| MainWindowViewModelTests | [Refresh_KeepsSelectionAndCollapsedGroups](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L225) | 1 | — | — |
+| MainWindowViewModelTests | [Rename_MovesFavoriteToNewName](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L242) | 1 | — | — |
+| MainWindowViewModelTests | [Checkout_OfBranchInAnotherWorktree_ExplainsWhereWithoutCallingGit](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L260) | 1 | — | — |
+| MainWindowViewModelTests | [MissingRepositoryFolder_IsMarkedUnavailable](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L279) | 1 | — | — |
+| MainWindowViewModelTests | [AddingSubfolder_SelectsRepositoryRootWithoutDuplicates](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L293) | 1 | — | — |
+| MainWindowViewModelTests | [AddingNonRepository_ShowsError](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L306) | 1 | — | — |
+| MainWindowViewModelTests | [GitFailure_IsExplainedWithAffectedFiles](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L319) | 1 | — | — |
+| MainWindowViewModelTests | [SilentRefresh_DoesNotClearVisibleError](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L339) | 1 | — | — |
+| MainWindowViewModelTests | [BranchNodes_ShowAheadBehindAndGoneUpstream](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L354) | 1 | — | — |
+| MainWindowViewModelTests | [Watcher_IsCreatedForGitDirAndTriggersSilentRefresh](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L372) | 1 | — | — |
+| MainWindowViewModelTests | [Watcher_IsReplacedWhenRepositoryChangesAndPausedWhenWindowInactive](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L388) | 1 | — | — |
+| MainWindowViewModelTests | [Watcher_DelayedNotificationIsIgnoredAfterSelectionAndWindowClose](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L410) | 1 | — | — |
+| MainWindowViewModelTests | [UnfinishedOperation_IsShownNextToBranch](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L441) | 4 | — | — |
+| MainWindowViewModelTests | [Layout_IsRestoredFromSettingsWithoutRewritingThem](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L452) | 1 | — | — |
+| MainWindowViewModelTests | [Layout_ChangesArePersisted](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L468) | 1 | — | — |
+| MainWindowViewModelTests | [PanelWidth_IsClampedSoItCannotDisappear](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L484) | 1 | — | — |
+| MainWindowViewModelTests | [FlatMode_ShowsFullBranchNamesWithoutFolders](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L498) | 1 | — | — |
+| MainWindowViewModelTests | [Selection_SurvivesSwitchingBetweenFlatAndGroupedMode](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L512) | 1 | — | — |
+| MainWindowViewModelTests | [NodeToolTip_ExplainsUpstreamSyncAndWorktree](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L526) | 1 | — | — |
+| MainWindowViewModelTests | [Roots_AreMarkedSoTheViewCanStyleThemApartFromFolders](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L546) | 1 | — | — |
 | PanelToggleTests | [RightPanelHasAVisibleCloseButton_InEveryState_AndCanBeReopened](../tests/Branches.Tests/Workspace/PanelToggleTests.cs#L33) | 5 | — | — |
 | PanelToggleTests | [PointerClick_OpensAndClosesThePanelRepeatedly](../tests/Branches.Tests/Workspace/PanelToggleTests.cs#L107) | 5 | — | — |
 | QuestionHistoryTests | [StaleListCannotOverwriteArchiveOrDeleteNewerNotes](../tests/Branches.Tests/Workspace/QuestionHistoryTests.cs#L28) | 1 | — | — |
