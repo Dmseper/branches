@@ -6,6 +6,8 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Markup.Xaml;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Branches.App.Localization;
 using Branches.App.Models;
@@ -17,7 +19,7 @@ using Iciclecreek.Terminal;
 namespace Branches.Tests;
 
 /// <summary>
-/// Terminal panel in the window. The shell is a nonexistent program: these tests check layout and keys rather than a process.
+/// Terminal panel in the window. Layout and keyboard tests use a missing shell unless a real process is needed.
 /// Overrides shell discovery, so it does not run in parallel with similar tests.
 /// </summary>
 [Collection(nameof(PlatformCollection))]
@@ -54,6 +56,52 @@ public sealed class TerminalUiTests : IDisposable
     }
 
     private static Grid ContentGrid(MainWindow window) => window.FindControl<Grid>("ContentGrid")!;
+
+    [AvaloniaFact]
+    public async Task ClosingWarnsWhileAHiddenTerminalRunsACommandButNotAfterItReturnsToBash()
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/bin/bash")) return;
+        var root = Directory.CreateDirectory(TestGit.NewRoot("terminal-close")).FullName;
+        var (window, vm) = await OpenAsync();
+        try
+        {
+            // Iciclecreek auto-loads its styles once per process, but headless tests recreate Application.
+            window.Styles.Add((IStyle)AvaloniaXamlLoader.Load(new Uri("avares://Iciclecreek.Avalonia.Terminal/Themes/Generic.axaml")));
+            vm.Terminal.NewTab(new TerminalProfile("bash", TerminalProfileKind.UnixShell, "/bin/bash",
+                ["--noprofile", "--norc", "-i"]), root);
+            DesignSystemTests.Settle(window);
+            var terminal = Assert.Single(window.GetVisualDescendants().OfType<TerminalControl>());
+            Assert.NotNull(terminal.Template);
+            await Until(() => terminal.IsLive);
+            await terminal.SendInputAsync("/bin/sh -c ': > running; read answer'; : > finished\r");
+            await Until(() => File.Exists(Path.Combine(root, "running")));
+            vm.Terminal.Hide();
+            window.Close();
+            var warning = Assert.Single(window.OwnedWindows.OfType<ConfirmDialog>());
+            Assert.Equal(L.T("terminal.exitTitle"), warning.Title);
+            warning.Close(false);
+            Assert.True(window.IsVisible);
+
+            await terminal.SendInputAsync("done\r");
+            await Until(() => File.Exists(Path.Combine(root, "finished")));
+            Assert.True(terminal.IsLive);
+            window.Close();
+            Assert.False(window.IsVisible);
+        }
+        finally
+        {
+            foreach (var dialog in window.OwnedWindows.OfType<ConfirmDialog>().ToList()) dialog.Close(false);
+            vm.Terminal.CloseAll();
+            if (window.IsVisible) window.Close();
+            TestGit.DeleteDirectory(root);
+        }
+
+        static async Task Until(Func<bool> condition)
+        {
+            for (var i = 0; i < 500 && !condition(); i++) await Task.Delay(10);
+            Assert.True(condition());
+        }
+    }
 
     [AvaloniaTheory]
     [InlineData(false, 1160, 640, 2)]

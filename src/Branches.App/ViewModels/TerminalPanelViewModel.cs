@@ -65,9 +65,6 @@ public sealed partial class TerminalPanelViewModel : ObservableObject
         }
     }
 
-    /// <summary>Whether any terminals have running processes (ask before exiting).</summary>
-    public bool HasRunningProcesses => Tabs.SelectMany(t => t.Panes).Any(p => !p.HasExited);
-
     public void Load(TerminalSettings settings)
     {
         _loading = true;

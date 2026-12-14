@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Branches.App.Localization;
 using Branches.App.Services;
+using Branches.App.Terminal;
 using Branches.App.ViewModels;
 using Iciclecreek.Terminal;
 
@@ -91,6 +92,9 @@ public sealed class TerminalPaneView : Border
     /// <summary>Close button on the process-exited banner.</summary>
     public event Action? CloseRequested;
     internal event Action? MinimumSizeChanged;
+
+    internal bool HasRunningProcesses => !_pane.HasExited && _terminal.IsLive &&
+        !TerminalActivity.IsIdleShell(_terminal.Pid, _pane.Launch.Executable);
 
     internal Size MinimumLayoutSize
     {

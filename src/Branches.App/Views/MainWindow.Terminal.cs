@@ -103,12 +103,12 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Closing the window (without hiding it in the tray) while shells are running asks for confirmation: they will exit too.
+    /// Confirm before closing the window if a terminal still has work that would be stopped.
     /// Exiting from the tray menu and Windows shutdown do not ask.
     /// </summary>
     private async void OnClosingWithTerminals(object? sender, WindowClosingEventArgs e)
     {
-        if (e.Cancel || _terminalExitConfirmed || e.CloseReason != WindowCloseReason.WindowClosing || !_viewModel.Terminal.HasRunningProcesses) return;
+        if (e.Cancel || _terminalExitConfirmed || e.CloseReason != WindowCloseReason.WindowClosing || !TerminalPanelView.HasRunningProcesses) return;
         e.Cancel = true;
         var confirmed = await new ConfirmDialog(L.T("terminal.exitTitle"), L.T("terminal.exitMessage"), L.T("terminal.exitConfirm"), danger: true)
             .ShowDialog<bool>(this);

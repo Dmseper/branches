@@ -27,6 +27,8 @@ public partial class TerminalPanel : UserControl
         InitializeComponent();
     }
 
+    internal bool HasRunningProcesses => _panes.Values.Any(view => view.HasRunningProcesses);
+
     public void Attach(MainWindowViewModel main)
     {
         _main = main;
