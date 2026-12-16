@@ -44,7 +44,7 @@
 
 <!-- generated test inventory -->
 
-Срез на 2026-12-16. Методов — **1309**, файлов с тестами — **137**. Случаев в полном прогоне Linux — **2258**, из них Core — **1916**, UiAudit — **342**.
+Срез на 2026-12-16. Методов — **1312**, файлов с тестами — **138**. Случаев в полном прогоне Linux — **2261**, из них Core — **1919**, UiAudit — **342**.
 
 ### Branches
 
@@ -643,7 +643,7 @@
 | WorkingFileCrashRecoveryTests | [ReopenReportsThePreparedDraftBeforeTheExchange](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L113) | 2 | — | — |
 | WorkingFileCrashRecoveryTests | [ReopenDoesNotClaimAnotherRunningInstancesRecovery](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L135) | 1 | — | — |
 | WorkingFileCrashRecoveryTests | [ReopenIgnoresAJournalInAPublicDirectory](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L150) | 1 | — | — |
-| WorkingFileCrashRecoveryTests | [ReopenCanReclaimAnUnchangedDisplacedFileUnderALease](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L163) | 1 | — | — |
+| WorkingFileCrashRecoveryTests | [ReopenCanReclaimAnUnchangedDisplacedFileUnderALease](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L163) | 1 | — | 1 |
 | WorkingFileCrashRecoveryTests | [AutosavePressureDoesNotUnlinkAnUnleasedBackupThatStillHasAWriter](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L180) | 1 | — | — |
 | WorkingFileCrashRecoveryTests | [UnleasedBudgetIncludesACopyFromAnEarlierSession](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L214) | 2 | — | — |
 | WorkingFileImeTests | [FilePanelReportsTheVisibleCaretAfterHorizontalScrollAndKeepsNativeComposition](../tests/Branches.Tests/DiffAndEditor/WorkingFileImeTests.cs#L24) | 1 | — | — |
@@ -1408,10 +1408,13 @@
 
 ### Workspace
 
-Методов — 61, случаев Core — 75, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Workspace)
+Методов — 64, случаев Core — 78, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Workspace)
 
 | Класс | Метод | Core | UiAudit | Пропуск |
 |---|---|---:|---:|---:|
+| LargeListTests | [CommitSwitchAndExpansionBatchRows](../tests/Branches.Tests/Workspace/LargeListTests.cs#L16) | 1 | — | — |
+| LargeListTests | [ResolvingOneOfSevenHundredConflictsPreservesOtherRows](../tests/Branches.Tests/Workspace/LargeListTests.cs#L68) | 1 | — | — |
+| LargeListTests | [TabReachesTheLastRepositoryAcrossVirtualizedRows](../tests/Branches.Tests/Workspace/LargeListTests.cs#L98) | 1 | — | — |
 | MainWindowUiTests | [CtrlF_OpensProjectSearchWithQueryFocused](../tests/Branches.Tests/Workspace/MainWindowUiTests.cs#L20) | 1 | — | — |
 | MainWindowUiTests | [Enter_OnBranch_OpensActionMenuWithApplicableItems](../tests/Branches.Tests/Workspace/MainWindowUiTests.cs#L34) | 1 | — | — |
 | MainWindowUiTests | [Menu_DisablesInapplicableActionsForCurrentBranch](../tests/Branches.Tests/Workspace/MainWindowUiTests.cs#L52) | 1 | — | — |

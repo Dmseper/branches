@@ -59,7 +59,10 @@ public sealed class PerformanceTests(ITestOutputHelper output)
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8));
 
         watch = Start();
-        while (viewModel.Log.Rows.Count == 0 && watch.Elapsed < TimeSpan.FromSeconds(30)) await Task.Delay(20);
+        // Publishing rows precedes completion of the first load. LoadMoreAsync ignores requests while busy.
+        while ((viewModel.Log.Rows.Count == 0 || viewModel.Log.IsLoading) && watch.Elapsed < TimeSpan.FromSeconds(30))
+            await Task.Delay(20);
+        Assert.False(viewModel.Log.IsLoading);
         Report($"первые строки журнала ({viewModel.Log.Rows.Count})", watch);
         Assert.True(viewModel.Log.Rows.Count > 0);
 
