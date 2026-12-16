@@ -44,15 +44,16 @@
 
 <!-- generated test inventory -->
 
-Срез на 2026-12-16. Методов — **1308**, файлов с тестами — **137**. Случаев в полном прогоне Linux — **2257**, из них Core — **1915**, UiAudit — **342**.
+Срез на 2026-12-16. Методов — **1309**, файлов с тестами — **137**. Случаев в полном прогоне Linux — **2258**, из них Core — **1916**, UiAudit — **342**.
 
 ### Branches
 
-Методов — 134, случаев Core — 161, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Branches)
+Методов — 135, случаев Core — 162, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Branches)
 
 | Класс | Метод | Core | UiAudit | Пропуск |
 |---|---|---:|---:|---:|
-| BranchRepositoryPickerTests | [NewBranchCreatesInTheCheckedRepositoryWhenBothFoldersHaveTheSameName](../tests/Branches.Tests/Branches/BranchRepositoryPickerTests.cs#L19) | 3 | — | — |
+| BranchRepositoryPickerTests | [NewBranchCreatesInTheCheckedRepositoryWhenBothFoldersHaveTheSameName](../tests/Branches.Tests/Branches/BranchRepositoryPickerTests.cs#L20) | 3 | — | — |
+| BranchRepositoryPickerTests | [LargeRepositoryPickersKeepSelectionAndReachLastDirectory](../tests/Branches.Tests/Branches/BranchRepositoryPickerTests.cs#L91) | 1 | — | — |
 | BranchUpdateIntegrationTests | [InactiveBranch_FastForwardsWithoutSwitchingOrTouchingDirtyFiles](../tests/Branches.Tests/Branches/BranchUpdateIntegrationTests.cs#L27) | 1 | — | — |
 | BranchUpdateIntegrationTests | [DivergedBranch_IsRejectedWithoutLosingLocalCommits](../tests/Branches.Tests/Branches/BranchUpdateIntegrationTests.cs#L39) | 1 | — | — |
 | BranchUpdateIntegrationTests | [BranchAheadOfUpstream_KeepsLocalCommits](../tests/Branches.Tests/Branches/BranchUpdateIntegrationTests.cs#L51) | 1 | — | — |
@@ -635,7 +636,7 @@
 | WorkingEditorPasteTests | [PasteUsesTheWorkingFilesLineEndingAndCanBeUndone](../tests/Branches.Tests/DiffAndEditor/WorkingEditorPasteTests.cs#L29) | 4 | — | — |
 | WorkingEditorPasteTests | [PasteMenuUsesTheClickedPositionOrSelectionInAWorkingFile](../tests/Branches.Tests/DiffAndEditor/WorkingEditorPasteTests.cs#L100) | 2 | — | — |
 | WorkingEditorPasteTests | [PendingClipboardReadCannotPasteIntoAnotherWorkingFile](../tests/Branches.Tests/DiffAndEditor/WorkingEditorPasteTests.cs#L171) | 2 | — | — |
-| WorkingFileCrashRecoveryTests | [PlainFolderStagesDisplacedFileUnderApplicationData](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L10) | 1 | — | 1 |
+| WorkingFileCrashRecoveryTests | [PlainFolderStagesDisplacedFileUnderApplicationData](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L10) | 1 | — | — |
 | WorkingFileCrashRecoveryTests | [GitRepositoryKeepsTheDisplacedFileInItsAdministrativeDirectory](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L36) | 2 | — | — |
 | WorkingFileCrashRecoveryTests | [SaveDoesNotReuseAStageAfterItsOwnershipFileWasRemoved](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L65) | 1 | — | — |
 | WorkingFileCrashRecoveryTests | [ReopenReportsLateExternalWritesInAnAbandonedBackup](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L93) | 1 | — | — |

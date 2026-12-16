@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>2.4.1</Version>
+    <Version>2.4.2</Version>
     <AssemblyTitle>Branches</AssemblyTitle>
     <Product>Branches</Product>
     <Description>Compact Git branch manager</Description>
