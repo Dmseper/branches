@@ -41,7 +41,7 @@ public sealed class ContextMenuInteractionTests
     public async Task FoldersSectionsHeadAndEmptySelectionNeverOpenBranchMenu(bool compact)
     {
         var (window, vm) = await Open(compact);
-        var tree = window.BranchTreeContent.FindControl<TreeView>("BranchTree")!;
+        var tree = window.BranchTreeContent.FindControl<ListBox>("BranchTree")!;
         var menu = window.BranchTreeContent.FindControl<ContextMenu>("BranchMenu")!;
         try
         {
@@ -119,7 +119,7 @@ public sealed class ContextMenuInteractionTests
             foreach (var node in Flatten(vm.BranchTree).Where(n => n.IsBranch).ToArray())
             {
                 vm.SelectedBranch = node;
-                window.BranchTreeContent.FindControl<TreeView>("BranchTree")!.RaiseEvent(new ContextRequestedEventArgs()); DesignSystemTests.Settle(window);
+                window.BranchTreeContent.FindControl<ListBox>("BranchTree")!.RaiseEvent(new ContextRequestedEventArgs()); DesignSystemTests.Settle(window);
                 Assert.True(menu.IsOpen, node.Key);
                 AssertValidMenu(menu);
                 AssertValidMenuItems(window.BuildBranchFlyout(node).Items.OfType<Control>());
@@ -188,7 +188,7 @@ public sealed class ContextMenuInteractionTests
                 vm.ShowCommitPanel(); await vm.CommitPanel.RefreshAsync();
                 scope = window.FindControl<CommitPanelView>("CommitPanelView")!;
                 // A changes group represents its files and must retain its batch actions.
-                scope.FindControl<TreeView>("ChangesTree")!.SelectedItem = vm.CommitPanel.Nodes.First();
+                scope.FindControl<ListBox>("ChangesTree")!.SelectedItem = vm.CommitPanel.Nodes.First();
             }
             else if (kind is "Stash" or "Shelf")
             {
@@ -227,7 +227,7 @@ public sealed class ContextMenuInteractionTests
         {
             await vm.Details.ShowAsync(FakeGitService.RepoPath, vm.Log.Rows[0].Commit);
             vm.Details.SelectedFile = vm.Details.Files.First(n => n.IsDirectory);
-            window.CommitDetailsContent.FindControl<TreeView>("FilesTree")!.RaiseEvent(new ContextRequestedEventArgs());
+            window.CommitDetailsContent.FindControl<ListBox>("FilesTree")!.RaiseEvent(new ContextRequestedEventArgs());
             DesignSystemTests.Settle(window);
             Assert.False(window.CommitDetailsContent.FindControl<ContextMenu>("FilesMenu")!.IsOpen);
         }
@@ -246,7 +246,7 @@ public sealed class ContextMenuInteractionTests
         {
             vm.ShowCommitPanel(); await vm.CommitPanel.RefreshAsync();
             var panel = window.FindControl<CommitPanelView>("CommitPanelView")!;
-            var tree = panel.FindControl<TreeView>("ChangesTree")!;
+            var tree = panel.FindControl<ListBox>("ChangesTree")!;
             var first = vm.CommitPanel.AllFiles.Single(f => f.Change!.Path == "new.txt");
             var keep = vm.CommitPanel.AllFiles.Single(f => f.Change!.Path == "keep.txt");
             var selected = selection switch
@@ -255,10 +255,10 @@ public sealed class ContextMenuInteractionTests
                 "multiple" => new[] { first, keep },
                 _ => new[] { first }
             };
-            foreach (var item in selected) tree.SelectedItems.Add(item);
+            foreach (var item in selected) tree.SelectedItems!.Add(item);
             DesignSystemTests.Settle(window);
             await vm.CommitPanel.RefreshAsync(); DesignSystemTests.Settle(window);
-            var restored = tree.SelectedItems.OfType<ChangeNodeViewModel>().ToArray();
+            var restored = tree.SelectedItems!.OfType<ChangeNodeViewModel>().ToArray();
             Assert.Equal(selected.Select(n => n.Key).Order(), restored.Select(n => n.Key).Order());
             var currentRows = vm.CommitPanel.Nodes.SelectMany(node => new[] { node }.Concat(node.Children));
             Assert.All(restored, row => Assert.Contains(row, currentRows));
@@ -269,7 +269,7 @@ public sealed class ContextMenuInteractionTests
 
             changes.RemoveAll(c => c.Path == "new.txt");
             await vm.CommitPanel.RefreshAsync(); DesignSystemTests.Settle(window);
-            var remaining = tree.SelectedItems.OfType<ChangeNodeViewModel>().ToArray();
+            var remaining = tree.SelectedItems!.OfType<ChangeNodeViewModel>().ToArray();
             Assert.DoesNotContain(remaining, n => n.Change?.Path == "new.txt");
             Assert.All(remaining, row => Assert.Contains(row, currentRows));
             if (selection == "file") Assert.Empty(remaining);
@@ -288,7 +288,7 @@ public sealed class ContextMenuInteractionTests
             vm.ShowCommitPanel();
             await vm.CommitPanel.RefreshAsync();
             var panel = window.FindControl<CommitPanelView>("CommitPanelView")!;
-            var tree = panel.FindControl<TreeView>("ChangesTree")!;
+            var tree = panel.FindControl<ListBox>("ChangesTree")!;
             var first = vm.CommitPanel.AllFiles.Single(f => f.Change!.Path == "first.txt");
             var second = vm.CommitPanel.AllFiles.Single(f => f.Change!.Path == "second.txt");
             window.OpenWorkingDiff(second);
@@ -298,7 +298,7 @@ public sealed class ContextMenuInteractionTests
             Assert.True(hunk.IsIncluded);
             tree.SelectedItem = first;
             DesignSystemTests.Settle(window);
-            var row = tree.GetVisualDescendants().OfType<TreeViewItem>().Single(i => ReferenceEquals(i.DataContext, second));
+            var row = tree.GetVisualDescendants().OfType<ListBoxItem>().Single(i => ReferenceEquals(i.DataContext, second));
             var label = row.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == second.Title);
             var position = label.TranslatePoint(new Point(label.Bounds.Width / 2, label.Bounds.Height / 2), window)!.Value;
             window.MouseDown(position, MouseButton.Right);
@@ -326,7 +326,7 @@ public sealed class ContextMenuInteractionTests
     private static void RightClick(MainWindow window, BranchNodeViewModel node)
     {
         DesignSystemTests.Settle(window);
-        var row = window.GetVisualDescendants().OfType<TreeViewItem>().Single(i => ReferenceEquals(i.DataContext, node));
+        var row = window.GetVisualDescendants().OfType<ListBoxItem>().Single(i => ReferenceEquals(i.DataContext, node));
         var label = row.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == node.Title);
         var position = label.TranslatePoint(new Point(label.Bounds.Width / 2, label.Bounds.Height / 2), window)!.Value;
         window.MouseDown(position, MouseButton.Right); window.MouseUp(position, MouseButton.Right);

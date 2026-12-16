@@ -159,7 +159,7 @@ public partial class MainWindowViewModel : ObservableObject
     public OperationNotificationsViewModel Notifications { get; } = new();
 
     public ObservableCollection<RepositoryItemViewModel> Repositories { get; } = [];
-    public ObservableCollection<BranchNodeViewModel> BranchTree { get; } = [];
+    public BulkObservableCollection<BranchNodeViewModel> BranchTree { get; } = [];
     internal event EventHandler? BranchTreeChanging;
     internal event EventHandler? BranchTreeChanged;
 
@@ -174,6 +174,8 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(CheckoutCommand))]
     [NotifyCanExecuteChangedFor(nameof(ToggleFavoriteCommand))]
     private BranchNodeViewModel? selectedBranch;
+
+    partial void OnSelectedBranchChanging(BranchNodeViewModel? value) => ITreeRow.Reveal(value);
 
     [ObservableProperty]
     private string searchText = "";

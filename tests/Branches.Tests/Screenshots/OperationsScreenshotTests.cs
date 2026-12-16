@@ -72,7 +72,7 @@ public sealed class OperationsScreenshotTests
         viewModel.SelectedBranch = node;
         Settle(window);
         var menu = window.BranchTreeContent.FindControl<ContextMenu>("BranchMenu")!;
-        var tree = window.BranchTreeContent.FindControl<TreeView>("BranchTree")!;
+        var tree = window.BranchTreeContent.FindControl<ListBox>("BranchTree")!;
         // Headless does not raise Opening, so set item states with the same method the window calls.
         window.BranchTreeContent.UpdateBranchMenuState();
         menu.Open(tree);

@@ -138,13 +138,16 @@
       <StackPanel Spacing="{StaticResource GapActions}">
         <TextBlock Text="{l:T settings.project}" Classes="title" />
         <TextBlock Text="{l:T settings.repositoriesFoundProjectFolder}" Classes="secondary small" TextWrapping="Wrap" />
-        <ItemsControl ItemsSource="{Binding ProjectRepositories}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:ProjectRepositoryOption">
-              <CheckBox Content="{Binding Name}" IsChecked="{Binding Included, Mode=TwoWay}" ToolTip.Tip="{Binding Path}" />
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <ScrollViewer MaxHeight="{StaticResource EmbeddedListMaxHeight}" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl ItemsSource="{Binding ProjectRepositories}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ProjectRepositoryOption">
+                <CheckBox Content="{Binding Name}" IsChecked="{Binding Included, Mode=TwoWay}" ToolTip.Tip="{Binding Path}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
         <Button Content="{l:T settings.findRepositoriesAgain}" Command="{Binding RescanProjectCommand}" HorizontalAlignment="Left" />
       </StackPanel>
     </Border>

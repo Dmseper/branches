@@ -80,9 +80,7 @@ public partial class MainWindow : ICommitPanelHost
 
     public void ExcludeFromCommit(IReadOnlyList<ChangeNodeViewModel> files) => Guard(() =>
     {
-        var paths = files.Select(file => file.Key).ToHashSet(StringComparer.Ordinal);
-        foreach (var file in _viewModel.CommitPanel.AllFiles.Where(file => paths.Contains(file.Key)))
-            file.IsChecked = false;
+        _viewModel.CommitPanel.SetChecked(files, false);
         foreach (var window in WorkingDiffsFor(files))
         {
             if (window.DataContext is DiffViewModel diff) diff.Selection?.ExcludeAll();

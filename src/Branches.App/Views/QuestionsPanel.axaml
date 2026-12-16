@@ -134,13 +134,13 @@
         <TextBlock IsVisible="{Binding !Current.HasItems}" Text="{l:T questions.emptyList}"
                    TextWrapping="Wrap" Foreground="{StaticResource SecondaryTextBrush}" />
         <ScrollViewer x:Name="QuestionScroll" IsVisible="{Binding Current.HasItems}" HorizontalScrollBarVisibility="Disabled">
-          <ItemsControl ItemsSource="{Binding Current.Items}">
+          <ItemsControl x:Name="QuestionCards" ItemsSource="{Binding Current.Items}">
             <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate><StackPanel Spacing="{StaticResource GapGroup}" /></ItemsPanelTemplate>
+              <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:QuestionItem">
-                <Border Classes="card" Padding="{StaticResource InsetActions}">
+                <Border Classes="card" Padding="{StaticResource InsetActions}" Margin="{StaticResource GapBottomActions}">
                   <StackPanel Spacing="{StaticResource GapSmall}">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource GapSmall}">
                       <TextBlock Text="{l:T questions.textNote}" Classes="caption" IsVisible="{Binding !HasCode}" VerticalAlignment="Center" />

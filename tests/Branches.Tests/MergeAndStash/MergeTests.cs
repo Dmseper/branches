@@ -572,6 +572,14 @@ public sealed class MergeTests : IDisposable
         second.Resolve(MergeResolution.Theirs);
         Assert.Null(viewModel.NextConflict(-1));
         Assert.Null(viewModel.PreviousConflict(viewModel.Rows.Count));
+
+        await viewModel.LoadAsync();
+        var updates = 0;
+        viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(viewModel.UnresolvedCount)) updates++; };
+        viewModel.AcceptAllTheirsCommand.Execute(null);
+        Assert.Equal(1, updates);
+        Assert.True(viewModel.CanSave);
+        Assert.All(viewModel.Conflicts, conflict => Assert.Equal(MergeResolution.Theirs, conflict.Resolution));
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Reflection;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -28,7 +29,7 @@ public sealed class DesignDangerTests
         try
         {
             _ = dialog.ShowDialog<object?>(owner); DesignSystemTests.Settle(dialog);
-            if (multiple) dialog.FindControl<StackPanel>("EntriesPanel")!.Children.OfType<StackPanel>().First().Children.OfType<CheckBox>().First().IsChecked = true;
+            if (multiple) dialog.FindControl<ItemsControl>("EntriesPanel")!.GetVisualDescendants().OfType<CheckBox>().Single().IsChecked = true;
             dialog.FindControl<CheckBox>("ForceBox")!.IsChecked = true;
             dialog.FindControl<Button>("PushButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             DesignSystemTests.Settle(dialog);

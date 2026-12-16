@@ -225,7 +225,7 @@ public partial class MainWindowViewModel
                 };
             }
 
-            foreach (var root in roots) BranchTree.Add(root);
+            BranchTree.AddRange(roots);
             if (selectedKey is not null)
                 SelectedBranch = Flatten(BranchTree).FirstOrDefault(n => n.Key == selectedKey);
         }

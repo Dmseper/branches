@@ -36,10 +36,10 @@ public partial class BranchTreeView : UserControl
         viewModel.BranchTreeChanged += (_, _) =>
         {
             if (_selectionBeforeRebuild.Count == 0) return;
-            foreach (var node in MainWindowViewModel.Flatten(viewModel.BranchTree))
+            foreach (var node in BranchTree.Items.OfType<BranchNodeViewModel>())
             {
-                if (_selectionBeforeRebuild.Contains(node.Key) && !BranchTree.SelectedItems.Contains(node))
-                    BranchTree.SelectedItems.Add(node);
+                if (_selectionBeforeRebuild.Contains(node.Key) && !BranchTree.SelectedItems!.Contains(node))
+                    BranchTree.SelectedItems!.Add(node);
             }
             _selectionBeforeRebuild.Clear();
         };
@@ -84,7 +84,7 @@ public partial class BranchTreeView : UserControl
             await _owner.GuardAsync(() => _owner.RunBranchActionAsync(name[..^"Item".Length], node));
     }
 
-    private List<BranchNodeViewModel> SelectedRows() => BranchTree.SelectedItems.OfType<BranchNodeViewModel>().ToList();
+    private List<BranchNodeViewModel> SelectedRows() => BranchTree.SelectedItems!.OfType<BranchNodeViewModel>().ToList();
 
     private async void DeleteBranches_Click(object? sender, RoutedEventArgs e) => await DeleteSelectionAsync();
 
@@ -174,7 +174,7 @@ public partial class BranchTreeView : UserControl
 
     private void OpenBranchMenuForSelection(BranchNodeViewModel node)
     {
-        var item = BranchTree.GetVisualDescendants().OfType<TreeViewItem>().FirstOrDefault(i => ReferenceEquals(i.DataContext, node));
+        var item = BranchTree.ContainerFromItem(node);
         // A ContextMenu can open only on its attached control, so target the tree and set its position with PlacementRect.
         if (item?.TranslatePoint(new Point(0, 0), BranchTree) is { } origin)
         {

@@ -8,7 +8,7 @@ using Branches.App.Services;
 namespace Branches.App.ViewModels;
 
 /// <summary>A changed-file tree node: root, directory (possibly a collapsed directory chain), or file.</summary>
-public sealed partial class FileNodeViewModel : ObservableObject
+public sealed partial class FileNodeViewModel : ObservableObject, ITreeRow
 {
     public FileNodeViewModel(string title, ChangedFile? file = null, string? secondary = null, int fileCount = 0)
     {
@@ -22,6 +22,11 @@ public sealed partial class FileNodeViewModel : ObservableObject
     public ChangedFile? File { get; }
     public string? SecondaryText { get; }
     public int FileCount { get; }
+    IReadOnlyList<ITreeRow> ITreeRow.Children => Children;
+    public ITreeRow? Parent { get; set; }
+    public int Depth => Parent is null ? 0 : Parent.Depth + 1;
+    public bool CanExpand => Children.Count > 0;
+
     public ObservableCollection<FileNodeViewModel> Children { get; } = [];
 
     public bool IsFile => File is not null;

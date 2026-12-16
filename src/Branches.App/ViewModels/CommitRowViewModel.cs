@@ -18,16 +18,21 @@ public sealed record RefLabel(string Text, RefKind Kind, bool IsCurrent)
 
 public static class RefLabels
 {
+    // A single commit can carry hundreds of refs. Use one text run for unusually long lists.
+    public const int ChipLimit = 20;
+
     public static IReadOnlyList<RefLabel> Build(IReadOnlyList<CommitRef> refs)
     {
+        if (refs.Count == 0) return [];
         var locals = refs.Where(r => r.Kind == RefKind.LocalBranch).ToList();
         var remotes = refs.Where(r => r.Kind == RefKind.RemoteBranch).ToList();
+        var byBranch = remotes.ToLookup(r => BranchPart(r.Name), StringComparer.Ordinal);
         var consumed = new HashSet<CommitRef>();
         var labels = new List<RefLabel>();
 
         foreach (var local in locals.OrderByDescending(l => l.IsCurrent).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase))
         {
-            var twins = remotes.Where(r => BranchPart(r.Name) == local.Name).ToList();
+            var twins = byBranch[local.Name].ToList();
             foreach (var twin in twins) consumed.Add(twin);
             var text = twins.Count == 0 ? local.Name : string.Join(" & ", twins.Select(t => RemotePart(t.Name)).Append(local.Name));
             labels.Add(new RefLabel(text, RefKind.LocalBranch, local.IsCurrent));
@@ -151,6 +156,7 @@ public sealed class CommitRowViewModel
     public GraphRow Graph { get; }
     public GraphMetrics Metrics { get; }
     public IReadOnlyList<RefLabel> Labels { get; }
+    public IEnumerable<RefLabel> InlineLabels => Labels.Take(RefLabels.ChipLimit);
     public string DateText { get; }
     public string Subject => Commit.Subject;
     public string Author => Commit.Author;

@@ -134,9 +134,9 @@ public sealed class DetachedWorkingEditorTests : IDisposable
             var compare = Assert.Single(owner.OwnedWindows.OfType<CompareWindow>());
             var comparison = Assert.IsType<CompareViewModel>(compare.DataContext);
             var changed = Assert.Single(Files(comparison.Files));
-            var tree = compare.FindControl<TreeView>("FilesTree")!;
+            var tree = compare.FindControl<ListBox>("FilesTree")!;
             DesignSystemTests.Settle(compare);
-            var row = Assert.Single(tree.GetVisualDescendants().OfType<TreeViewItem>(), item => ReferenceEquals(item.DataContext, changed));
+            var row = Assert.Single(tree.GetVisualDescendants().OfType<ListBoxItem>(), item => ReferenceEquals(item.DataContext, changed));
             var rowPoint = row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), compare)!.Value;
             compare.MouseDown(rowPoint, MouseButton.Left);
             compare.MouseUp(rowPoint, MouseButton.Left);

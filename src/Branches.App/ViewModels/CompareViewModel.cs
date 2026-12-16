@@ -43,10 +43,12 @@ public sealed partial class CompareViewModel : ObservableObject
     public bool IsEmpty => _files.Count == 0 && Left.Count == 0 && Right.Count == 0;
     public string EmptyText => ShowCommits ? L.T("compare.branchesIdentical") : L.T("compare.workingTreeMatchesSelected");
 
-    public ObservableCollection<FileNodeViewModel> Files { get; } = [];
+    public BulkObservableCollection<FileNodeViewModel> Files { get; } = [];
 
     [ObservableProperty]
     private FileNodeViewModel? selectedFile;
+
+    partial void OnSelectedFileChanging(FileNodeViewModel? value) => ITreeRow.Reveal(value);
 
     [ObservableProperty]
     private bool flatFiles;
@@ -56,7 +58,7 @@ public sealed partial class CompareViewModel : ObservableObject
     private void Rebuild()
     {
         Files.Clear();
-        foreach (var node in ChangedFilesTree.Build(_files, L.T("compare.filesTab"), FlatFiles)) Files.Add(node);
+        Files.ReplaceAll(ChangedFilesTree.Build(_files, L.T("compare.filesTab"), FlatFiles));
     }
 
     public DiffViewModel? CreateDiff(FileNodeViewModel? node) =>

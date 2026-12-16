@@ -14,7 +14,8 @@ namespace Branches.App.ViewModels;
 /// </summary>
 public sealed partial class ChangeNodeViewModel : ObservableObject
 {
-    private readonly ChangeNodeViewModel? _parent;
+    internal ChangeNodeViewModel? Parent { get; set; }
+    public int Depth => Parent is null ? 0 : Parent.Depth + 1;
     private bool _updating;
 
     public ChangeNodeViewModel(string title, string? secondary, WorkingChange? change, string repositoryPath, ChangeNodeViewModel? parent, bool? isChecked,
@@ -25,7 +26,7 @@ public sealed partial class ChangeNodeViewModel : ObservableObject
         SecondaryText = secondary;
         Change = change;
         RepositoryPath = repositoryPath;
-        _parent = parent;
+        Parent = parent;
         this.isChecked = isChecked;
     }
 
@@ -40,7 +41,8 @@ public sealed partial class ChangeNodeViewModel : ObservableObject
     public ObservableCollection<ChangeNodeViewModel> Children { get; } = [];
 
     /// <summary>Section or repository file count ("2 files"), in muted text after the name.</summary>
-    public string? CountText { get; init; }
+    [ObservableProperty]
+    private string? countText;
     public bool HasCount => CountText is not null;
 
     /// <summary>Project repository color (a square instead of a file icon).</summary>
@@ -78,6 +80,9 @@ public sealed partial class ChangeNodeViewModel : ObservableObject
     private bool isExpanded = true;
 
     public event Action? CheckChanged;
+    internal event Action? ExpansionChanged;
+
+    partial void OnIsExpandedChanged(bool value) => Root.ExpansionChanged?.Invoke();
 
     partial void OnIsCheckedChanged(bool? value)
     {
@@ -86,11 +91,11 @@ public sealed partial class ChangeNodeViewModel : ObservableObject
         {
             foreach (var child in Children) child.SetChecked(all);
         }
-        _parent?.RecomputeFromChildren();
+        Parent?.RecomputeFromChildren();
         Root.CheckChanged?.Invoke();
     }
 
-    private ChangeNodeViewModel Root => _parent?.Root ?? this;
+    private ChangeNodeViewModel Root => Parent?.Root ?? this;
 
     /// <summary>Sets the checkbox without recalculating the parent (the parent recalculates itself once).</summary>
     internal void SetChecked(bool? value)
@@ -109,7 +114,7 @@ public sealed partial class ChangeNodeViewModel : ObservableObject
         _updating = true;
         IsChecked = state;
         _updating = false;
-        _parent?.RecomputeFromChildren();
+        Parent?.RecomputeFromChildren();
     }
 
     public IEnumerable<ChangeNodeViewModel> Files() => IsFile ? [this] : Children.SelectMany(c => c.Files());
@@ -122,13 +127,14 @@ public sealed partial class ChangeNodeViewModel : ObservableObject
 /// </summary>
 public sealed partial class CommitPanelViewModel(IGitCommitReader git, Func<IReadOnlyList<ProjectMember>> members) : ObservableObject
 {
-    private readonly Dictionary<string, bool?> _checked = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CommitPartialSelection> _partial = new(StringComparer.Ordinal);
     private int _generation;
 
     public ObservableCollection<ChangeNodeViewModel> Nodes { get; } = [];
 
-    /// <summary>Bracket replacement of the tree so the view can preserve row selection independently of checkboxes.</summary>
+    public BulkObservableCollection<ChangeNodeViewModel> Rows { get; } = [];
+
+    /// <summary>Bracket updates of the tree so the view can preserve row selection independently of checkboxes.</summary>
     public event EventHandler? TreeChanging;
     public event EventHandler? TreeChanged;
 
@@ -198,29 +204,30 @@ public sealed partial class CommitPanelViewModel(IGitCommitReader git, Func<IRea
     private void Rebuild(IReadOnlyList<(ProjectMember Member, IReadOnlyList<WorkingChange> Changes)> results, bool project)
     {
         // Remember the current selection to transfer it to the new list.
-        foreach (var file in AllFiles) _checked[file.Key] = file.IsChecked;
-        var expanded = Nodes.SelectMany(Flatten).Where(n => !n.IsFile).ToDictionary(n => n.Key, n => n.IsExpanded, StringComparer.Ordinal);
+        var existing = AllFiles.ToDictionary(file => file.Key, StringComparer.Ordinal);
 
-        var nodes = CommitChangeTree.Build(results, project, _checked, _partial.Keys.ToHashSet(StringComparer.Ordinal),
+        var nodes = CommitChangeTree.Build(results, project, existing, _partial.Keys.ToHashSet(StringComparer.Ordinal),
             GroupTitle, L.Files);
         if (CommitChangeTree.HasSameRows(Nodes, nodes)) return;
-        foreach (var group in nodes.SelectMany(Flatten).Where(node => !node.IsFile))
-            if (expanded.TryGetValue(group.Key, out var open)) group.IsExpanded = open;
-
         // Forget selections for files that no longer exist.
         var present = nodes.SelectMany(n => n.Files()).Select(f => f.Key).ToHashSet(StringComparer.Ordinal);
-        foreach (var stale in _checked.Keys.Where(k => !present.Contains(k)).ToList()) _checked.Remove(stale);
         foreach (var stale in _partial.Keys.Where(k => !present.Contains(k)).ToList()) _partial.Remove(stale);
 
         TreeChanging?.Invoke(this, EventArgs.Empty);
         try
         {
-            Nodes.Clear();
-            foreach (var node in nodes)
+            foreach (var node in Nodes)
+            {
+                node.CheckChanged -= UpdateCounts;
+                node.ExpansionChanged -= UpdateRows;
+            }
+            CommitChangeTree.Merge(Nodes, nodes);
+            foreach (var node in Nodes)
             {
                 node.CheckChanged += UpdateCounts;
-                Nodes.Add(node);
+                node.ExpansionChanged += UpdateRows;
             }
+            UpdateRows();
         }
         finally { TreeChanged?.Invoke(this, EventArgs.Empty); }
         UpdateCounts();
@@ -233,7 +240,33 @@ public sealed partial class CommitPanelViewModel(IGitCommitReader git, Func<IRea
         _ => L.T("changes.groupChanges")
     };
 
-    private static IEnumerable<ChangeNodeViewModel> Flatten(ChangeNodeViewModel node) => new[] { node }.Concat(node.Children.SelectMany(Flatten));
+    private void UpdateRows()
+    {
+        var visible = new List<ChangeNodeViewModel>();
+        void Append(ChangeNodeViewModel node)
+        {
+            visible.Add(node);
+            if (node.IsExpanded)
+                foreach (var child in node.Children) Append(child);
+        }
+        foreach (var root in Nodes) Append(root);
+        CommitChangeTree.Sync(Rows, visible);
+    }
+
+    // Resolve against the current tree in case a refresh replaced the menu's original targets.
+    internal void SetChecked(IEnumerable<ChangeNodeViewModel> rows, bool value)
+    {
+        var keys = rows.SelectMany(row => row.Files()).Select(file => file.Key).ToHashSet(StringComparer.Ordinal);
+        var parents = new HashSet<ChangeNodeViewModel>();
+        foreach (var file in AllFiles)
+        {
+            if (file.IsChecked == value || !keys.Contains(file.Key)) continue;
+            file.SetChecked(value);
+            if (file.Parent is { } parent) parents.Add(parent);
+        }
+        foreach (var parent in parents) parent.RecomputeFromChildren();
+        UpdateCounts();
+    }
 
     private void UpdateCounts()
     {
@@ -241,10 +274,7 @@ public sealed partial class CommitPanelViewModel(IGitCommitReader git, Func<IRea
         TotalCount = files.Count;
         SelectedCount = files.Count(f => f.IsChecked != false);
         foreach (var file in files)
-        {
-            _checked[file.Key] = file.IsChecked;
             if (file.IsChecked is not null) _partial.Remove(file.Key);
-        }
     }
 
     /// <summary>Selected file blocks (from the diff window): all means the whole file, some means indeterminate, none means unchecked.</summary>

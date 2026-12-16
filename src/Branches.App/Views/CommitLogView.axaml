@@ -170,7 +170,7 @@
               </Border>
               <controls:GraphCell Grid.Column="1" Width="{Binding Metrics.Width}" Row="{Binding Graph}" />
               <Grid Grid.Column="2" ColumnDefinitions="Auto,*" ClipToBounds="True">
-                <ItemsControl ItemsSource="{Binding Labels}" IsVisible="{Binding HasLabels}" VerticalAlignment="Center">
+                <ItemsControl ItemsSource="{Binding InlineLabels}" IsVisible="{Binding HasLabels}" VerticalAlignment="Center">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                       <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapSmall}" Margin="{StaticResource GapRightIcon}" />

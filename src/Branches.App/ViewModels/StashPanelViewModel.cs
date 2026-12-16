@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Globalization;
 using Branches.App.Localization;
 using Branches.App.Models;
@@ -57,9 +56,9 @@ public sealed partial class StashPanelViewModel(IGitStashReader git, Func<IReadO
     private int _generation;
     private int _filesGeneration;
 
-    public ObservableCollection<StashItemViewModel> Stashes { get; } = [];
-    public ObservableCollection<StashItemViewModel> Shelves { get; } = [];
-    public ObservableCollection<StashFileViewModel> Files { get; } = [];
+    public BulkObservableCollection<StashItemViewModel> Stashes { get; } = [];
+    public BulkObservableCollection<StashItemViewModel> Shelves { get; } = [];
+    public BulkObservableCollection<StashFileViewModel> Files { get; } = [];
 
     [ObservableProperty]
     private StashItemViewModel? selectedStash;
@@ -103,27 +102,42 @@ public sealed partial class StashPanelViewModel(IGitStashReader git, Func<IReadO
         {
             var results = await Task.WhenAll(list.Select(async m => (Member: m, Stashes: await git.GetStashesAsync(m.Path), Shelves: await git.GetShelvesAsync(m.Path))));
             if (generation != _generation) return;
+            var retry = HasError;
             Error = null;
+            var previous = Selected;
             var project = list.Count > 1;
             var stashKey = SelectedStash is { } s ? (s.Member.Path, s.Stash!.Hash) : default;
             var shelfKey = SelectedShelf is { } h ? (h.Member.Path, h.Shelf!.Id) : default;
 
-            Stashes.Clear();
-            Shelves.Clear();
-            foreach (var (member, stashes, shelves) in results)
-            {
-                foreach (var stash in stashes) Stashes.Add(new StashItemViewModel(member, stash, project));
-                foreach (var shelf in shelves) Shelves.Add(new StashItemViewModel(member, shelf, project));
-            }
+            var nextStashes = results.SelectMany(r => r.Stashes.Select(entry => new StashItemViewModel(r.Member, entry, project))).ToList();
+            var nextShelves = results.SelectMany(r => r.Shelves.Select(entry => new StashItemViewModel(r.Member, entry, project))).ToList();
+            // The timer polls every three seconds. Keep selection and file previews for unchanged entries.
+            if (!SameEntries(Stashes, nextStashes)) Stashes.ReplaceAll(nextStashes);
+            if (!SameEntries(Shelves, nextShelves)) Shelves.ReplaceAll(nextShelves);
             // Preserve selection by stash commit (stash@{n} indices shift) and shelf ID.
             SelectedStash = Stashes.FirstOrDefault(i => (i.Member.Path, i.Stash!.Hash) == stashKey);
             SelectedShelf = SelectedStash is null ? Shelves.FirstOrDefault(i => (i.Member.Path, i.Shelf!.Id) == shelfKey) : null;
+            if (retry && previous is not null && ReferenceEquals(previous, Selected)) await LoadFilesAsync();
             foreach (var name in new[] { nameof(StashHeader), nameof(ShelfHeader), nameof(HasStashes), nameof(HasShelves) }) OnPropertyChanged(name);
         }
         catch (Exception ex) when (ex is GitOperationException or InvalidOperationException or IOException)
         {
             if (generation == _generation) Error = ex is GitOperationException g ? GitErrorFormatter.Describe(g).Title : ex.Message;
         }
+    }
+
+    private static bool SameEntries(IReadOnlyList<StashItemViewModel> current, IReadOnlyList<StashItemViewModel> next)
+    {
+        if (current.Count != next.Count) return false;
+        for (var i = 0; i < next.Count; i++)
+        {
+            var a = current[i];
+            var b = next[i];
+            if (a.Member != b.Member || a.Stash != b.Stash || a.Subtitle != b.Subtitle) return false;
+            if (a.Shelf is { } shelf && b.Shelf is { } incoming &&
+                (shelf != (incoming with { Files = shelf.Files }) || !shelf.Files.SequenceEqual(incoming.Files))) return false;
+        }
+        return true;
     }
 
     private async Task LoadFilesAsync()
@@ -151,7 +165,7 @@ public sealed partial class StashPanelViewModel(IGitStashReader git, Func<IReadO
                 files.AddRange(changes.Select(change => new StashFileViewModel(change.File, change.Diff)));
             }
             if (generation != _filesGeneration) return;
-            foreach (var file in files) Files.Add(file);
+            Files.AddRange(files);
         }
         catch (Exception ex) when (ex is GitOperationException or InvalidOperationException or IOException)
         {

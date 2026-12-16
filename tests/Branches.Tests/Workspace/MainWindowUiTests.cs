@@ -90,7 +90,7 @@ public sealed class MainWindowUiTests
         try
         {
             var content = window.BranchTreeContent;
-            var tree = content.FindControl<TreeView>("BranchTree")!;
+            var tree = content.FindControl<ListBox>("BranchTree")!;
             var menu = content.FindControl<ContextMenu>("BranchMenu")!;
             var local = viewModel.BranchTree.Single(n => n.Key == "L");
             var hotfix = local.Children.Single(n => n.Title == "hotfix");
@@ -98,7 +98,7 @@ public sealed class MainWindowUiTests
             var release = local.Children.Single(n => n.Title == "release");
             void ClickRow(BranchNodeViewModel node, MouseButton button, RawInputModifiers modifiers = RawInputModifiers.None)
             {
-                var row = tree.GetVisualDescendants().OfType<TreeViewItem>().Single(i => ReferenceEquals(i.DataContext, node));
+                var row = tree.GetVisualDescendants().OfType<ListBoxItem>().Single(i => ReferenceEquals(i.DataContext, node));
                 var label = row.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == node.Title);
                 var point = label.TranslatePoint(new Point(label.Bounds.Width / 2, label.Bounds.Height / 2), window)!.Value;
                 window.MouseDown(point, button, modifiers);
@@ -110,25 +110,25 @@ public sealed class MainWindowUiTests
             var command = Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers == KeyModifiers.Meta
                 ? RawInputModifiers.Meta : RawInputModifiers.Control;
             ClickRow(release, MouseButton.Left, command);
-            Assert.Equal(2, tree.SelectedItems.Count);
-            Assert.DoesNotContain(main, tree.SelectedItems.Cast<object>());
+            Assert.Equal(2, tree.SelectedItems!.Count);
+            Assert.DoesNotContain(main, tree.SelectedItems!.Cast<object>());
             ClickRow(release, MouseButton.Left, command);
             Assert.Same(hotfix, Assert.Single(tree.SelectedItems));
             ClickRow(main, MouseButton.Left);
             ClickRow(release, MouseButton.Left, RawInputModifiers.Shift);
-            Assert.Contains(main, tree.SelectedItems.Cast<object>());
-            Assert.Contains(hotfix, tree.SelectedItems.Cast<object>());
-            Assert.Contains(release, tree.SelectedItems.Cast<object>());
-            var numberSelected = tree.SelectedItems.Count;
+            Assert.Contains(main, tree.SelectedItems!.Cast<object>());
+            Assert.Contains(hotfix, tree.SelectedItems!.Cast<object>());
+            Assert.Contains(release, tree.SelectedItems!.Cast<object>());
+            var numberSelected = tree.SelectedItems!.Count;
 
             await viewModel.RefreshSilentAsync();
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
-            Assert.Equal(numberSelected, tree.SelectedItems.Count);
+            Assert.Equal(numberSelected, tree.SelectedItems!.Count);
             release = viewModel.BranchTree.Single(n => n.Key == "L").Children.Single(n => n.Title == "release");
             ClickRow(release, MouseButton.Right);
             Assert.True(menu.IsOpen);
-            Assert.Equal(numberSelected, tree.SelectedItems.Count);
+            Assert.Equal(numberSelected, tree.SelectedItems!.Count);
             Assert.False(content.FindControl<MenuItem>("CheckoutItem")!.IsVisible);
             var delete = content.FindControl<MenuItem>("DeleteBranchesItem")!;
             Assert.True(delete.IsVisible && delete.IsEnabled);
@@ -227,7 +227,7 @@ public sealed class MainWindowUiTests
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
 
-        var items = window.GetVisualDescendants().OfType<TreeViewItem>().Select(i => i.DataContext).OfType<BranchNodeViewModel>().ToList();
+        var items = window.GetVisualDescendants().OfType<ListBoxItem>().Select(i => i.DataContext).OfType<BranchNodeViewModel>().ToList();
         Assert.Contains(items, n => n.IsBranch && n.Branch!.Name == "feature/one");
     }
 
@@ -236,7 +236,7 @@ public sealed class MainWindowUiTests
     {
         var git = new FakeGitService();
         var (window, viewModel) = await OpenAsync(git);
-        Assert.All(RootItems(window), i => Assert.True(i.IsExpanded, $"{i.DataContext} свёрнут при открытии"));
+        Assert.All(RootItems(window), i => Assert.True(((BranchNodeViewModel)i.DataContext!).IsExpanded, $"{i.DataContext} свёрнут при открытии"));
 
         git.StateFor = path => FakeGitService.DefaultState(path, new BranchInfo("hotfix", BranchKind.Local));
         await viewModel.RefreshSilentAsync();
@@ -244,7 +244,7 @@ public sealed class MainWindowUiTests
         window.UpdateLayout();
 
         Assert.Contains(viewModel.BranchTree.SelectMany(n => n.Children), n => n.Branch?.Name == "hotfix");
-        Assert.All(RootItems(window), i => Assert.True(i.IsExpanded, $"{i.DataContext} свёрнут после обновления"));
+        Assert.All(RootItems(window), i => Assert.True(((BranchNodeViewModel)i.DataContext!).IsExpanded, $"{i.DataContext} свёрнут после обновления"));
     }
 
     [AvaloniaFact]
@@ -314,8 +314,8 @@ public sealed class MainWindowUiTests
         finally { window.Close(); }
     }
 
-    private static List<TreeViewItem> RootItems(MainWindow window) =>
-        window.GetVisualDescendants().OfType<TreeViewItem>()
+    private static List<ListBoxItem> RootItems(MainWindow window) =>
+        window.GetVisualDescendants().OfType<ListBoxItem>()
             .Where(i => i.DataContext is BranchNodeViewModel { Key: "L" or "R" }).ToList();
 
     [AvaloniaFact]
@@ -379,7 +379,7 @@ public sealed class MainWindowUiTests
         viewModel.SelectedBranch = node;
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
-        var item = window.GetVisualDescendants().OfType<TreeViewItem>().Single(i => ReferenceEquals(i.DataContext, node));
+        var item = window.GetVisualDescendants().OfType<ListBoxItem>().Single(i => ReferenceEquals(i.DataContext, node));
         Assert.True(item.Focus());
     }
 
@@ -389,6 +389,49 @@ public sealed class MainWindowUiTests
         {
             yield return node;
             foreach (var child in Flatten(node.Children)) yield return child;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task LargeBranchAndFileTreesRealizeOnlyTheViewportAndReachTheLastRow()
+    {
+        var files = Enumerable.Range(0, 700).Select(i => new ChangedFile(ChangeKind.Modified, $"file{i:D3}.cs")).ToArray();
+        var git = new FakeGitService
+        {
+            StateFor = path => FakeGitService.DefaultState(path, files.Select(f => new BranchInfo(f.Path, BranchKind.Local)).ToArray()),
+            DetailsFor = (hash, index) => new(hash, [], "subject", "", "author", "", default, "", "", default, files, index)
+        };
+        var (window, vm) = await OpenAsync(git);
+        var comparison = new CompareViewModel("t", "s", [], "", [], "", files, "Files", false, _ => null, false) { FlatFiles = true };
+        var compare = new CompareWindow(comparison);
+        try
+        {
+            var labels = files.Select(file => new RefLabel(file.Path, RefKind.Tag, false)).ToList();
+            await vm.Details.ShowAsync(FakeGitService.RepoPath, git.LogCommits[0], labels);
+            Assert.Empty(vm.Details.LabelChips);
+            Assert.Contains(labels[^1].Text, vm.Details.LabelText);
+            compare.Show();
+            DesignSystemTests.Settle(window);
+            DesignSystemTests.Settle(compare);
+            var branches = window.BranchTreeContent.FindControl<ListBox>("BranchTree")!;
+            var local = vm.BranchTree.Single(n => n.Key == "L");
+            local.IsExpanded = false;
+            Assert.True(branches.ItemCount < 700);
+            local.IsExpanded = true;
+            CheckViewport(window, branches);
+            CheckViewport(window, window.CommitDetailsContent.FindControl<ListBox>("FilesTree")!);
+            CheckViewport(compare, compare.FindControl<ListBox>("FilesTree")!);
+        }
+        finally { compare.Close(); window.Close(); }
+
+        static void CheckViewport(Window owner, ListBox list)
+        {
+            Assert.True(list.ItemCount >= 700);
+            Assert.InRange(list.GetRealizedContainers().Count(), 1, 80);
+            list.ScrollIntoView(list.ItemCount - 1);
+            DesignSystemTests.Settle(owner);
+            Assert.Same(list.Items[^1], list.ContainerFromIndex(list.ItemCount - 1)!.DataContext);
+            Assert.InRange(list.GetRealizedContainers().Count(), 1, 80);
         }
     }
 }

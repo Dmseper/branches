@@ -163,7 +163,7 @@ public sealed class AutosavePanelStabilityTests : IAsyncDisposable
             model.ShowCommitPanel();
             await model.CommitPanel.RefreshAsync();
             await Until(() => model.CommitPanel.AllFiles.Count() == 120);
-            var tree = window.FindControl<CommitPanelView>("CommitPanelView")!.FindControl<TreeView>("ChangesTree")!;
+            var tree = window.FindControl<CommitPanelView>("CommitPanelView")!.FindControl<ListBox>("ChangesTree")!;
             var node = model.CommitPanel.AllFiles.Single(file => file.Change!.Path == EditedName);
             var selection = removeChange ? model.CommitPanel.AllFiles.Single(file => file.Change!.Path == "item-090.txt") : node;
             tree.SelectedItem = selection;

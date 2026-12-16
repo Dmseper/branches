@@ -258,30 +258,33 @@
           <Button Content="{l:T main.skip}" Click="SkipOperation_Click" IsVisible="{Binding CanSkipOperation}" IsEnabled="{Binding !IsBusy}" />
           <Button Content="{l:T common.abortOperation}" Click="AbortOperation_Click" IsEnabled="{Binding !IsBusy}" />
         </StackPanel>
-        <ItemsControl Grid.Row="1" Grid.ColumnSpan="3" Margin="{StaticResource GapTopActions}" ItemsSource="{Binding ConflictedFiles}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:ConflictFileItem">
-              <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="0">
-                <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapActions}">
-                  <Viewbox Classes="iconFrame small">
-                    <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-                      <Path Classes="ico small" Data="{StaticResource IconAlert}" Stroke="{StaticResource ErrorTextBrush}" />
-                    </Canvas>
-                  </Viewbox>
-                  <Border Classes="chip" IsVisible="{Binding HasRepository}" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Repository}" />
-                  </Border>
-                  <TextBlock Text="{Binding Path}" Classes="mono" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-                <Button Grid.Column="1" Classes="flat" Content="{l:T main.mergeFile}" Command="{Binding MergeCommand}" Margin="{StaticResource GapLeftActions}"
-                        ToolTip.Tip="{l:T main.mergeFileTip}" />
-                <Button Grid.Column="2" Classes="flat" Content="{l:T common.openIde}" Command="{Binding OpenCommand}" />
-                <Button Grid.Column="3" Classes="flat" Content="{l:T main.resolved}" Command="{Binding MarkResolvedCommand}"
-                        ToolTip.Tip="{l:T main.markFileResolvedGit}" AutomationProperties.Name="{l:T main.markFileResolvedGit}" />
-              </Grid>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <ScrollViewer Grid.Row="1" Grid.ColumnSpan="3" Margin="{StaticResource GapTopActions}" MaxHeight="{StaticResource EmbeddedListMaxHeight}" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl ItemsSource="{Binding ConflictedFiles}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ConflictFileItem">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="0">
+                  <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapActions}">
+                    <Viewbox Classes="iconFrame small">
+                      <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+                        <Path Classes="ico small" Data="{StaticResource IconAlert}" Stroke="{StaticResource ErrorTextBrush}" />
+                      </Canvas>
+                    </Viewbox>
+                    <Border Classes="chip" IsVisible="{Binding HasRepository}" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Repository}" />
+                    </Border>
+                    <TextBlock Text="{Binding Path}" Classes="mono" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="flat" Content="{l:T main.mergeFile}" Command="{Binding MergeCommand}" Margin="{StaticResource GapLeftActions}"
+                          ToolTip.Tip="{l:T main.mergeFileTip}" />
+                  <Button Grid.Column="2" Classes="flat" Content="{l:T common.openIde}" Command="{Binding OpenCommand}" />
+                  <Button Grid.Column="3" Classes="flat" Content="{l:T main.resolved}" Command="{Binding MarkResolvedCommand}"
+                          ToolTip.Tip="{l:T main.markFileResolvedGit}" AutomationProperties.Name="{l:T main.markFileResolvedGit}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
       </Grid>
     </Border>
 

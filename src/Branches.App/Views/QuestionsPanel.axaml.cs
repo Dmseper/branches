@@ -77,8 +77,11 @@ public partial class QuestionsPanel : UserControl
         ShowStatus(null);
         Dispatcher.UIThread.Post(() =>
         {
+            if (QuestionCards.ItemCount == 0) return;
             QuestionScroll.ScrollToEnd();
-            var editor = QuestionScroll.GetVisualDescendants().OfType<TextBox>().LastOrDefault();
+            QuestionScroll.UpdateLayout();
+            var last = QuestionCards.ContainerFromIndex(QuestionCards.ItemCount - 1);
+            var editor = last?.GetVisualDescendants().OfType<TextBox>().FirstOrDefault();
             editor?.Focus();
             editor?.BringIntoView();
         }, DispatcherPriority.Loaded);

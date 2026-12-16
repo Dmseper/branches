@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Branches.App.Styles;
 using Avalonia.Controls.Shapes;
 using Avalonia.Interactivity;
@@ -18,55 +19,69 @@ public sealed record PushEntry(string RepositoryPath, string RepositoryName, IBr
 /// </summary>
 public partial class MultiPushDialog : Window
 {
-    private readonly List<(PushEntry Entry, CheckBox Box)> _entries = [];
+    private sealed class Row(PushEntry entry)
+    {
+        public PushEntry Entry { get; } = entry;
+        public bool Included { get; set; } = entry.Preview.Commits.Count > 0 || entry.Preview.UpstreamRemote is null;
+        public bool Enabled => Entry.Preview.Remotes.Count > 0;
+    }
+
+    private readonly List<Row> _entries;
 
     public MultiPushDialog() : this([]) { }
 
     public MultiPushDialog(IReadOnlyList<PushEntry> entries)
     {
         InitializeComponent();
-        foreach (var entry in entries)
-        {
-            var (remote, remoteBranch) = Target(entry);
-            var isNew = entry.Preview.UpstreamRemote is null;
-            var count = entry.Preview.Commits.Count;
-            var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
-            header.Children.Add(new Rectangle { Width = DesignResources.Get<double>("MarkerSize"), Height = DesignResources.Get<double>("MarkerSize"), Margin = DesignResources.Get<Avalonia.Thickness>("GapRightActions"), Fill = entry.Brush, VerticalAlignment = VerticalAlignment.Center });
-            var label = new TextBlock
-            {
-                Text = $"{entry.RepositoryName}: {entry.Branch.Name} → {remote}/{remoteBranch}" + (isNew ? L.T("push.newBranchSuffix") : "") +
-                       $" · {(count == 0 ? L.T("push.nothingPush") : L.T("push.commitCount", count, (entry.Preview.IsTruncated ? "+" : "")))}",
-                FontWeight = FontWeight.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center,
-                TextWrapping = TextWrapping.Wrap
-            };
-            Grid.SetColumn(label, 1);
-            header.Children.Add(label);
-            ToolTip.SetTip(label, label.Text);
-            // If there is nothing to push and the branch is already on the server, leave the repository unchecked by default.
-            var box = new CheckBox { Content = header, HorizontalContentAlignment = HorizontalAlignment.Stretch, IsChecked = count > 0 || isNew, IsEnabled = entry.Preview.Remotes.Count > 0 };
-            box.IsCheckedChanged += (_, _) => ErrorText.IsVisible = false;
-            var block = new StackPanel { Spacing = DesignResources.Get<double>("GapMicro") };
-            block.Children.Add(box);
-            foreach (var commit in entry.Preview.Commits.Take(30))
-                block.Children.Add(new TextBlock
-                {
-                    Text = $"{commit.ShortHash}  {commit.Subject}  ({commit.Author})",
-                    FontFamily = this.FindResource("MonoFont") as FontFamily ?? FontFamily.Default,
-                    FontSize = DesignResources.Get<double>("FontSmall"),
-                    Margin = DesignResources.Get<Avalonia.Thickness>("NestedContentIndent"),
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    Foreground = (IBrush?)this.FindResource("SecondaryTextBrush")
-                });
-            if (entry.Preview.Commits.Count > 30)
-                block.Children.Add(new TextBlock { Text = L.T("common.andMoreItems", entry.Preview.Commits.Count - 30), Margin = DesignResources.Get<Avalonia.Thickness>("NestedContentIndent"), FontSize = DesignResources.Get<double>("FontSmall") });
-            if (entry.Preview.Remotes.Count == 0)
-                block.Children.Add(new TextBlock { Text = L.T("push.repositoryNoRemote"), Margin = DesignResources.Get<Avalonia.Thickness>("NestedContentIndent"), FontSize = DesignResources.Get<double>("FontSmall") });
-            EntriesPanel.Children.Add(block);
-            _entries.Add((entry, box));
-        }
-
+        _entries = entries.Select(entry => new Row(entry)).ToList();
+        EntriesPanel.ItemTemplate = new FuncDataTemplate<Row>((row, _) => row is null ? null : CreateEntry(row));
+        EntriesPanel.ItemsSource = _entries;
         ForceBox.IsCheckedChanged += (_, _) => ForceWarning.IsVisible = ForceBox.IsChecked == true;
+    }
+
+    private Control CreateEntry(Row row)
+    {
+        var entry = row.Entry;
+        var (remote, remoteBranch) = Target(entry);
+        var isNew = entry.Preview.UpstreamRemote is null;
+        var count = entry.Preview.Commits.Count;
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        header.Children.Add(new Rectangle { Width = DesignResources.Get<double>("MarkerSize"), Height = DesignResources.Get<double>("MarkerSize"), Margin = DesignResources.Get<Avalonia.Thickness>("GapRightActions"), Fill = entry.Brush, VerticalAlignment = VerticalAlignment.Center });
+        var label = new TextBlock
+        {
+            Text = $"{entry.RepositoryName}: {entry.Branch.Name} → {remote}/{remoteBranch}" + (isNew ? L.T("push.newBranchSuffix") : "") +
+                   $" · {(count == 0 ? L.T("push.nothingPush") : L.T("push.commitCount", count, (entry.Preview.IsTruncated ? "+" : "")))}",
+            FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.Wrap
+        };
+        Grid.SetColumn(label, 1);
+        header.Children.Add(label);
+        ToolTip.SetTip(label, label.Text);
+        // If there is nothing to push and the branch is already on the server, leave the repository unchecked by default.
+        var box = new CheckBox { Content = header, HorizontalContentAlignment = HorizontalAlignment.Stretch, IsChecked = row.Included, IsEnabled = row.Enabled };
+        box.IsCheckedChanged += (_, _) =>
+        {
+            row.Included = box.IsChecked == true;
+            ErrorText.IsVisible = false;
+        };
+        var block = new StackPanel { Spacing = DesignResources.Get<double>("GapMicro"), Margin = DesignResources.Get<Avalonia.Thickness>("GapBottomActions") };
+        block.Children.Add(box);
+        foreach (var commit in entry.Preview.Commits.Take(30))
+            block.Children.Add(new TextBlock
+            {
+                Text = $"{commit.ShortHash}  {commit.Subject}  ({commit.Author})",
+                FontFamily = this.FindResource("MonoFont") as FontFamily ?? FontFamily.Default,
+                FontSize = DesignResources.Get<double>("FontSmall"),
+                Margin = DesignResources.Get<Avalonia.Thickness>("NestedContentIndent"),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = (IBrush?)this.FindResource("SecondaryTextBrush")
+            });
+        if (entry.Preview.Commits.Count > 30)
+            block.Children.Add(new TextBlock { Text = L.T("common.andMoreItems", entry.Preview.Commits.Count - 30), Margin = DesignResources.Get<Avalonia.Thickness>("NestedContentIndent"), FontSize = DesignResources.Get<double>("FontSmall") });
+        if (entry.Preview.Remotes.Count == 0)
+            block.Children.Add(new TextBlock { Text = L.T("push.repositoryNoRemote"), Margin = DesignResources.Get<Avalonia.Thickness>("NestedContentIndent"), FontSize = DesignResources.Get<double>("FontSmall") });
+        return block;
     }
 
     private static (string Remote, string Branch) Target(PushEntry entry)
@@ -78,7 +93,7 @@ public partial class MultiPushDialog : Window
 
     private async void Push_Click(object? sender, RoutedEventArgs e)
     {
-        var chosen = _entries.Where(x => x.Box.IsChecked == true && x.Box.IsEnabled).Select(x => x.Entry).ToList();
+        var chosen = _entries.Where(x => x.Included && x.Enabled).Select(x => x.Entry).ToList();
         if (chosen.Count == 0)
         {
             ErrorText.Text = L.T("common.selectLeastOneRepository");

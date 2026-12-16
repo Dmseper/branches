@@ -1,40 +1,54 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:vm="using:Branches.App.ViewModels">
-  <TreeDataTemplate x:Key="ChangedFileTemplate" x:DataType="vm:FileNodeViewModel" ItemsSource="{Binding Children}">
-    <Grid ColumnDefinitions="22,Auto,*,Auto" ToolTip.Tip="{Binding ToolTipText}">
-      <Viewbox Classes="iconFrame" IsVisible="{Binding IsDirectory}">
-        <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-          <Path Classes="ico" Data="{StaticResource IconFolder}" />
-        </Canvas>
-      </Viewbox>
-      <Viewbox Classes="iconFrame" IsVisible="{Binding IsAdded}">
-        <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-          <Path Classes="ico added" Data="{StaticResource IconFile}" />
-        </Canvas>
-      </Viewbox>
-      <Viewbox Classes="iconFrame" IsVisible="{Binding IsModified}">
-        <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-          <Path Classes="ico modified" Data="{StaticResource IconFile}" />
-        </Canvas>
-      </Viewbox>
-      <Viewbox Classes="iconFrame" IsVisible="{Binding IsDeleted}">
-        <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-          <Path Classes="ico deleted" Data="{StaticResource IconFile}" />
-        </Canvas>
-      </Viewbox>
-      <Viewbox Classes="iconFrame" IsVisible="{Binding IsRenamed}">
-        <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
-          <Path Classes="ico renamed" Data="{StaticResource IconFile}" />
-        </Canvas>
-      </Viewbox>
-      <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                 Classes.added="{Binding IsAdded}" Classes.modified="{Binding IsModified}"
-                 Classes.deleted="{Binding IsDeleted}" Classes.renamed="{Binding IsRenamed}" />
-      <TextBlock Grid.Column="2" Text="{Binding SecondaryText}" IsVisible="{Binding HasSecondaryText}" Margin="{StaticResource GapLeftActions}"
-                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" />
-      <TextBlock Grid.Column="3" Text="{Binding CountText}" IsVisible="{Binding IsDirectory}" Margin="{StaticResource TextCellInset}"
-                 VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" />
+                    xmlns:views="using:Branches.App.Views" xmlns:vm="using:Branches.App.ViewModels">
+  <DataTemplate x:Key="ChangedFileTemplate" x:DataType="vm:FileNodeViewModel">
+    <Grid ColumnDefinitions="Auto,*" Margin="{Binding Depth, Converter={x:Static views:ProjectFilesView.IndentConverter}}">
+      <Border Width="{StaticResource SmallButtonSize}">
+        <Button x:Name="TreeExpander" Classes="flat" Padding="0" MinWidth="0" MinHeight="0" BorderThickness="0"
+                Width="{StaticResource SmallButtonSize}" Height="{StaticResource SmallButtonSize}"
+                IsVisible="{Binding CanExpand}" Focusable="False" AutomationProperties.Name="{Binding Title}">
+          <Viewbox Classes="iconFrame">
+            <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+              <Path Classes="ico" Data="{StaticResource IconChevronDown}" IsVisible="{Binding IsExpanded}" />
+              <Path Classes="ico" Data="{StaticResource IconChevronRight}" IsVisible="{Binding !IsExpanded}" />
+            </Canvas>
+          </Viewbox>
+        </Button>
+      </Border>
+      <Grid Grid.Column="1" ColumnDefinitions="22,Auto,*,Auto" ToolTip.Tip="{Binding ToolTipText}">
+        <Viewbox Classes="iconFrame" IsVisible="{Binding IsDirectory}">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico" Data="{StaticResource IconFolder}" />
+          </Canvas>
+        </Viewbox>
+        <Viewbox Classes="iconFrame" IsVisible="{Binding IsAdded}">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico added" Data="{StaticResource IconFile}" />
+          </Canvas>
+        </Viewbox>
+        <Viewbox Classes="iconFrame" IsVisible="{Binding IsModified}">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico modified" Data="{StaticResource IconFile}" />
+          </Canvas>
+        </Viewbox>
+        <Viewbox Classes="iconFrame" IsVisible="{Binding IsDeleted}">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico deleted" Data="{StaticResource IconFile}" />
+          </Canvas>
+        </Viewbox>
+        <Viewbox Classes="iconFrame" IsVisible="{Binding IsRenamed}">
+          <Canvas Width="{StaticResource IconCanvasSize}" Height="{StaticResource IconCanvasSize}">
+            <Path Classes="ico renamed" Data="{StaticResource IconFile}" />
+          </Canvas>
+        </Viewbox>
+        <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                   Classes.added="{Binding IsAdded}" Classes.modified="{Binding IsModified}"
+                   Classes.deleted="{Binding IsDeleted}" Classes.renamed="{Binding IsRenamed}" />
+        <TextBlock Grid.Column="2" Text="{Binding SecondaryText}" IsVisible="{Binding HasSecondaryText}" Margin="{StaticResource GapLeftActions}"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" />
+        <TextBlock Grid.Column="3" Text="{Binding CountText}" IsVisible="{Binding IsDirectory}" Margin="{StaticResource TextCellInset}"
+                   VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" LineHeight="{StaticResource LineCaption}" Foreground="{StaticResource SecondaryTextBrush}" />
+      </Grid>
     </Grid>
-  </TreeDataTemplate>
+  </DataTemplate>
 </ResourceDictionary>

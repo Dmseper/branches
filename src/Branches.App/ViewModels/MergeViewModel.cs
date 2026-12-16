@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using Branches.App.Git;
 using Branches.App.Highlight;
 using Branches.App.Localization;
@@ -141,7 +140,7 @@ public sealed partial class MergeViewModel(IGitMergeService git, string reposito
 
     public string File { get; } = file;
     public string RepositoryPath { get; } = repositoryPath;
-    public ObservableCollection<MergeRowViewModel> Rows { get; } = [];
+    public BulkObservableCollection<MergeRowViewModel> Rows { get; } = [];
     public List<MergeConflictViewModel> Conflicts { get; } = [];
 
     [ObservableProperty]
@@ -191,6 +190,7 @@ public sealed partial class MergeViewModel(IGitMergeService git, string reposito
 
             _document = MergeDocument.Parse(_data.Merged);
             var language = Languages.ForPath(File);
+            var rows = new List<MergeRowViewModel>();
             var number = 0;
             foreach (var chunk in _document.Chunks)
             {
@@ -198,13 +198,14 @@ public sealed partial class MergeViewModel(IGitMergeService git, string reposito
                 {
                     var tokens = SyntaxHighlighter.HighlightLines(chunk.Lines, language);
                     for (var i = 0; i < chunk.Lines.Count; i++)
-                        Rows.Add(new MergeLineViewModel(chunk.Lines[i], RunBuilder.Build(chunk.Lines[i], tokens[i], null, null, showWhitespace: false)));
+                        rows.Add(new MergeLineViewModel(chunk.Lines[i], RunBuilder.Build(chunk.Lines[i], tokens[i], null, null, showWhitespace: false)));
                     continue;
                 }
                 var conflict = new MergeConflictViewModel(chunk, ++number, UpdateCounts);
                 Conflicts.Add(conflict);
-                Rows.Add(conflict);
+                rows.Add(conflict);
             }
+            Rows.AddRange(rows);
             UpdateCounts();
         }
         catch (Exception ex) when (ex is GitOperationException or InvalidOperationException or IOException or ArgumentException or UnauthorizedAccessException)
@@ -217,37 +218,47 @@ public sealed partial class MergeViewModel(IGitMergeService git, string reposito
         }
     }
 
+    private bool _resolvingAll;
+
     private void UpdateCounts()
     {
+        if (_resolvingAll) return;
         UnresolvedCount = _document?.UnresolvedCount ?? 0;
         OnPropertyChanged(nameof(CanSave));
     }
 
     [RelayCommand]
-    private void AcceptAllOurs()
-    {
-        foreach (var conflict in Conflicts.Where(c => !c.IsResolved)) conflict.Resolve(MergeResolution.Ours);
-    }
+    private void AcceptAllOurs() => AcceptAll(MergeResolution.Ours);
 
     [RelayCommand]
-    private void AcceptAllTheirs()
+    private void AcceptAllTheirs() => AcceptAll(MergeResolution.Theirs);
+
+    private void AcceptAll(MergeResolution resolution)
     {
-        foreach (var conflict in Conflicts.Where(c => !c.IsResolved)) conflict.Resolve(MergeResolution.Theirs);
+        _resolvingAll = true;
+        try
+        {
+            foreach (var conflict in Conflicts.Where(c => !c.IsResolved)) conflict.Resolve(resolution);
+        }
+        finally
+        {
+            _resolvingAll = false;
+            UpdateCounts();
+        }
     }
 
-    /// <summary>Next unresolved conflict after <paramref name="afterRow"/> (wrapping around); null means all are resolved.</summary>
-    public MergeConflictViewModel? NextConflict(int afterRow)
-    {
-        var unresolved = Conflicts.Where(c => !c.IsResolved).ToList();
-        if (unresolved.Count == 0) return null;
-        return unresolved.FirstOrDefault(c => Rows.IndexOf(c) > afterRow) ?? unresolved[0];
-    }
+    public MergeConflictViewModel? NextConflict(int afterRow) => FindConflict(afterRow, 1);
+    public MergeConflictViewModel? PreviousConflict(int beforeRow) => FindConflict(beforeRow, -1);
 
-    public MergeConflictViewModel? PreviousConflict(int beforeRow)
+    private MergeConflictViewModel? FindConflict(int index, int step)
     {
-        var unresolved = Conflicts.Where(c => !c.IsResolved).ToList();
-        if (unresolved.Count == 0) return null;
-        return unresolved.LastOrDefault(c => Rows.IndexOf(c) < beforeRow) ?? unresolved[^1];
+        for (var i = 0; i < Rows.Count; i++)
+        {
+            index = step > 0 ? (index < 0 || index >= Rows.Count - 1 ? 0 : index + 1)
+                : (index <= 0 || index > Rows.Count ? Rows.Count - 1 : index - 1);
+            if (Rows[index] is MergeConflictViewModel { IsResolved: false } conflict) return conflict;
+        }
+        return null;
     }
 
     /// <summary>Saves the result with the original line endings and BOM, and marks the file resolved.</summary>

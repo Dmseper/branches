@@ -3,7 +3,6 @@ using Avalonia.Controls;
 using Branches.App.Models;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.VisualTree;
 using Branches.App.Platform;
 using Branches.App.ViewModels;
 
@@ -47,7 +46,6 @@ public partial class CommitPanelView : UserControl
     private CommitPanelViewModel? _selectionSource;
     private (bool IsFile, string Key)[] _selectionBeforeRefresh = [];
     private ItemsViewport? _viewportBeforeRefresh;
-    private bool _autoScrollBeforeRefresh;
 
     public CommitPanelView()
     {
@@ -60,21 +58,31 @@ public partial class CommitPanelView : UserControl
             e.Handled = true;
             _ = CommitAsync(push: false);
         }, RoutingStrategies.Tunnel);
-        ChangesTree.KeyDown += (_, e) =>
+        ChangesTree.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.Key == Key.F4 && SelectedFiles().FirstOrDefault() is { } file)
             {
                 _host?.OpenWorkingDiff(file);
                 e.Handled = true;
             }
-            else if (e.Key == Key.Space && Selected().Count > 0)
+            else if (e.Key == Key.Space && Selected() is { Count: > 0 } selected)
             {
                 // Space toggles the checkboxes of selected rows, as in IDEA.
-                var target = Selected().Any(n => n.IsChecked != true);
-                foreach (var node in Selected()) node.IsChecked = target;
+                Model?.SetChecked(selected, selected.Any(n => n.IsChecked != true));
                 e.Handled = true;
             }
-        };
+            else if (e.Key is Key.Left or Key.Right && ChangesTree.SelectedItem is ChangeNodeViewModel row)
+            {
+                var right = e.Key == Key.Right;
+                if (!row.IsFile && row.IsExpanded != right) row.IsExpanded = right;
+                else if ((right ? row.Children.FirstOrDefault() : row.Parent) is { } target)
+                {
+                    ChangesTree.SelectedItem = target;
+                    ChangesTree.ScrollIntoView(target);
+                }
+                e.Handled = true;
+            }
+        }, RoutingStrategies.Tunnel);
     }
 
     public void Attach(ICommitPanelHost host) => _host = host;
@@ -101,38 +109,34 @@ public partial class CommitPanelView : UserControl
     private void SaveRowSelection(object? sender, EventArgs e)
     {
         _selectionBeforeRefresh = Selected().Select(n => (n.IsFile, n.Key)).ToArray();
-        _viewportBeforeRefresh = ItemsViewport.Capture(ChangesTree, ChangesTree.GetVisualDescendants().OfType<TreeViewItem>(),
+        _viewportBeforeRefresh = ItemsViewport.Capture(ChangesTree, ChangesTree.GetRealizedContainers(),
             item => (item.DataContext as ChangeNodeViewModel)?.Key);
-        _autoScrollBeforeRefresh = ChangesTree.AutoScrollToSelectedItem;
-        ChangesTree.SetCurrentValue(TreeView.AutoScrollToSelectedItemProperty, false);
     }
 
     private void RestoreRowSelection(object? sender, EventArgs e)
     {
         var selected = _selectionBeforeRefresh.ToHashSet();
         _selectionBeforeRefresh = [];
-        try
+        var viewport = _viewportBeforeRefresh;
+        _viewportBeforeRefresh = null;
+        var rows = Model?.Rows;
+        if (rows is null) return;
+        foreach (var node in rows.Where(n => selected.Contains((n.IsFile, n.Key))))
+            if (!ChangesTree.SelectedItems!.Contains(node)) ChangesTree.SelectedItems.Add(node);
+        viewport?.Restore(ChangesTree, key =>
         {
-            ChangesTree.SelectedItems.Clear();
-            var nodes = AllNodes(Model?.Nodes ?? []).ToList();
-            foreach (var node in nodes.Where(n => selected.Contains((n.IsFile, n.Key))))
-                ChangesTree.SelectedItems.Add(node);
-
-            _viewportBeforeRefresh?.Restore(ChangesTree, key => nodes.FirstOrDefault(node => node.Key == key) is { } row
-                ? ChangesTree.TreeContainerFromItem(row) : null);
-        }
-        finally
-        {
-            ChangesTree.SetCurrentValue(TreeView.AutoScrollToSelectedItemProperty, _autoScrollBeforeRefresh);
-            _viewportBeforeRefresh = null;
-        }
+            if (rows.FirstOrDefault(row => row.Key == key) is not { } anchor) return null;
+            if (ChangesTree.ContainerFromItem(anchor) is null)
+            {
+                ChangesTree.ScrollIntoView(anchor);
+                ChangesTree.UpdateLayout();
+            }
+            return ChangesTree.ContainerFromItem(anchor);
+        });
     }
 
-    private static IEnumerable<ChangeNodeViewModel> AllNodes(IEnumerable<ChangeNodeViewModel> nodes) =>
-        nodes.SelectMany(n => new[] { n }.Concat(AllNodes(n.Children)));
-
     /// <summary>Selected tree rows.</summary>
-    private IReadOnlyList<ChangeNodeViewModel> Selected() => ChangesTree.SelectedItems.OfType<ChangeNodeViewModel>().ToList();
+    private IReadOnlyList<ChangeNodeViewModel> Selected() => ChangesTree.SelectedItems!.OfType<ChangeNodeViewModel>().ToList();
 
     /// <summary>Files under selected rows (all files for a section); if nothing is selected, use checked files.</summary>
     private IReadOnlyList<ChangeNodeViewModel> SelectedFiles(bool fallbackToChecked = true)
@@ -210,9 +214,19 @@ public partial class CommitPanelView : UserControl
         if (_host is not null && SelectedFiles() is { Count: > 0 } files) await _host.ShelveFilesAsync(files);
     }
 
+    private void Expand_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: ChangeNodeViewModel row }) row.IsExpanded = !row.IsExpanded;
+        e.Handled = true;
+    }
+
+    private void Expand_DoubleTapped(object? sender, TappedEventArgs e) => e.Handled = true;
+
     private void ChangesTree_DoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (ChangesTree.SelectedItem is ChangeNodeViewModel { IsFile: true } file) _host?.OpenWorkingDiff(file);
+        if (e.Source is not Control { DataContext: ChangeNodeViewModel row }) return;
+        if (row.IsFile) _host?.OpenWorkingDiff(row);
+        else row.IsExpanded = !row.IsExpanded;
     }
 
     private void ChangesMenu_Opening(object? sender, System.ComponentModel.CancelEventArgs e)

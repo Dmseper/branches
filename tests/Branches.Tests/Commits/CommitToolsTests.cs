@@ -98,7 +98,7 @@ public sealed class CommitToolsUiTests
         {
             var panel = window.FindControl<CommitPanelView>("CommitPanelView")!;
             var selector = panel.FindControl<PreviewWindowSelector>("WindowSelector")!;
-            var tree = panel.FindControl<TreeView>("ChangesTree")!;
+            var tree = panel.FindControl<ListBox>("ChangesTree")!;
             var position = selector.TranslatePoint(new Point(), panel)!.Value;
             var treePosition = tree.TranslatePoint(new Point(), panel)!.Value;
             Assert.True(selector.IsEffectivelyVisible);
@@ -135,7 +135,7 @@ public sealed class CommitToolsUiTests
         try
         {
             var panel = window.FindControl<CommitPanelView>("CommitPanelView")!;
-            var tree = panel.FindControl<TreeView>("ChangesTree")!;
+            var tree = panel.FindControl<ListBox>("ChangesTree")!;
             var menu = panel.FindControl<MenuItem>("DeleteUntrackedItem")!;
             var tracked = vm.CommitPanel.AllFiles.Single(f => !f.IsUntracked);
             var untracked = vm.CommitPanel.AllFiles.Single(f => f.IsUntracked);
@@ -146,7 +146,7 @@ public sealed class CommitToolsUiTests
             Invoke(panel, "ChangesMenu_Opening");
             Assert.True(menu.IsVisible);
             Assert.True(menu.IsEnabled);
-            tree.SelectedItems.Add(tracked);
+            tree.SelectedItems!.Add(tracked);
             Invoke(panel, "ChangesMenu_Opening");
             Assert.False(menu.IsVisible);
         }
@@ -167,7 +167,7 @@ public sealed class CommitToolsUiTests
             window = opened.Window;
             var vm = opened.Vm;
             var panel = window.FindControl<CommitPanelView>("CommitPanelView")!;
-            panel.FindControl<TreeView>("ChangesTree")!.SelectedItem = vm.CommitPanel.AllFiles.Single(f => f.Change!.Path == "new.txt");
+            panel.FindControl<ListBox>("ChangesTree")!.SelectedItem = vm.CommitPanel.AllFiles.Single(f => f.Change!.Path == "new.txt");
             Invoke(panel, "ChangesMenu_Opening");
             var item = panel.FindControl<MenuItem>("DeleteUntrackedItem")!;
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
@@ -208,7 +208,7 @@ public sealed class CommitToolsUiTests
             window = openedWindow;
             var panel = window.FindControl<CommitPanelView>("CommitPanelView")!;
             var selected = vm.CommitPanel.AllFiles.Single(f => f.Change!.Path == "[x].txt");
-            panel.FindControl<TreeView>("ChangesTree")!.SelectedItem = selected;
+            panel.FindControl<ListBox>("ChangesTree")!.SelectedItem = selected;
             window.OpenWorkingDiff(selected);
             var preview = Assert.Single(window.OwnedWindows.OfType<DiffWindow>());
             var diff = Assert.IsType<DiffViewModel>(preview.DataContext);
@@ -278,6 +278,72 @@ public sealed class CommitToolsUiTests
             Click(window.OwnedWindows.OfType<PushDialog>().Single().FindControl<Button>("PushButton")!);
             await Until(() => git.Calls.Any(c => c.StartsWith("push:")) && !push.IsVisible);
             Assert.DoesNotContain(git.Calls, c => c.StartsWith("commit:"));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task LargeChangesListUpdatesOnlyAffectedRowsAndKeepsViewportAndSelection()
+    {
+        var changes = Enumerable.Range(0, 700).Select(i => new WorkingChange($"item-{i}.txt", '.', 'M')).ToList();
+        changes.Add(new("untracked.txt", '?', '?'));
+        var (window, vm) = await Open(new FakeGitService { WorkingChangesFor = _ => changes.ToArray() }, FakeSettings());
+        try
+        {
+            var panel = vm.CommitPanel;
+            var list = window.FindControl<CommitPanelView>("CommitPanelView")!.FindControl<ListBox>("ChangesTree")!;
+            panel.Nodes[1].IsExpanded = false;
+            var file = panel.Rows[350];
+            var second = panel.Rows[351];
+            file.IsChecked = false;
+            panel.SetPartial(second, [1], 2, "patch");
+            list.SelectedItems!.Add(file);
+            list.SelectedItems.Add(second);
+            list.ScrollIntoView(file);
+            DesignSystemTests.Settle(window);
+            Assert.InRange(list.GetRealizedContainers().Count(), 1, 60);
+            double Position() => list.ContainerFromItem(file)!.TranslatePoint(default, list)!.Value.Y;
+            var y = Position();
+            var notifications = new List<System.Collections.Specialized.NotifyCollectionChangedAction>();
+            panel.Rows.CollectionChanged += (_, e) => notifications.Add(e.Action);
+            changes.Insert(0, new("added.txt", '.', 'M'));
+            await panel.RefreshAsync();
+            DesignSystemTests.Settle(window);
+
+            Assert.Equal(System.Collections.Specialized.NotifyCollectionChangedAction.Add, Assert.Single(notifications));
+            Assert.Same(file, panel.Rows[351]);
+            Assert.InRange(Position(), y - 1, y + 1);
+            Assert.False(panel.Nodes[1].IsExpanded);
+            Assert.DoesNotContain(panel.Rows, row => row.IsUntracked);
+            Assert.False(file.IsChecked);
+            Assert.Null(second.IsChecked);
+            Assert.Equal("patch", panel.PartialFingerprintOf(second));
+            Assert.Equal([file, second], list.SelectedItems.Cast<ChangeNodeViewModel>());
+
+            changes[350] = new(file.Change!.Path, '.', 'D');
+            await panel.RefreshAsync();
+            DesignSystemTests.Settle(window);
+            var updated = panel.Rows[351];
+            Assert.True(updated.IsDeleted);
+            Assert.False(updated.IsChecked);
+            Assert.Contains(updated, list.SelectedItems.Cast<ChangeNodeViewModel>());
+            Assert.Contains(second, list.SelectedItems.Cast<ChangeNodeViewModel>());
+            Assert.InRange(list.GetRealizedContainers().Count(), 1, 60);
+
+            var counts = new List<int>();
+            panel.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(panel.SelectedCount)) counts.Add(panel.SelectedCount);
+            };
+            window.ExcludeFromCommit(panel.AllFiles.ToList());
+            Assert.Equal(0, Assert.Single(counts));
+            Assert.False(panel.Nodes[0].IsChecked);
+            Assert.Null(panel.PartialOf(second));
+            list.SelectedItem = panel.Nodes[0];
+            list.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Space });
+            Assert.Equal([0, 701], counts);
+            Assert.True(panel.Nodes[0].IsChecked);
+            Assert.False(panel.Nodes[1].IsChecked);
         }
         finally { window.Close(); }
     }

@@ -6,7 +6,7 @@ using Branches.App.Localization;
 
 namespace Branches.App.ViewModels;
 
-public partial class BranchNodeViewModel : ObservableObject
+public partial class BranchNodeViewModel : ObservableObject, ITreeRow
 {
     public BranchNodeViewModel(string title, BranchInfo? branch = null, string key = "", IReadOnlyList<BranchInfo>? branches = null)
     {
@@ -24,6 +24,11 @@ public partial class BranchNodeViewModel : ObservableObject
 
     /// <summary>Same-named branches from all project repositories combined in this node; one branch in normal mode.</summary>
     public IReadOnlyList<BranchInfo> Branches { get; }
+
+    IReadOnlyList<ITreeRow> ITreeRow.Children => Children;
+    public ITreeRow? Parent { get; set; }
+    public int Depth => Parent is null ? 0 : Parent.Depth + 1;
+    public bool CanExpand => Children.Count > 0;
 
     public ObservableCollection<BranchNodeViewModel> Children { get; } = [];
     /// <summary>Root section (Favorites, Local Branches, Remote Branches).</summary>

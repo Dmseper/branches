@@ -173,7 +173,7 @@
   <Style Selector="Button.danger:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="BorderBrush" Value="{StaticResource DangerForegroundBrush}" />
   </Style>
-  <Style Selector="TreeView#BranchTree Viewbox.iconFrame">
+  <Style Selector="ListBox#BranchTree Viewbox.iconFrame:not(.expander)">
     <Setter Property="Margin" Value="{StaticResource GapRightIcon}" />
   </Style>
   <!-- Input fields -->

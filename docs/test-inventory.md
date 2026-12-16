@@ -44,7 +44,7 @@
 
 <!-- generated test inventory -->
 
-Срез на 2026-12-14. Методов — **1306**, файлов с тестами — **137**. Случаев в полном прогоне Linux — **2255**, из них Core — **1913**, UiAudit — **342**.
+Срез на 2026-12-16. Методов — **1308**, файлов с тестами — **137**. Случаев в полном прогоне Linux — **2257**, из них Core — **1915**, UiAudit — **342**.
 
 ### Branches
 
@@ -285,7 +285,7 @@
 
 ### Commits
 
-Методов — 125, случаев Core — 156, UiAudit — 1. [Папка с тестами](../tests/Branches.Tests/Commits)
+Методов — 126, случаев Core — 157, UiAudit — 1. [Папка с тестами](../tests/Branches.Tests/Commits)
 
 | Класс | Метод | Core | UiAudit | Пропуск |
 |---|---|---:|---:|---:|
@@ -390,6 +390,7 @@
 | CommitToolsUiTests | [DeleteMenu_ConfirmsAndRefreshesTheList_AndCancelKeepsTheFile](../tests/Branches.Tests/Commits/CommitToolsTests.cs#L157) | 1 | — | — |
 | CommitToolsUiTests | [DiscardMenu_ConfirmsBeforeRevertingOnlyTheSelectedFile](../tests/Branches.Tests/Commits/CommitToolsTests.cs#L192) | 1 | — | — |
 | CommitToolsUiTests | [PushFromCommit_WorksWithoutAMessageOrWorkingChanges](../tests/Branches.Tests/Commits/CommitToolsTests.cs#L239) | 1 | — | — |
+| CommitToolsUiTests | [LargeChangesListUpdatesOnlyAffectedRowsAndKeepsViewportAndSelection](../tests/Branches.Tests/Commits/CommitToolsTests.cs#L286) | 1 | — | — |
 | DeleteUntrackedIntegrationTests | [DeletesOnlyLiteralSelectedUntrackedFiles_AndProtectsTrackedStagedAndIgnoredFiles](../tests/Branches.Tests/Commits/CommitToolsTests.cs#L21) | 1 | — | — |
 | DeleteUntrackedIntegrationTests | [EmptySelection_DoesNotCleanOtherFiles](../tests/Branches.Tests/Commits/CommitToolsTests.cs#L47) | 1 | — | — |
 | WorkingChangesTests | [Status_ListsModifiedStagedRenamedAndUntrackedFiles](../tests/Branches.Tests/Commits/WorkingChangesTests.cs#L49) | 1 | — | — |
@@ -431,9 +432,9 @@
 | ContextMenuInteractionTests | [ChangesRefreshPreservesActionTargetsWithoutSelectingOtherFiles](../tests/Branches.Tests/Design/ContextMenuInteractionTests.cs#L241) | 3 | — | — |
 | ContextMenuInteractionTests | [ChangesMenuExcludesTheRightClickedFileFromTheCommit](../tests/Branches.Tests/Design/ContextMenuInteractionTests.cs#L282) | 1 | — | — |
 | DesignComponentTests | [ComponentsKeepGeometryContrastAndFocusAcrossAllVariants](../tests/Branches.Tests/Design/DesignComponentTests.cs#L23) | — | 48 | — |
-| DesignDangerTests | [ForcePushCallerShowsDangerWithoutEnterDefault](../tests/Branches.Tests/Design/DesignDangerTests.cs#L20) | 2 | — | — |
-| DesignDangerTests | [StashAndShelfDeleteCallersUseDangerConfirmation](../tests/Branches.Tests/Design/DesignDangerTests.cs#L46) | 2 | — | — |
-| DesignDangerTests | [ForcedUnmergedDeleteCallerCannotUseEnterDefault](../tests/Branches.Tests/Design/DesignDangerTests.cs#L64) | 1 | — | — |
+| DesignDangerTests | [ForcePushCallerShowsDangerWithoutEnterDefault](../tests/Branches.Tests/Design/DesignDangerTests.cs#L21) | 2 | — | — |
+| DesignDangerTests | [StashAndShelfDeleteCallersUseDangerConfirmation](../tests/Branches.Tests/Design/DesignDangerTests.cs#L47) | 2 | — | — |
+| DesignDangerTests | [ForcedUnmergedDeleteCallerCannotUseEnterDefault](../tests/Branches.Tests/Design/DesignDangerTests.cs#L65) | 1 | — | — |
 | DesignMenuTests | [RepositoryPickerMovesClickedProjectsToTheTopAndRemembersTheirOrder](../tests/Branches.Tests/Design/DesignMenuTests.cs#L27) | 1 | — | — |
 | DesignMenuTests | [RepositoryPickerPinsProjectsWithoutOpeningThemAndRestoresRecentOrderWhenUnpinned](../tests/Branches.Tests/Design/DesignMenuTests.cs#L105) | 1 | — | — |
 | DesignMenuTests | [RepositoryPickerUsesTheSameSurfaceAndRowGeometryAsContextMenus](../tests/Branches.Tests/Design/DesignMenuTests.cs#L204) | 10 | — | — |
@@ -634,7 +635,7 @@
 | WorkingEditorPasteTests | [PasteUsesTheWorkingFilesLineEndingAndCanBeUndone](../tests/Branches.Tests/DiffAndEditor/WorkingEditorPasteTests.cs#L29) | 4 | — | — |
 | WorkingEditorPasteTests | [PasteMenuUsesTheClickedPositionOrSelectionInAWorkingFile](../tests/Branches.Tests/DiffAndEditor/WorkingEditorPasteTests.cs#L100) | 2 | — | — |
 | WorkingEditorPasteTests | [PendingClipboardReadCannotPasteIntoAnotherWorkingFile](../tests/Branches.Tests/DiffAndEditor/WorkingEditorPasteTests.cs#L171) | 2 | — | — |
-| WorkingFileCrashRecoveryTests | [PlainFolderStagesDisplacedFileUnderApplicationData](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L10) | 1 | — | — |
+| WorkingFileCrashRecoveryTests | [PlainFolderStagesDisplacedFileUnderApplicationData](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L10) | 1 | — | 1 |
 | WorkingFileCrashRecoveryTests | [GitRepositoryKeepsTheDisplacedFileInItsAdministrativeDirectory](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L36) | 2 | — | — |
 | WorkingFileCrashRecoveryTests | [SaveDoesNotReuseAStageAfterItsOwnershipFileWasRemoved](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L65) | 1 | — | — |
 | WorkingFileCrashRecoveryTests | [ReopenReportsLateExternalWritesInAnAbandonedBackup](../tests/Branches.Tests/DiffAndEditor/WorkingFileCrashRecoveryTests.cs#L93) | 1 | — | — |
@@ -937,8 +938,8 @@
 | MergeTests | [ViewModel_SavesOnlyWhenAllConflictsAreResolved_AndReportsBack](../tests/Branches.Tests/MergeAndStash/MergeTests.cs#L506) | 1 | — | — |
 | MergeTests | [ViewModel_ManualEdit_StartsFromOurs_AndResetReturnsTheConflict](../tests/Branches.Tests/MergeAndStash/MergeTests.cs#L537) | 1 | — | — |
 | MergeTests | [ViewModel_Navigation_SkipsResolvedConflicts_AndWrapsAround](../tests/Branches.Tests/MergeAndStash/MergeTests.cs#L559) | 1 | — | — |
-| MergeTests | [ConflictBanner_MergeButton_OpensTheEditor_AndSavingRefreshesTheBanner](../tests/Branches.Tests/MergeAndStash/MergeTests.cs#L578) | 1 | — | — |
-| MergeTests | [ViewModel_DeletedOnTheirSide_OffersOnlyWholeFileChoice](../tests/Branches.Tests/MergeAndStash/MergeTests.cs#L612) | 1 | — | — |
+| MergeTests | [ConflictBanner_MergeButton_OpensTheEditor_AndSavingRefreshesTheBanner](../tests/Branches.Tests/MergeAndStash/MergeTests.cs#L586) | 1 | — | — |
+| MergeTests | [ViewModel_DeletedOnTheirSide_OffersOnlyWholeFileChoice](../tests/Branches.Tests/MergeAndStash/MergeTests.cs#L620) | 1 | — | — |
 | MergeWindowTests | [Opens_OnTheFirstConflict_AndF7_MovesToTheNextUnresolved](../tests/Branches.Tests/MergeAndStash/MergeWindowTests.cs#L61) | 1 | — | — |
 | MergeWindowTests | [Screenshot_MergeWindow](../tests/Branches.Tests/MergeAndStash/MergeWindowTests.cs#L87) | — | 1 | — |
 | StashDropConcurrencyTests | [AConcurrentPushFromALinkedWorktreeCannotChangeWhichStashIsDropped](../tests/Branches.Tests/MergeAndStash/StashDropConcurrencyTests.cs#L22) | 8 | — | — |
@@ -952,13 +953,13 @@
 | StashPanelTests | [SelectedRenameLeavesIndexAndStashIntact](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L52) | 1 | — | — |
 | StashPanelTests | [UntrackedStashShowsFileAndItsSavedContent](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L66) | 1 | — | — |
 | StashPanelTests | [StashAll_IsListed_FilesAreShown_AndPopRestoresThem](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L82) | 1 | — | — |
-| StashPanelTests | [StashSelectedFiles_FromTheCommitPanel_AndDrop](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L108) | 1 | — | — |
-| StashPanelTests | [AStashSelectedBeforeATerminalPush_RemainsTheActionTarget](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L132) | 4 | — | — |
-| StashPanelTests | [AStashRemovedByTheTerminal_DoesNotAffectTheRemainingStash](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L155) | 4 | — | — |
-| StashPanelTests | [Shelve_FromTheCommitPanel_ShowsTheShelf_AndUnshelveReturnsIt](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L182) | 1 | — | — |
-| StashPanelTests | [SmartCheckoutConflict_LeavesAnInspectableRecoveryShelf](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L207) | 2 | — | — |
-| StashPanelTests | [Panel_Screenshot](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L252) | — | 1 | — |
-| StashPanelTests | [ShelvingGroupsIdenticallyNamedFilesByRepositoryAndIgnoresSectionRows](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L279) | 1 | — | — |
+| StashPanelTests | [StashSelectedFiles_FromTheCommitPanel_AndDrop](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L112) | 1 | — | — |
+| StashPanelTests | [AStashSelectedBeforeATerminalPush_RemainsTheActionTarget](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L136) | 4 | — | — |
+| StashPanelTests | [AStashRemovedByTheTerminal_DoesNotAffectTheRemainingStash](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L159) | 4 | — | — |
+| StashPanelTests | [Shelve_FromTheCommitPanel_ShowsTheShelf_AndUnshelveReturnsIt](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L186) | 1 | — | — |
+| StashPanelTests | [SmartCheckoutConflict_LeavesAnInspectableRecoveryShelf](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L211) | 2 | — | — |
+| StashPanelTests | [Panel_Screenshot](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L256) | — | 1 | — |
+| StashPanelTests | [ShelvingGroupsIdenticallyNamedFilesByRepositoryAndIgnoresSectionRows](../tests/Branches.Tests/MergeAndStash/StashPanelTests.cs#L283) | 1 | — | — |
 | StashShelfTests | [Shelf_KeepsAnIgnoredFileInPlaceOfAParentDirectory](../tests/Branches.Tests/MergeAndStash/StashShelfTests.cs#L31) | 1 | — | — |
 | StashShelfTests | [Unshelve_RejectsObstructionsBeforeApplyingAnyPartOfTheSnapshot](../tests/Branches.Tests/MergeAndStash/StashShelfTests.cs#L51) | 2 | — | — |
 | StashShelfTests | [Stash_WithMessageAndUntracked_IsListed_AndPoppedBack](../tests/Branches.Tests/MergeAndStash/StashShelfTests.cs#L73) | 1 | — | — |
@@ -993,8 +994,8 @@
 
 | Класс | Метод | Core | UiAudit | Пропуск |
 |---|---|---:|---:|---:|
-| PerformanceTests | [GitCalls_OnLargeRepository](../tests/Branches.Tests/Performance/PerformanceTests.cs#L22) | 1 | — | 1 |
-| PerformanceTests | [ViewModel_OpensAndPagesThroughLargeLog](../tests/Branches.Tests/Performance/PerformanceTests.cs#L49) | 1 | — | 1 |
+| PerformanceTests | [GitCalls_OnLargeRepository](../tests/Branches.Tests/Performance/PerformanceTests.cs#L22) | 1 | — | — |
+| PerformanceTests | [ViewModel_OpensAndPagesThroughLargeLog](../tests/Branches.Tests/Performance/PerformanceTests.cs#L49) | 1 | — | — |
 
 ### Platform
 
@@ -1406,7 +1407,7 @@
 
 ### Workspace
 
-Методов — 60, случаев Core — 74, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Workspace)
+Методов — 61, случаев Core — 75, UiAudit — 0. [Папка с тестами](../tests/Branches.Tests/Workspace)
 
 | Класс | Метод | Core | UiAudit | Пропуск |
 |---|---|---:|---:|---:|
@@ -1423,6 +1424,7 @@
 | MainWindowUiTests | [RepositoryFlyout_ListsRepositoriesFromViewModel](../tests/Branches.Tests/Workspace/MainWindowUiTests.cs#L282) | 1 | — | — |
 | MainWindowUiTests | [DownBeforeSearchDelay_SelectsTheLatestMatchingBranch](../tests/Branches.Tests/Workspace/MainWindowUiTests.cs#L322) | 1 | — | — |
 | MainWindowUiTests | [Escape_InSearchBox_ClearsQuery](../tests/Branches.Tests/Workspace/MainWindowUiTests.cs#L337) | 1 | — | — |
+| MainWindowUiTests | [LargeBranchAndFileTreesRealizeOnlyTheViewportAndReachTheLastRow](../tests/Branches.Tests/Workspace/MainWindowUiTests.cs#L396) | 1 | — | — |
 | MainWindowViewModelTests | [Search_BurstRebuildsOnlyOnceForLatestQuery_AndClearCancelsPendingSearch](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L15) | 1 | — | — |
 | MainWindowViewModelTests | [Search_FiltersHierarchyAndKeepsMatchingBranch](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L44) | 1 | — | — |
 | MainWindowViewModelTests | [Search_ExpandsEveryGroupSoMatchesAreVisible](../tests/Branches.Tests/Workspace/MainWindowViewModelTests.cs#L57) | 1 | — | — |

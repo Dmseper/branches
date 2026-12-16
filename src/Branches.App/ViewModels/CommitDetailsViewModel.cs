@@ -31,7 +31,7 @@ public sealed partial class CommitDetailsViewModel : ObservableObject
         _logger = logger;
     }
 
-    public ObservableCollection<FileNodeViewModel> Files { get; } = [];
+    public BulkObservableCollection<FileNodeViewModel> Files { get; } = [];
     public ObservableCollection<string> ParentOptions { get; } = [];
 
     [ObservableProperty]
@@ -66,6 +66,8 @@ public sealed partial class CommitDetailsViewModel : ObservableObject
 
     [ObservableProperty]
     private FileNodeViewModel? selectedFile;
+
+    partial void OnSelectedFileChanging(FileNodeViewModel? value) => ITreeRow.Reveal(value);
 
     [ObservableProperty]
     private int selectedParentIndex;
@@ -106,6 +108,8 @@ public sealed partial class CommitDetailsViewModel : ObservableObject
     public bool ShowEmptyHint => Commit is null && !IsRange && Error is null && !IsLoading;
     public bool HasContainingText => ContainingText.Length > 0;
     public IReadOnlyList<RefLabel> Labels => _labels;
+    public IReadOnlyList<RefLabel> LabelChips => _labels.Count <= RefLabels.ChipLimit ? _labels : [];
+    public string? LabelText => _labels.Count > RefLabels.ChipLimit ? string.Join(" · ", _labels.Select(label => label.Text)) : null;
     public bool HasLabels => _labels.Count > 0;
 
     public string Subject => Commit?.Subject ?? "";
@@ -161,6 +165,8 @@ public sealed partial class CommitDetailsViewModel : ObservableObject
         IsRange = false;
         _labels = [];
         OnPropertyChanged(nameof(Labels));
+        OnPropertyChanged(nameof(LabelChips));
+        OnPropertyChanged(nameof(LabelText));
         OnPropertyChanged(nameof(HasLabels));
         Files.Clear();
         ParentOptions.Clear();
@@ -288,6 +294,8 @@ public sealed partial class CommitDetailsViewModel : ObservableObject
         if (labels is null) return;
         _labels = labels;
         OnPropertyChanged(nameof(Labels));
+        OnPropertyChanged(nameof(LabelChips));
+        OnPropertyChanged(nameof(LabelText));
         OnPropertyChanged(nameof(HasLabels));
     }
 
@@ -339,7 +347,7 @@ public sealed partial class CommitDetailsViewModel : ObservableObject
         Files.Clear();
         if (Commit is null && !IsRange) return;
         var repoName = _repositoryPath is null ? "" : new DirectoryInfo(_repositoryPath).Name;
-        foreach (var node in ChangedFilesTree.Build(_files, repoName, FlatFiles)) Files.Add(node);
+        Files.ReplaceAll(ChangedFilesTree.Build(_files, repoName, FlatFiles));
         SelectedFile = keepPath is null ? null : Flatten(Files).FirstOrDefault(n => n.File?.Path == keepPath);
     }
 

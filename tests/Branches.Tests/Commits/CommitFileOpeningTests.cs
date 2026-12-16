@@ -102,8 +102,8 @@ public sealed class CommitFileOpeningTests
             var log = window.CommitLogContent.FindControl<ListBox>("LogList")!;
             Click(window, log.GetVisualDescendants().OfType<ListBoxItem>().First());
             await Until(window, () => model.Details.HasFiles && !model.Details.IsLoading);
-            var tree = window.CommitDetailsContent.FindControl<TreeView>("FilesTree")!;
-            var file = tree.GetVisualDescendants().OfType<TreeViewItem>()
+            var tree = window.CommitDetailsContent.FindControl<ListBox>("FilesTree")!;
+            var file = tree.GetVisualDescendants().OfType<ListBoxItem>()
                 .Single(i => i.DataContext is FileNodeViewModel { IsFile: true });
             Click(window, file);
             if (gesture == "double-click") Click(window, file);

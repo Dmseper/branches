@@ -105,7 +105,7 @@ public sealed class ScreenshotTests
         var node = viewModel.BranchTree.SelectMany(n => n.Children).First(n => n.Branch?.Name == "RFS-1114");
         viewModel.SelectedBranch = node;
         Settle(window);
-        var item = window.GetVisualDescendants().OfType<TreeViewItem>().Single(i => ReferenceEquals(i.DataContext, node));
+        var item = window.GetVisualDescendants().OfType<ListBoxItem>().Single(i => ReferenceEquals(i.DataContext, node));
         item.Focus();
         // As the user would do: Enter on the selected branch.
         window.KeyPress(Avalonia.Input.Key.Enter, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Enter, null);

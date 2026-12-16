@@ -116,9 +116,9 @@ public sealed class QuestionHistoryTests : IDisposable
             Assert.Null(vm.Details.Error);
             var file = Assert.Single(Assert.Single(vm.Details.Files).Children);
             var details = window.FindControl<CommitDetailsView>("CommitDetailsContent")!;
-            var tree = details.FindControl<TreeView>("FilesTree")!;
-            await Until(window, () => tree.GetVisualDescendants().OfType<TreeViewItem>().Any(row => ReferenceEquals(row.DataContext, file)));
-            var fileRow = tree.GetVisualDescendants().OfType<TreeViewItem>().Single(row => ReferenceEquals(row.DataContext, file));
+            var tree = details.FindControl<ListBox>("FilesTree")!;
+            await Until(window, () => tree.GetVisualDescendants().OfType<ListBoxItem>().Any(row => ReferenceEquals(row.DataContext, file)));
+            var fileRow = tree.GetVisualDescendants().OfType<ListBoxItem>().Single(row => ReferenceEquals(row.DataContext, file));
             tree.SelectedItem = file;
             Assert.True(fileRow.Focus());
             window.KeyPress(Key.F4, RawInputModifiers.None, PhysicalKey.F4, null);

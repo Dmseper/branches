@@ -2,7 +2,7 @@
              xmlns:l="using:Branches.App.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Branches.App.ViewModels"
-             xmlns:views="using:Branches.App.Views"
+             xmlns:controls="using:Branches.App.Views.Controls" xmlns:views="using:Branches.App.Views"
              x:Class="Branches.App.Views.CommitDetailsView"
              x:DataType="vm:MainWindowViewModel">
   <DockPanel>
@@ -40,7 +40,7 @@
               <SelectableTextBlock Text="{Binding Details.ShortHash}" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontCaption}"
                                    Foreground="{StaticResource AccentTextBrush}" />
             </Border>
-            <ItemsControl ItemsSource="{Binding Details.Labels}" IsVisible="{Binding Details.HasLabels}">
+            <ItemsControl ItemsSource="{Binding Details.LabelChips}" IsVisible="{Binding Details.HasLabels}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
                   <WrapPanel />
@@ -56,6 +56,7 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </WrapPanel>
+          <SelectableTextBlock Text="{Binding Details.LabelText}" IsVisible="{Binding !!Details.LabelText}" TextWrapping="Wrap" />
           <SelectableTextBlock Text="{Binding Details.ContainingText}" IsVisible="{Binding Details.HasContainingText}"
                                Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" FontSize="{StaticResource FontSmall}" />
         </StackPanel>
@@ -91,17 +92,12 @@
         <ComboBox IsVisible="{Binding Details.IsMerge}" HorizontalAlignment="Stretch" Margin="{StaticResource ToolbarPadding}"
                   ItemsSource="{Binding Details.ParentOptions}"
                   SelectedIndex="{Binding Details.SelectedParentIndex, Mode=TwoWay}" />
-        <TreeView x:Name="FilesTree" ItemTemplate="{StaticResource ChangedFileTemplate}" Grid.Row="1" Background="Transparent" Margin="{StaticResource ToolbarPadding}"
+        <controls:TreeList Padding="0" x:Name="FilesTree" ItemTemplate="{StaticResource ChangedFileTemplate}" Grid.Row="1" Background="Transparent" Margin="{StaticResource ToolbarPadding}"
                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                  ItemsSource="{Binding Details.Files}"
+                  Roots="{Binding Details.Files}"
                   SelectedItem="{Binding Details.SelectedFile, Mode=TwoWay}"
                   DoubleTapped="FilesTree_DoubleTapped">
-          <TreeView.Styles>
-            <Style Selector="TreeViewItem" x:DataType="vm:FileNodeViewModel">
-              <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
-            </Style>
-          </TreeView.Styles>
-          <TreeView.ContextMenu>
+          <ListBox.ContextMenu>
             <ContextMenu x:Name="FilesMenu" Opening="FilesMenu_Opening">
               <MenuItem x:Name="ShowDiffItem" Header="{l:T main.showChanges}" InputGesture="F4" Click="ShowDiff_Click" />
               <MenuItem x:Name="OpenInIdeItem" Header="{l:T common.openIde}" Click="OpenInIde_Click" />
@@ -110,8 +106,8 @@
               <Separator />
               <MenuItem x:Name="CopyPathItem" Header="{l:T main.copyPath}" Click="CopyPath_Click" />
             </ContextMenu>
-          </TreeView.ContextMenu>
-        </TreeView>
+          </ListBox.ContextMenu>
+        </controls:TreeList>
       </Grid>
 
       <!-- Empty: no commit selected -->

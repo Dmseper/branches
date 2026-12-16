@@ -14,7 +14,9 @@
 
     <Border Grid.Row="1" Margin="{StaticResource GapTopGroup}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="{StaticResource BorderThin}" CornerRadius="{StaticResource RadiusSm}">
       <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <StackPanel x:Name="EntriesPanel" Margin="{StaticResource ToolbarPadding}" Spacing="{StaticResource GapActions}" />
+        <ItemsControl x:Name="EntriesPanel" Margin="{StaticResource ToolbarPadding}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        </ItemsControl>
       </ScrollViewer>
     </Border>
 

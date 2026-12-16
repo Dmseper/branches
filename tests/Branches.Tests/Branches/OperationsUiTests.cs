@@ -262,7 +262,7 @@ public sealed class DialogUiTests
         var filesColumn = window.FindControl<Grid>("FilesColumn")!;
         Assert.Equal(0, Grid.GetColumn(filesColumn));
         Assert.True(filesColumn.Bounds.Width > 600);
-        var tree = window.FindControl<TreeView>("FilesTree")!;
+        var tree = window.FindControl<ListBox>("FilesTree")!;
         Assert.Contains(tree.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "a.cs");
         var root = Assert.Single(viewModel.Files);
         root.IsExpanded = false;
@@ -351,7 +351,7 @@ public sealed class DialogUiTests
         var window = new CompareWindow(model) { Width = 640, Height = 360 };
         window.Show();
         Pump();
-        var tree = window.FindControl<TreeView>("FilesTree")!;
+        var tree = window.FindControl<ListBox>("FilesTree")!;
         var scroll = tree.GetVisualDescendants().OfType<ScrollViewer>().First();
         scroll.Offset = new Vector(0, scroll.Extent.Height);
         Pump();
@@ -476,7 +476,7 @@ public sealed class MainWindowOperationsUiTests
         var (window, viewModel, _) = await OpenAsync();
         SelectBranch(window, viewModel, "feature/one", BranchKind.Local);
         var menu = window.BranchTreeContent.FindControl<ContextMenu>("BranchMenu")!;
-        menu.Open(window.BranchTreeContent.FindControl<TreeView>("BranchTree")!);
+        menu.Open(window.BranchTreeContent.FindControl<ListBox>("BranchTree")!);
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         var header = Item(window, "CheckoutItem").GetVisualDescendants()

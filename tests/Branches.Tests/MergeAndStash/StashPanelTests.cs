@@ -94,7 +94,11 @@ public sealed class StashPanelTests : IDisposable
 
         panel.SelectedStash = item;
         for (var i = 0; i < 100 && panel.Files.Count == 0; i++) await Task.Delay(10);
-        Assert.Equal("file.txt", Assert.Single(panel.Files).FileName);
+        var selectedFile = Assert.Single(panel.Files);
+        Assert.Equal("file.txt", selectedFile.FileName);
+        await panel.RefreshAsync();
+        Assert.Same(item, panel.SelectedStash);
+        Assert.Same(selectedFile, Assert.Single(panel.Files));
         var diff = panel.CreateDiff(panel.Files[0])!;
         await diff.LoadAsync();
         Assert.Contains(diff.UnifiedRows, r => r.LineText == "changed");

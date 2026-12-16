@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:l="using:Branches.App.Localization"
-        xmlns:views="using:Branches.App.Views"
+        xmlns:controls="using:Branches.App.Views.Controls" xmlns:views="using:Branches.App.Views"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Branches.App.ViewModels"
         xmlns:models="using:Branches.App.Models"
@@ -70,16 +70,11 @@
             </ToggleButton>
             <views:PreviewWindowSelector x:Name="WindowSelector" Grid.Column="2" Margin="{StaticResource GapLeftSmall}" />
           </Grid>
-          <TreeView x:Name="FilesTree" ItemTemplate="{StaticResource ChangedFileTemplate}" Grid.Row="1" Background="Transparent" Margin="{StaticResource ToolbarPadding}"
+          <controls:TreeList Padding="0" x:Name="FilesTree" ItemTemplate="{StaticResource ChangedFileTemplate}" Grid.Row="1" Background="Transparent" Margin="{StaticResource ToolbarPadding}"
                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                    ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile, Mode=TwoWay}"
+                    Roots="{Binding Files}" SelectedItem="{Binding SelectedFile, Mode=TwoWay}"
                     DoubleTapped="FilesTree_DoubleTapped">
-            <TreeView.Styles>
-              <Style Selector="TreeViewItem" x:DataType="vm:FileNodeViewModel">
-                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
-              </Style>
-            </TreeView.Styles>
-          </TreeView>
+          </controls:TreeList>
         </Grid>
       </Grid>
 

@@ -164,7 +164,7 @@ public sealed class ProjectUiTests : IDisposable
             DesignSystemTests.Settle(window);
             var groups = Flatten(vm.BranchTree).Where(n => n.IsGroup).ToArray();
             Assert.Contains(groups, n => n.IsRepositoryGroup);
-            var tree = window.BranchTreeContent.FindControl<TreeView>("BranchTree")!;
+            var tree = window.BranchTreeContent.FindControl<ListBox>("BranchTree")!;
             var menu = window.BranchTreeContent.FindControl<ContextMenu>("BranchMenu")!;
             foreach (var group in groups)
             {
