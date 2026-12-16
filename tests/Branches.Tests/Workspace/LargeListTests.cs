@@ -126,4 +126,65 @@ public sealed class LargeListTests
             finally { window.Close(); }
         }
     }
+
+    [AvaloniaFact]
+    public void TabTraversesSettingsConflictsAndNoteActionsInOrder()
+    {
+        var names = Enumerable.Range(0, 700).Select(i => $"item{i}").ToArray();
+        var vm = new MainWindowViewModel(new FakeGitService(), new MemorySettingsService(new AppSettings()));
+        var settings = new SettingsWindow(new SettingsViewModel(vm.Editor, new EditorSettings(), null,
+            projectRepositories: names.Select(n => (n, n, false)).ToArray(), rescanProject: () => Task.CompletedTask));
+        Traverse(settings, settings.FindControl<ItemsControl>("RepositoryRows")!, 1);
+
+        var history = new QuestionHistoryViewModel();
+        foreach (var name in names) history.Add(new QuestionItem("repo", [], name), name == names[0]);
+        var notes = new QuestionsPanel { DataContext = history, IsWorkspace = true, IsVisible = true };
+        Traverse(new Window { Width = 600, Height = 600, Content = notes }, notes.FindControl<ItemsControl>("QuestionCards")!, 2);
+
+        var main = new MainWindow(vm);
+        vm.ActiveOperation = RepositoryOperation.Merge;
+        foreach (var name in names) vm.ConflictedFiles.Add(new ConflictFileItem(name, () => { }, () => { }, merge: () => { }));
+        Traverse(main, main.FindControl<ItemsControl>("ConflictRows")!, 3);
+
+        static void Traverse(Window window, ItemsControl rows, int count)
+        {
+            window.Show();
+            try
+            {
+                DesignSystemTests.Settle(window);
+                Control[] Stops(int i) => rows.ContainerFromIndex(i)?.GetVisualDescendants().OfType<Control>()
+                    .Where(c => c is Button or TextBox && c.IsEffectivelyVisible && c.IsEffectivelyEnabled && c.Focusable).ToArray() ?? [];
+                void Tab(bool back = false)
+                {
+                    var modifiers = back ? RawInputModifiers.Shift : RawInputModifiers.None;
+                    window.KeyPress(Key.Tab, modifiers, PhysicalKey.Tab, null);
+                    window.KeyRelease(Key.Tab, modifiers, PhysicalKey.Tab, null);
+                }
+                Assert.Equal(700, rows.ItemCount);
+                Assert.True(Stops(0)[0].Focus());
+                for (var i = 0; i < rows.ItemCount; i++)
+                {
+                    var stops = Stops(i);
+                    Assert.Equal(count, stops.Length);
+                    foreach (var stop in stops)
+                    {
+                        Assert.True(stop.IsFocused, $"{rows.Name} row {i}, {stop.GetType().Name}");
+                        Tab();
+                    }
+                }
+                Assert.False(rows.IsKeyboardFocusWithin);
+                Assert.InRange(rows.GetRealizedContainers().Count(), 1, 50);
+                Assert.True(Stops(699)[0].Focus());
+                for (var i = 698; i >= 680; i--)
+                {
+                    for (var j = count - 1; j >= 0; j--)
+                    {
+                        Tab(back: true);
+                        Assert.True(Stops(i)[j].IsFocused, $"{rows.Name} row {i}, action {j}");
+                    }
+                }
+            }
+            finally { window.Close(); }
+        }
+    }
 }

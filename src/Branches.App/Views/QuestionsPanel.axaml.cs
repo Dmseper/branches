@@ -36,6 +36,7 @@ public partial class QuestionsPanel : UserControl
     public QuestionsPanel()
     {
         InitializeComponent();
+        VirtualRowNavigation.Attach(QuestionCards);
         DataContext = new QuestionHistoryViewModel();
         IsVisible = false;
         AttachedToVisualTree += (_, _) => ObserveHistory(Questions);

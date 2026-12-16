@@ -139,7 +139,7 @@
         <TextBlock Text="{l:T settings.project}" Classes="title" />
         <TextBlock Text="{l:T settings.repositoriesFoundProjectFolder}" Classes="secondary small" TextWrapping="Wrap" />
         <ScrollViewer MaxHeight="{StaticResource EmbeddedListMaxHeight}" HorizontalScrollBarVisibility="Disabled">
-          <ItemsControl ItemsSource="{Binding ProjectRepositories}">
+          <ItemsControl x:Name="RepositoryRows" ItemsSource="{Binding ProjectRepositories}">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:ProjectRepositoryOption">

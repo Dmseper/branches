@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     internal MainWindow(MainWindowViewModel viewModel, Action<string> restartProcess, QuestionHistoryViewModel? questions = null)
     {
         InitializeComponent();
+        VirtualRowNavigation.Attach(ConflictRows);
         ExtendIntoTitleBar();
         _viewModel = viewModel;
         _restartProcess = restartProcess;

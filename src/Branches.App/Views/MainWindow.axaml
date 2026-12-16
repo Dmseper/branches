@@ -259,7 +259,7 @@
           <Button Content="{l:T common.abortOperation}" Click="AbortOperation_Click" IsEnabled="{Binding !IsBusy}" />
         </StackPanel>
         <ScrollViewer Grid.Row="1" Grid.ColumnSpan="3" Margin="{StaticResource GapTopActions}" MaxHeight="{StaticResource EmbeddedListMaxHeight}" HorizontalScrollBarVisibility="Disabled">
-          <ItemsControl ItemsSource="{Binding ConflictedFiles}">
+          <ItemsControl x:Name="ConflictRows" ItemsSource="{Binding ConflictedFiles}">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:ConflictFileItem">

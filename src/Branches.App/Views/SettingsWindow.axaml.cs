@@ -13,6 +13,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow(SettingsViewModel? viewModel)
     {
         InitializeComponent();
+        VirtualRowNavigation.Attach(RepositoryRows);
         CustomArgumentsBox.PlaceholderText = L.T("settings.argumentsExampleGoto");
         DataContext = viewModel;
     }
