@@ -1,3 +1,4 @@
+using Avalonia.Controls.Templates;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -12,6 +13,8 @@ namespace Branches.App.Views;
 /// </summary>
 public partial class ChoiceDialog : Window
 {
+    internal const int InlineLimit = 8;
+
     public ChoiceDialog() : this(L.T("dialog.choice"), L.T("dialog.whatDo"), [L.T("common.continue")]) { }
 
     public ChoiceDialog(string title, string message, IReadOnlyList<string> choices, string? details = null, string? cancelText = null,
@@ -32,15 +35,27 @@ public partial class ChoiceDialog : Window
         cancel.Click += (_, _) => Close(-1);
         ButtonsPanel.Children.Add(cancel);
         if (danger) Opened += (_, _) => cancel.Focus();
-        for (var i = choices.Count - 1; i >= 0; i--)
+        if (choices.Count > InlineLimit)
         {
-            var index = i;
-            var button = new Button { Content = choices[i], IsDefault = i == 0 && !danger };
-            if (i == 0) button.Classes.Add(danger ? "danger" : "primary");
-            button.Click += (_, _) => Close(index);
-            ButtonsPanel.Children.Add(button);
+            ChoiceScroll.IsVisible = true;
+            LongChoices.ItemTemplate = new FuncDataTemplate<int>((index, _) => CreateButton(index));
+            LongChoices.ItemsSource = Enumerable.Range(0, choices.Count).ToArray();
+        }
+        else
+        {
+            for (var i = choices.Count - 1; i >= 0; i--) ButtonsPanel.Children.Add(CreateButton(i));
         }
         KeyDown += OnKeyDown;
+
+        Button CreateButton(int index)
+        {
+            var button = new Button { Content = choices[index], IsDefault = index == 0 && !danger };
+            if (choices.Count > InlineLimit)
+                button.Content = new TextBlock { Text = choices[index], TextWrapping = TextWrapping.Wrap };
+            if (index == 0) button.Classes.Add(danger ? "danger" : "primary");
+            button.Click += (_, _) => Close(index);
+            return button;
+        }
     }
 
     /// <summary>Shows the dialog and returns the button index; closing the window cancels (-1) rather than choosing the first button.</summary>

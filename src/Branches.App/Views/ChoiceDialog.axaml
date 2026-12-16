@@ -3,10 +3,15 @@
         x:Class="Branches.App.Views.ChoiceDialog"
         Width="540" SizeToContent="Height" CanResize="False" CanMinimize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <Grid Margin="{DynamicResource DialogPadding}" RowDefinitions="Auto,Auto,Auto">
+  <Grid Margin="{DynamicResource DialogPadding}" RowDefinitions="Auto,Auto,Auto,Auto">
     <TextBlock x:Name="MessageText" TextWrapping="Wrap" MaxWidth="490" HorizontalAlignment="Left" />
     <TextBox x:Name="DetailsBox" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" IsVisible="False"
              MaxHeight="220" Margin="{StaticResource GapTopGroup}" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSmall}" />
-    <WrapPanel Classes="actions" x:Name="ButtonsPanel" Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource GapTopDialog}" />
+    <ScrollViewer x:Name="ChoiceScroll" Grid.Row="2" IsVisible="False" Margin="{StaticResource GapTopGroup}" MaxHeight="{StaticResource EmbeddedListMaxHeight}" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl x:Name="LongChoices">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      </ItemsControl>
+    </ScrollViewer>
+    <WrapPanel Classes="actions" x:Name="ButtonsPanel" Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource GapTopDialog}" />
   </Grid>
 </Window>

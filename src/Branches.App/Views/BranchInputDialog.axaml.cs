@@ -1,3 +1,4 @@
+using Avalonia.Controls.Templates;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -13,6 +14,7 @@ public sealed record BranchRepositoryOption(string Path, string Label, string De
 
 public partial class BranchInputDialog : Window
 {
+    private readonly HashSet<string> _excluded = new(StringComparer.Ordinal);
     private readonly Func<string, Task<string?>>? _validator;
 
     public BranchInputDialog() : this(L.T("branchDialog.branch"), L.T("branchDialog.branchName"), L.T("common.ready")) { }
@@ -26,18 +28,25 @@ public partial class BranchInputDialog : Window
         {
             // In a project, create the branch in every checked repository; all are checked by default.
             RepositoriesPanel.IsVisible = true;
-            foreach (var (path, label, detail) in repositories)
+            RepositoryChoices.ItemTemplate = new FuncDataTemplate<BranchRepositoryOption>((option, _) =>
             {
+                if (option is null) return null;
+                var (path, label, detail) = option;
                 var text = string.IsNullOrEmpty(detail) ? label : $"{label}  ·  {detail}";
                 var checkBox = new CheckBox
                 {
                     Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
-                    Tag = path,
-                    IsChecked = true
+                    IsChecked = !_excluded.Contains(path)
                 };
                 AutomationProperties.SetName(checkBox, text);
-                RepositoriesPanel.Children.Add(checkBox);
-            }
+                checkBox.IsCheckedChanged += (_, _) =>
+                {
+                    if (checkBox.IsChecked == true) _excluded.Remove(path);
+                    else _excluded.Add(path);
+                };
+                return checkBox;
+            });
+            RepositoryChoices.ItemsSource = repositories;
         }
         _validator = validator;
         Title = title;
@@ -79,7 +88,8 @@ public partial class BranchInputDialog : Window
         IReadOnlyList<string>? selected = null;
         if (RepositoriesPanel.IsVisible)
         {
-            selected = RepositoriesPanel.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (string)c.Tag!).ToList();
+            selected = RepositoryChoices.Items.OfType<BranchRepositoryOption>()
+                .Where(option => !_excluded.Contains(option.Path)).Select(option => option.Path).ToList();
             if (selected.Count == 0)
             {
                 ErrorText.Text = L.T("common.selectLeastOneRepository");

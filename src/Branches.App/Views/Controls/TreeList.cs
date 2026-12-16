@@ -36,7 +36,7 @@ public sealed class TreeList : ListBox
                 row.IsExpanded = !row.IsExpanded;
                 e.Handled = true;
             }
-        }, RoutingStrategies.Tunnel);
+        }, RoutingStrategies.Bubble);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)

@@ -242,13 +242,7 @@ public partial class TerminalPanel : UserControl
         if (_main?.SelectedRepository is { IsProject: true, Members.Count: > 0 } project)
         {
             menu.Items.Add(new Separator());
-            foreach (var member in project.Members)
-            {
-                var item = new MenuItem { Header = L.T("terminal.newTabIn", member.Name) };
-                ToolTip.SetTip(item, member.Path);
-                item.Click += (_, _) => terminal.NewTab(folder: member.Path).RequestFocus();
-                menu.Items.Add(item);
-            }
+            AddDirectories(menu, project.Members, path => terminal.NewTab(folder: path).RequestFocus());
         }
 
         menu.Items.Add(new Separator());
@@ -265,5 +259,31 @@ public partial class TerminalPanel : UserControl
             defaults.Items.Add(item);
         }
         menu.Items.Add(defaults);
+    }
+
+    internal void AddDirectories(MenuFlyout menu, IReadOnlyList<ProjectMember> members, Action<string> open)
+    {
+        if (members.Count > ChoiceDialog.InlineLimit)
+        {
+            var title = L.T("branchActions.chooseRepository");
+            var picker = new MenuItem { Header = title };
+            picker.Click += async (_, _) =>
+            {
+                if (TopLevel.GetTopLevel(this) is not Window owner) return;
+                var choices = members.Select(member => member.Path).ToArray();
+                var index = await new ChoiceDialog(title, title, choices).ChooseAsync(owner);
+                if (index >= 0) open(choices[index]);
+            };
+            menu.Items.Add(picker);
+            return;
+        }
+
+        foreach (var member in members)
+        {
+            var item = new MenuItem { Header = L.T("terminal.newTabIn", member.Name) };
+            ToolTip.SetTip(item, member.Path);
+            item.Click += (_, _) => open(member.Path);
+            menu.Items.Add(item);
+        }
     }
 }

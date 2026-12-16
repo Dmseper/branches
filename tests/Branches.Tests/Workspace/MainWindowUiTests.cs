@@ -415,14 +415,38 @@ public sealed class MainWindowUiTests
             DesignSystemTests.Settle(compare);
             var branches = window.BranchTreeContent.FindControl<ListBox>("BranchTree")!;
             var local = vm.BranchTree.Single(n => n.Key == "L");
-            local.IsExpanded = false;
-            Assert.True(branches.ItemCount < 700);
-            local.IsExpanded = true;
+            CheckToggle(window, branches, local);
+            var details = window.CommitDetailsContent.FindControl<ListBox>("FilesTree")!;
+            var filesTree = compare.FindControl<ListBox>("FilesTree")!;
+            CheckToggle(window, details, vm.Details.Files[0]);
+            comparison.FlatFiles = false;
+            DesignSystemTests.Settle(compare);
+            CheckToggle(compare, filesTree, comparison.Files[0]);
+            comparison.FlatFiles = true;
+            DesignSystemTests.Settle(compare);
             CheckViewport(window, branches);
-            CheckViewport(window, window.CommitDetailsContent.FindControl<ListBox>("FilesTree")!);
-            CheckViewport(compare, compare.FindControl<ListBox>("FilesTree")!);
+            CheckViewport(window, details);
+            CheckViewport(compare, filesTree);
         }
         finally { compare.Close(); window.Close(); }
+
+        static void CheckToggle(Window owner, ListBox list, ITreeRow group)
+        {
+            foreach (var expanded in new[] { false, true })
+            {
+                var header = list.ContainerFromItem(group)!.GetVisualDescendants().OfType<TextBlock>()
+                    .First(t => t.IsEffectivelyVisible && !string.IsNullOrEmpty(t.Text));
+                var point = header.TranslatePoint(new Point(3, 4), owner)!.Value;
+                for (var i = 0; i < 2; i++)
+                {
+                    owner.MouseDown(point, MouseButton.Left);
+                    owner.MouseUp(point, MouseButton.Left);
+                }
+                DesignSystemTests.Settle(owner);
+                Assert.Equal(expanded, group.IsExpanded);
+                Assert.Equal(expanded, list.ItemCount >= 700);
+            }
+        }
 
         static void CheckViewport(Window owner, ListBox list)
         {

@@ -1,3 +1,4 @@
+using Avalonia.VisualTree;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
@@ -58,7 +59,8 @@ public sealed class BranchRepositoryPickerTests
             }
 
             var dialog = Assert.Single(window.OwnedWindows.OfType<BranchInputDialog>());
-            var choices = dialog.FindControl<Panel>("RepositoriesPanel")!.Children.OfType<CheckBox>().ToArray();
+            DesignSystemTests.Settle(dialog);
+            var choices = dialog.FindControl<Panel>("RepositoriesPanel")!.GetVisualDescendants().OfType<CheckBox>().ToArray();
             Assert.Equal(2, choices.Length);
             Assert.All(choices, choice => Assert.True(choice.IsChecked));
             var labels = choices.Select(choice => choice.Content is TextBlock text ? text.Text : choice.Content?.ToString()).ToArray();
@@ -82,6 +84,71 @@ public sealed class BranchRepositoryPickerTests
                 window.Close();
             }
             TestGit.DeleteDirectory(project);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task LargeRepositoryPickersKeepSelectionAndReachLastDirectory()
+    {
+        var members = Enumerable.Range(0, 700).Select(i => new ProjectMember($"/project/{i}", $"repo{i}", 0)).ToList();
+        var terminal = new TerminalPanel();
+        var owner = new Window { Content = terminal };
+        owner.Show();
+        try
+        {
+            var options = members.Select(m => new BranchRepositoryOption(m.Path, m.Name, "")).ToArray();
+            var dialog = new BranchInputDialog("Branch", "Name", "Create", initialText: "test", repositories: options);
+            var result = dialog.ShowDialog<BranchInputResult?>(owner);
+            DesignSystemTests.Settle(dialog);
+            var rows = dialog.FindControl<ItemsControl>("RepositoryChoices")!;
+            var scroll = rows.GetVisualAncestors().OfType<ScrollViewer>().First();
+            Assert.InRange(rows.GetRealizedContainers().Count(), 1, 30);
+            Check(0).IsChecked = false;
+            scroll.ScrollToEnd();
+            DesignSystemTests.Settle(dialog);
+            Assert.True(Check(699).IsChecked);
+            scroll.ScrollToHome();
+            DesignSystemTests.Settle(dialog);
+            Assert.False(Check(0).IsChecked);
+            var accept = dialog.FindControl<Button>("AcceptButton")!;
+            Assert.True(accept.IsEffectivelyVisible);
+            accept.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(members.Skip(1).Select(m => m.Path), (await result)!.Value.RepositoryPaths);
+
+            var picker = new ChoiceDialog("Choose", "Project", [.. members.Select(m => m.Name), L.T("branchActions.allRepositories")]);
+            var choice = picker.ChooseAsync(owner);
+            ChooseLast(picker, 700);
+            Assert.Equal(700, await choice);
+
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                var menu = new MenuFlyout();
+                string? selected = null;
+                terminal.AddDirectories(menu, members, path => selected = path);
+                var item = Assert.IsType<MenuItem>(Assert.Single(menu.Items));
+                item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                ChooseLast(Assert.Single(owner.OwnedWindows.OfType<ChoiceDialog>()), 699);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(members[^1].Path, selected);
+            }
+
+            CheckBox Check(int index) => rows.ContainerFromIndex(index)!.GetVisualDescendants().OfType<CheckBox>().Single();
+        }
+        finally
+        {
+            foreach (var child in owner.OwnedWindows.ToArray()) child.Close();
+            owner.Close();
+        }
+
+        static void ChooseLast(ChoiceDialog picker, int index)
+        {
+            DesignSystemTests.Settle(picker);
+            var items = picker.FindControl<ItemsControl>("LongChoices")!;
+            Assert.InRange(items.GetRealizedContainers().Count(), 1, 30);
+            picker.FindControl<ScrollViewer>("ChoiceScroll")!.ScrollToEnd();
+            DesignSystemTests.Settle(picker);
+            items.ContainerFromIndex(index)!.GetVisualDescendants().OfType<Button>().Single()
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
     }
 
