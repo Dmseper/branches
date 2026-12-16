@@ -34,6 +34,7 @@ public partial class MultiPushDialog : Window
     {
         InitializeComponent();
         _entries = entries.Select(entry => new Row(entry)).ToList();
+        RepositoryTabNavigation.Attach(EntriesPanel, index => _entries[index].Enabled);
         EntriesPanel.ItemTemplate = new FuncDataTemplate<Row>((row, _) => row is null ? null : CreateEntry(row));
         EntriesPanel.ItemsSource = _entries;
         ForceBox.IsCheckedChanged += (_, _) => ForceWarning.IsVisible = ForceBox.IsChecked == true;

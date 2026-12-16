@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using Branches.App.Models;
 using Branches.App.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -39,7 +38,7 @@ public partial class MainWindowViewModel
     /// <summary>The window displays commits that force deletion would lose and asks for confirmation.</summary>
     public Func<UnmergedDeleteRequest, Task<bool>>? UnmergedDeletePrompt { get; set; }
 
-    public ObservableCollection<ConflictFileItem> ConflictedFiles { get; } = [];
+    public BulkObservableCollection<ConflictFileItem> ConflictedFiles { get; } = [];
 
     /// <summary>The window displays a three-way merge of a conflicted file.</summary>
     public Func<MergeViewModel, Task>? MergeEditor { get; set; }
@@ -559,11 +558,12 @@ public partial class MainWindowViewModel
         if (!IsCurrentSelection(repo, selection)) return;
         if (memberChanged || !files.SequenceEqual(ConflictedFiles.Select(f => f.Path)))
         {
-            ConflictedFiles.Clear();
             var label = IsMultiRepository ? member.Name : "";
-            foreach (var file in files)
-                ConflictedFiles.Add(new ConflictFileItem(file, () => OpenConflictInIde(member, file), () => MarkConflictResolved(member, file), label,
-                    () => OpenMergeEditor(member, file)));
+            var previous = memberChanged ? null : ConflictedFiles.ToDictionary(item => item.Path, StringComparer.Ordinal);
+            ConflictedFiles.SyncRange(files.Select(file =>
+                previous?.GetValueOrDefault(file) is { } row && row.Repository == label ? row :
+                    new ConflictFileItem(file, () => OpenConflictInIde(member, file), () => MarkConflictResolved(member, file), label,
+                        () => OpenMergeEditor(member, file))).ToList());
         }
         OnPropertyChanged(nameof(OperationHint));
         OnPropertyChanged(nameof(OperationTitle));

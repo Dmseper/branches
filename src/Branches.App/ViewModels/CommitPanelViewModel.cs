@@ -38,7 +38,7 @@ public sealed partial class ChangeNodeViewModel : ObservableObject
     public string RepositoryPath { get; }
     public bool IsFile => Change is not null;
     public bool HasSecondary => !string.IsNullOrEmpty(SecondaryText);
-    public ObservableCollection<ChangeNodeViewModel> Children { get; } = [];
+    public BulkObservableCollection<ChangeNodeViewModel> Children { get; } = [];
 
     /// <summary>Section or repository file count ("2 files"), in muted text after the name.</summary>
     [ObservableProperty]
@@ -130,7 +130,7 @@ public sealed partial class CommitPanelViewModel(IGitCommitReader git, Func<IRea
     private readonly Dictionary<string, CommitPartialSelection> _partial = new(StringComparer.Ordinal);
     private int _generation;
 
-    public ObservableCollection<ChangeNodeViewModel> Nodes { get; } = [];
+    public BulkObservableCollection<ChangeNodeViewModel> Nodes { get; } = [];
 
     public BulkObservableCollection<ChangeNodeViewModel> Rows { get; } = [];
 
@@ -250,7 +250,7 @@ public sealed partial class CommitPanelViewModel(IGitCommitReader git, Func<IRea
                 foreach (var child in node.Children) Append(child);
         }
         foreach (var root in Nodes) Append(root);
-        CommitChangeTree.Sync(Rows, visible);
+        Rows.SyncRange(visible);
     }
 
     // Resolve against the current tree in case a refresh replaced the menu's original targets.

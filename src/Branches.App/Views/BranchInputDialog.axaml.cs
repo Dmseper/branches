@@ -24,6 +24,7 @@ public partial class BranchInputDialog : Window
         string? placeholder = null)
     {
         InitializeComponent();
+        RepositoryTabNavigation.Attach(RepositoryChoices);
         if (repositories is { Count: > 1 })
         {
             // In a project, create the branch in every checked repository; all are checked by default.

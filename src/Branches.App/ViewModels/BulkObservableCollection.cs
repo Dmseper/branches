@@ -34,6 +34,20 @@ public sealed class BulkObservableCollection<T> : ObservableCollection<T>
         OnCollectionChanged(new NotifyCollectionChangedEventArgs(action, items.ToList(), index));
     }
 
+    /// <summary>Keep the unchanged ends and publish at most two range changes for the middle.</summary>
+    internal void SyncRange(IList<T> incoming)
+    {
+        var comparer = EqualityComparer<T>.Default;
+        var limit = Math.Min(Count, incoming.Count);
+        var start = 0;
+        while (start < limit && comparer.Equals(this[start], incoming[start])) start++;
+        var tail = 0;
+        while (tail < limit - start && comparer.Equals(this[Count - tail - 1], incoming[incoming.Count - tail - 1])) tail++;
+        RemoveRange(start, Count - start - tail);
+        var length = incoming.Count - start - tail;
+        if (length > 0) InsertRange(start, incoming.Skip(start).Take(length).ToArray());
+    }
+
     public void ReplaceAll(IReadOnlyList<T> items)
     {
         Items.Clear();

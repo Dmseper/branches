@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using Branches.App.Models;
 
 namespace Branches.App.ViewModels;
@@ -76,7 +75,7 @@ internal static class CommitChangeTree
     }
 
     // Keep group identity, expansion and bindings. Attach reused files only after the comparison.
-    internal static void Merge(ObservableCollection<ChangeNodeViewModel> current, IList<ChangeNodeViewModel> incoming,
+    internal static void Merge(BulkObservableCollection<ChangeNodeViewModel> current, IList<ChangeNodeViewModel> incoming,
         ChangeNodeViewModel? parent = null)
     {
         var groups = current.Where(n => !n.IsFile).ToDictionary(n => n.Key);
@@ -97,32 +96,12 @@ internal static class CommitChangeTree
             }
             Attach(next, parent);
         }
-        Sync(current, incoming);
+        current.SyncRange(incoming);
     }
 
     private static void Attach(ChangeNodeViewModel node, ChangeNodeViewModel? parent)
     {
         node.Parent = parent;
         foreach (var child in node.Children) Attach(child, node);
-    }
-
-    internal static void Sync(ObservableCollection<ChangeNodeViewModel> current, IList<ChangeNodeViewModel> incoming)
-    {
-        if (current.Count == 0 && current is BulkObservableCollection<ChangeNodeViewModel> rows)
-        {
-            rows.AddRange(incoming.ToList());
-            return;
-        }
-        var retained = incoming.ToHashSet();
-        for (var i = current.Count - 1; i >= 0; i--)
-            if (!retained.Contains(current[i])) current.RemoveAt(i);
-        var present = current.ToHashSet();
-        for (var i = 0; i < incoming.Count; i++)
-        {
-            var row = incoming[i];
-            if (i < current.Count && current[i] == row) continue;
-            if (present.Contains(row)) current.Move(current.IndexOf(row), i);
-            else current.Insert(i, row);
-        }
     }
 }

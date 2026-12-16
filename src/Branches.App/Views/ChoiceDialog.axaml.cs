@@ -21,6 +21,7 @@ public partial class ChoiceDialog : Window
         bool danger = false, bool wrapDetails = false)
     {
         InitializeComponent();
+        RepositoryTabNavigation.Attach(LongChoices);
         Title = title;
         MessageText.Text = message;
         if (!string.IsNullOrEmpty(details))
