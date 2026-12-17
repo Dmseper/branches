@@ -16,7 +16,7 @@ namespace Branches.App.Views;
 public partial class ProjectFilesView
 {
     internal Func<ProjectFileOperation, Task<bool>>? ApplyOperationAsync { get; set; }
-    private sealed record FileTransfer(string Root, ProjectFileEntry Entry, bool Cut);
+    private sealed record FileTransfer(string Root, ProjectFileEntry[] Entries, bool Cut);
     private FileTransfer? _transfer;
     private bool _running;
 
@@ -41,31 +41,67 @@ public partial class ProjectFilesView
     {
         _transfer = transfer;
         if (Model is not { } vm) return;
-        foreach (var row in vm.Rows)
-            row.IsCut = transfer is { Cut: true } && row.Entry == transfer.Entry;
+        var cut = transfer is { Cut: true } ? transfer.Entries.ToHashSet() : null;
+        foreach (var row in vm.Rows) row.IsCut = cut?.Contains(row.Entry) == true;
     }
 
     private static bool CanChange(ProjectFileEntry? entry) => entry is { RelativePath.Length: > 0, IsLink: false };
 
+    private ProjectFileEntry[] SelectedEntries() => MultiSelection.Ordered<ProjectFileNodeViewModel>(ProjectFilesList)
+        .Select(row => row.Entry).ToArray();
+
+    // Relative paths alone carry no WSL distribution or volume information.
+    internal static HashSet<string> RelativePaths(string root) => new(PathUtil.FileNameComparer(root));
+
+    internal static ProjectFileEntry[] TopEntries(string root, ProjectFileEntry[] entries)
+    {
+        var folders = RelativePaths(root);
+        foreach (var entry in entries)
+            if (entry.IsDirectory) folders.Add(entry.RelativePath);
+        return entries.Where(entry =>
+        {
+            for (var path = Parent(entry.RelativePath); path.Length > 0; path = Parent(path))
+                if (folders.Contains(path)) return false;
+            return true;
+        }).ToArray();
+    }
+
     private void FilesMenu_Opening(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (_running || Model is not { RootPath: { } root } vm) { e.Cancel = true; return; }
-        var entry = vm.SelectedRow?.Entry;
-        CutItem.IsEnabled = CopyItem.IsEnabled = RenameItem.IsEnabled = MoveItem.IsEnabled =
-            TrashItem.IsEnabled = CanChange(entry);
-        RelativePathItem.IsEnabled = entry is { RelativePath.Length: > 0 };
-        PasteItem.IsEnabled = _transfer?.Root == root;
+        var entries = SelectedEntries();
+        var single = entries.Length == 1;
+        var editable = entries.Length > 0 && TopEntries(root, entries).All(CanChange);
+        CutItem.IsEnabled = CopyItem.IsEnabled = MoveItem.IsEnabled = TrashItem.IsEnabled = editable;
+        RenameItem.IsEnabled = single && editable;
+        AnnotateItem.IsEnabled = OpenWindowItem.IsEnabled = single && vm.CanOpenSelectedFile;
+        RelativePathItem.IsEnabled = entries.Length > 0 && entries.All(e => e.RelativePath.Length > 0);
+        FolderItem.IsEnabled = entries.Length <= 1;
+        PasteItem.IsEnabled = _transfer?.Root == root && entries.Length <= 1;
         PasteItem.Header = _transfer is { } transfer && transfer.Root == root
-            ? $"{L.T("common.paste")} «{transfer.Entry.Name}»" : L.T("common.paste");
+            ? L.T("common.paste") + (transfer.Entries.Length == 1 ? $" «{transfer.Entries[0].Name}»" : $" ({transfer.Entries.Length})")
+            : L.T("common.paste");
     }
 
     internal bool HandleFileKey(KeyEventArgs e)
     {
         if (!ProjectFilesList.IsKeyboardFocusWithin) return false;
-        if (e.Key == Key.Escape && (_drag is not null || _transfer is not null))
+        if (e.Key == Key.A && OsPlatform.IsCommand(e.KeyModifiers) && Model is { } model)
+        {
+            ProjectFilesList.UnselectAll();
+            var first = model.Rows.Count > 0 && model.Rows[0].Entry.RelativePath.Length == 0 ? 1 : 0;
+            if (model.Rows.Count > first) ProjectFilesList.Selection.SelectRange(first, model.Rows.Count - 1);
+            return true;
+        }
+        var clearSelection = ProjectFilesList.Selection.Count > (Model?.IsSearch == true ? 1 : 0);
+        if (e.Key == Key.Escape && (_drag is not null || _transfer is not null || clearSelection))
         {
             if (_drag is not null) CancelDrag();
-            else SetTransfer(null);
+            else
+            {
+                SetTransfer(null);
+                ProjectFilesList.UnselectAll();
+            }
             return true;
         }
         var item = ProjectFilesList.ContextMenu!.Items.OfType<MenuItem>().FirstOrDefault(i => i.InputGesture?.Matches(e) == true);
@@ -82,17 +118,27 @@ public partial class ProjectFilesView
     {
         if (_running || Model is not { RootPath: { } root } vm || TopLevel.GetTopLevel(this) is not Window owner) return;
         var entry = vm.SelectedRow?.Entry;
+        var entries = SelectedEntries();
+        var sources = TopEntries(root, entries);
+        if (entries.Length > 1 && (item == RenameItem || item == FolderItem || item == PasteItem && drop is null)) return;
         var folder = destinationFolder ?? (entry is { IsDirectory: true, IsLink: false } ? entry.RelativePath : Parent(entry?.RelativePath ?? ""));
         _running = true;
         vm.Error = null;
+        var completed = 0;
+        var total = 0;
         try
         {
             if (item == CopyPathItem || item == RelativePathItem)
             {
                 SetTransfer(null);
-                var path = entry?.RelativePath ?? "";
-                if (owner.Clipboard is { } clipboard)
-                    await clipboard.SetTextAsync(item == CopyPathItem ? ProjectFilesService.FullPath(root, path) : path);
+                if (owner.Clipboard is not { } clipboard) return;
+                if (entries.Length == 0)
+                {
+                    if (item == CopyPathItem) await clipboard.SetTextAsync(ProjectFilesService.FullPath(root, ""));
+                    return;
+                }
+                var paths = entries.Select(e => item == CopyPathItem ? ProjectFilesService.FullPath(root, e.RelativePath) : e.RelativePath);
+                await clipboard.SetTextAsync(string.Join(Environment.NewLine, paths));
                 return;
             }
             if (item == FolderItem)
@@ -101,7 +147,8 @@ public partial class ProjectFilesView
                 return;
             }
 
-            ProjectFileOperation? operation;
+            ProjectFileOperation? operation = null;
+            List<ProjectFileOperation> batch = [];
             if (item == NewFileItem || item == NewFolderItem)
             {
                 var action = item == NewFolderItem ? ProjectFileAction.NewFolder : ProjectFileAction.NewFile;
@@ -110,12 +157,12 @@ public partial class ProjectFilesView
             else if (item == PasteItem)
             {
                 if ((drop ?? _transfer) is not { } transfer || transfer.Root != root) return;
-                operation = await TransferAsync(owner, root, folder, transfer.Entry, transfer.Cut);
+                batch = await PlanTransferAsync(owner, root, folder, transfer.Entries, transfer.Cut);
             }
-            else if (entry is null || !CanChange(entry)) return;
+            else if (entry is null || sources.Length == 0 || !sources.All(CanChange)) return;
             else if (item == CutItem || item == CopyItem)
             {
-                SetTransfer(new(root, entry, item == CutItem));
+                SetTransfer(new(root, sources, item == CutItem));
                 return;
             }
             else if (item == RenameItem)
@@ -129,56 +176,96 @@ public partial class ProjectFilesView
                 if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } selected) return;
                 var target = PathUtil.RelativeWithin(PathUtil.Normalize(root), PathUtil.Normalize(selected))
                     ?? throw new IOException(L.T("projectFiles.outside"));
-                operation = await TransferAsync(owner, root, target, entry, true);
+                batch = await PlanTransferAsync(owner, root, target, sources, true);
             }
             else if (item == TrashItem)
             {
-                var message = entry.IsDirectory ? L.T("projectFiles.confirmFolder", entry.RelativePath)
-                    : L.T("projectFiles.confirmFile", entry.RelativePath);
-                if (!await new ConfirmDialog(L.T("common.deleteButton"), message, L.T("projectFiles.trash"),
-                    danger: true).ShowDialog<bool>(owner)) return;
-                operation = new(root, ProjectFileAction.Trash, entry, null);
+                if (sources.Length > 1)
+                {
+                    var dialog = new ChoiceDialog(L.T("common.deleteButton"), L.T("projectFiles.trashMany", sources.Length),
+                        [L.T("projectFiles.trash")], string.Join(Environment.NewLine, sources.Select(e => e.RelativePath)), danger: true);
+                    if (await dialog.ChooseAsync(owner) != 0) return;
+                }
+                else
+                {
+                    var source = sources[0];
+                    var message = source.IsDirectory ? L.T("projectFiles.confirmFolder", source.RelativePath)
+                        : L.T("projectFiles.confirmFile", source.RelativePath);
+                    if (!await new ConfirmDialog(L.T("common.deleteButton"), message, L.T("projectFiles.trash"),
+                        danger: true).ShowDialog<bool>(owner)) return;
+                }
+                batch = sources.Select(source => new ProjectFileOperation(root, ProjectFileAction.Trash, source, null)).ToList();
             }
             else return;
 
-            if (operation is null || root != vm.RootPath || ApplyOperationAsync is null) return;
+            if (operation is not null) batch.Add(operation);
+            if (batch.Count == 0 || root != vm.RootPath || ApplyOperationAsync is null) return;
+            total = batch.Count;
             vm.IsApplying = true;
-            if (!await ApplyOperationAsync(operation) || root != vm.RootPath) return;
-            if (operation.Action is ProjectFileAction.Move or ProjectFileAction.Trash &&
-                _transfer is { } pending && operation.RelativeToSource(pending.Root, pending.Entry.RelativePath) is not null)
-                SetTransfer(null);
+            foreach (var edit in batch)
+            {
+                if (root != vm.RootPath) return;
+                if (!await ApplyOperationAsync(edit))
+                {
+                    if (completed > 0 && root == vm.RootPath) vm.Error = L.T("projectFiles.partial", completed, total);
+                    return;
+                }
+                if (root != vm.RootPath) return;
+                completed++;
+                if (edit.Action is ProjectFileAction.Move or ProjectFileAction.Trash &&
+                    _transfer is { } pending && pending.Entries.Any(e => edit.RelativeToSource(pending.Root, e.RelativePath) is not null))
+                    SetTransfer(null);
+            }
             ScrollToSelectedFile();
         }
         catch (Exception ex)
         {
-            if (root == vm.RootPath) vm.Error = ex.Message;
+            if (root == vm.RootPath)
+                vm.Error = completed == 0 ? ex.Message : L.T("projectFiles.partial", completed, total) + " " + ex.Message;
         }
         finally { vm.IsApplying = false; _running = false; }
     }
 
-    private static async Task<ProjectFileOperation?> TransferAsync(Window owner, string root, string folder,
-        ProjectFileEntry source, bool move)
+    // Resolve every collision before applying the first edit. The service rechecks at execution.
+    private static async Task<List<ProjectFileOperation>> PlanTransferAsync(Window owner, string root, string folder,
+        ProjectFileEntry[] sources, bool move)
     {
-        var destination = Child(folder, source.Name);
-        if (move && destination == source.RelativePath) return null;
         var action = move ? ProjectFileAction.Move : ProjectFileAction.Copy;
-        var operation = new ProjectFileOperation(root, action, source, destination);
-        if (await Task.Run(() => Path.Exists(ProjectFilesService.FullPath(root, destination))))
+        var reserved = RelativePaths(root);
+        var edits = new List<ProjectFileOperation>();
+        foreach (var source in sources)
         {
-            var extension = source.IsDirectory || Path.GetFileNameWithoutExtension(source.Name).Length == 0 ? "" : Path.GetExtension(source.Name);
-            var suggestion = source.Name[..^extension.Length] + " (2)" + extension;
-            operation = await AskNameAsync(owner, root, folder, action, source, suggestion);
+            var destination = Child(folder, source.Name);
+            if (move && reserved.Comparer.Equals(destination, source.RelativePath)) continue;
+            var edit = new ProjectFileOperation(root, action, source, destination);
+            if (reserved.Contains(destination) || await Task.Run(() => Path.Exists(ProjectFilesService.FullPath(root, destination))))
+            {
+                var extension = source.IsDirectory || Path.GetFileNameWithoutExtension(source.Name).Length == 0 ? "" : Path.GetExtension(source.Name);
+                var suggestion = source.Name[..^extension.Length] + " (2)" + extension;
+                edit = await AskNameAsync(owner, root, folder, action, source, suggestion, reserved);
+                if (edit is null) return [];
+            }
+            if (await Task.Run(edit.CheckDestination) is { } error) throw new IOException(error);
+            reserved.Add(edit.Destination!);
+            edits.Add(edit);
         }
-        if (!move || operation is null) return operation;
-
-        var title = source.IsDirectory ? L.T("projectFiles.moveFolder") : L.T("projectFiles.moveFile");
-        var message = L.T("projectFiles.movePaths", source.RelativePath, operation.Destination);
+        if (!move || edits.Count == 0) return edits;
+        if (edits.Count > 1)
+        {
+            var details = string.Join(Environment.NewLine, edits.Select(e => $"{e.Source!.RelativePath} → {e.Destination}"));
+            var dialog = new ChoiceDialog(L.T("projectFiles.move"), L.T("projectFiles.moveMany", edits.Count),
+                [L.T("projectFiles.move")], details);
+            return await dialog.ChooseAsync(owner) == 0 ? edits : [];
+        }
+        var single = edits[0];
+        var title = single.Source!.IsDirectory ? L.T("projectFiles.moveFolder") : L.T("projectFiles.moveFile");
+        var message = L.T("projectFiles.movePaths", single.Source.RelativePath, single.Destination);
         var confirm = new ConfirmDialog(title, message, L.T("projectFiles.move"), focusCancel: true);
-        return await confirm.ShowDialog<bool>(owner) ? operation : null;
+        return await confirm.ShowDialog<bool>(owner) ? edits : [];
     }
 
     private static async Task<ProjectFileOperation?> AskNameAsync(Window owner, string root, string folder,
-        ProjectFileAction action, ProjectFileEntry? source, string initial)
+        ProjectFileAction action, ProjectFileEntry? source, string initial, HashSet<string>? reserved = null)
     {
         var title = action switch
         {
@@ -194,6 +281,7 @@ public partial class ProjectFilesView
             validator: name => Task.Run(() =>
             {
                 if (!ValidName(name)) return L.T("projectFiles.invalidName");
+                if (reserved?.Contains(Child(folder, name)) == true) return L.T("projectFiles.exists", name);
                 try { return Build(name).CheckDestination(); }
                 catch (Exception ex) { return ex.Message; }
             }));

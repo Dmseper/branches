@@ -1,5 +1,9 @@
 {
   "questions": {
+    "moveNotes": "In Liste verschieben…",
+    "removeMany": "Ausgewählte Notizen löschen ({0})?",
+    "destination": "Zielliste auswählen",
+    "selected": "Ausgewählt: {0}",
     "title": "Notizen und Review",
     "newList": "Neue Liste",
     "addText": "Text hinzufügen",
@@ -47,6 +51,9 @@
     "repositoryOpened": "{0} geöffnet"
   },
   "projectFiles": {
+    "partial": "{0} von {1} Vorgängen abgeschlossen.",
+    "moveMany": "{0} Elemente verschieben?",
+    "trashMany": "{0} Elemente in den Papierkorb verschieben?",
     "move": "Verschieben",
     "moveFile": "Datei verschieben?",
     "moveFolder": "Ordner mit allen Inhalten verschieben?",

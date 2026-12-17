@@ -1,5 +1,9 @@
 {
   "questions": {
+    "moveNotes": "移至列表…",
+    "removeMany": "删除选中的 {0} 条笔记？",
+    "destination": "选择目标列表",
+    "selected": "已选择 {0} 项",
     "title": "笔记与评审",
     "newList": "新建列表",
     "addText": "添加文本",
@@ -47,6 +51,9 @@
     "repositoryOpened": "已打开 {0}"
   },
   "projectFiles": {
+    "partial": "已完成 {0} 项操作，共 {1} 项。",
+    "moveMany": "移动 {0} 个项目？",
+    "trashMany": "将 {0} 个项目移到回收站？",
     "move": "移动",
     "moveFile": "移动文件？",
     "moveFolder": "移动文件夹及其全部内容？",

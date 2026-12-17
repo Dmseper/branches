@@ -19,6 +19,7 @@ public partial class ProjectFilesView : UserControl
     private ProjectFilesViewModel? Model => DataContext as ProjectFilesViewModel;
     private ProjectFilesViewModel? _viewportSource;
     private ItemsViewport? _viewportBeforeRefresh;
+    private HashSet<ProjectFileNodeViewModel>? _selectionBeforeRefresh;
 
     public ProjectFilesView()
     {
@@ -48,6 +49,8 @@ public partial class ProjectFilesView : UserControl
 
     private void SaveViewport(object? sender, EventArgs e)
     {
+        _selectionBeforeRefresh = ProjectFilesList.Selection.Count > 1 && Model?.IsApplying != true
+            ? ProjectFilesList.SelectedItems!.OfType<ProjectFileNodeViewModel>().ToHashSet() : null;
         _viewportBeforeRefresh = ItemsViewport.Capture(ProjectFilesList, ProjectFilesList.GetVisualDescendants().OfType<ListBoxItem>(),
             item => (item.DataContext as ProjectFileNodeViewModel)?.Entry.RelativePath);
     }
@@ -56,6 +59,12 @@ public partial class ProjectFilesView : UserControl
     {
         var viewport = _viewportBeforeRefresh;
         _viewportBeforeRefresh = null;
+        if (_selectionBeforeRefresh is { } selected && Model is { } model)
+        {
+            _selectionBeforeRefresh = null;
+            ProjectFilesList.UnselectAll();
+            foreach (var row in model.Rows.Where(selected.Contains)) ProjectFilesList.SelectedItems!.Add(row);
+        }
         if (_transfer is { } transfer) SetTransfer(transfer.Root == Model?.RootPath ? transfer : null);
         viewport?.Restore(ProjectFilesList, FindAnchor);
     }
@@ -103,6 +112,7 @@ public partial class ProjectFilesView : UserControl
 
     private async void Files_DoubleTapped(object? sender, TappedEventArgs e)
     {
+        if (e.KeyModifiers != KeyModifiers.None) return;
         if (e.Source is not Avalonia.Visual source || source.GetSelfAndVisualAncestors().OfType<Button>().Any()) return;
         if (source.GetSelfAndVisualAncestors().OfType<ListBoxItem>().FirstOrDefault()?.DataContext is not ProjectFileNodeViewModel node) return;
         if (Model is { } vm) vm.SelectedRow = node;

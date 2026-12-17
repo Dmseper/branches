@@ -56,7 +56,7 @@
       <TextBox.InnerRightContent><controls:SearchClearButton Target="{Binding #FilesSearchBox}" /></TextBox.InnerRightContent>
     </TextBox>
     <Grid Grid.Row="2">
-      <ListBox x:Name="ProjectFilesList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" AutoScrollToSelectedItem="False"
+      <ListBox x:Name="ProjectFilesList" SelectionMode="Multiple" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" AutoScrollToSelectedItem="False"
                Background="Transparent" Padding="0" Focusable="True" DoubleTapped="Files_DoubleTapped" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.ContextMenu>
           <ContextMenu Opening="FilesMenu_Opening">
@@ -74,8 +74,8 @@
             <MenuItem x:Name="RelativePathItem" Header="{l:T projectFiles.relativePath}" Click="FileAction_Click" />
             <MenuItem x:Name="FolderItem" Header="{l:T projectFiles.openFolder}" Click="FileAction_Click" />
             <Separator />
-            <MenuItem Header="{l:T fileView.blameShow}" Click="Annotate_Click" IsEnabled="{Binding CanOpenSelectedFile}" />
-            <MenuItem Header="{l:T projectFiles.openNewWindow}" Click="OpenInNewWindow_Click" IsEnabled="{Binding CanOpenSelectedFile}" />
+            <MenuItem x:Name="AnnotateItem" Header="{l:T fileView.blameShow}" Click="Annotate_Click" />
+            <MenuItem x:Name="OpenWindowItem" Header="{l:T projectFiles.openNewWindow}" Click="OpenInNewWindow_Click" />
           </ContextMenu>
         </ListBox.ContextMenu>
         <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>

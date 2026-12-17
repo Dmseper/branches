@@ -39,6 +39,8 @@ public partial class MainWindow : Window
         MainQuestions.Questions = _filePreviews.Questions;
         QuestionsEditor.Questions = _filePreviews.Questions;
         QuestionsNavigation.DataContext = _filePreviews.Questions;
+        MultiSelection.Attach(QuestionLists, () => string.Join(Environment.NewLine,
+            MultiSelection.Ordered<QuestionListViewModel>(QuestionLists).Select(list => list.ToMarkdown())), "common.copy");
         QuestionLists.AddHandler(KeyDownEvent, OnQuestionRowKeyDown, RoutingStrategies.Tunnel);
         MainQuestions.PropertyChanged += (_, e) =>
         {
@@ -242,7 +244,7 @@ public partial class MainWindow : Window
 
     private void QuestionSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (sender is ListBox { SelectedItem: QuestionListViewModel list })
+        if (sender is ListBox { Selection.Count: 1, SelectedItem: QuestionListViewModel list })
             _filePreviews.Questions.Current = list;
     }
 

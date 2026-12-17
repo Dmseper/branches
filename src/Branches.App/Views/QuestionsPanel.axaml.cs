@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -32,11 +33,19 @@ public partial class QuestionsPanel : UserControl
 
     private QuestionHistoryViewModel? _observedHistory;
     private Flyout? _listOptions;
+    private readonly HashSet<QuestionItem> _observedCards = [];
 
     public QuestionsPanel()
     {
         InitializeComponent();
         VirtualRowNavigation.Attach(QuestionCards);
+        MultiSelection.Attach(QuestionCards, () => Questions.Current is { } list ? Markdown(list) : "", "questions.copyMarkdown", menu: false);
+        QuestionCards.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Delete || e.KeyModifiers != KeyModifiers.None || e.Source is TextBox || !DeleteNotes.IsVisible) return;
+            e.Handled = true;
+            DeleteNotes_Click(this, e);
+        };
         DataContext = new QuestionHistoryViewModel();
         IsVisible = false;
         AttachedToVisualTree += (_, _) => ObserveHistory(Questions);
@@ -112,11 +121,14 @@ public partial class QuestionsPanel : UserControl
         if (_observedHistory is not null) _observedHistory.PropertyChanged -= HistoryChanged;
         _observedHistory = history;
         if (history is not null) history.PropertyChanged += HistoryChanged;
+        ObserveSelection();
     }
 
     private void HistoryChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(QuestionHistoryViewModel.HasVisibleLists)) UpdateSelectionActions();
         if (e.PropertyName != nameof(QuestionHistoryViewModel.Current)) return;
+        QuestionCards.UnselectAll();
         QuestionScroll.ScrollToHome();
         _listOptions?.Hide();
         ShowStatus(null);
@@ -189,6 +201,54 @@ public partial class QuestionsPanel : UserControl
         }
     }
 
+    private QuestionItem[] SelectedNotes() => MultiSelection.Ordered<QuestionItem>(QuestionCards).ToArray();
+
+    private string Markdown(QuestionListViewModel list) =>
+        list.ToMarkdown(QuestionCards.Selection.Count == 0 ? null : SelectedNotes());
+
+    private void CardsChanged(object? sender, SelectionChangedEventArgs e) => ObserveSelection();
+
+    private void ObserveSelection()
+    {
+        foreach (var item in _observedCards) item.PropertyChanged -= CardEdited;
+        _observedCards.Clear();
+        if (_observedHistory is null) return;
+        foreach (var item in QuestionCards.SelectedItems!.OfType<QuestionItem>())
+            if (_observedCards.Add(item)) item.PropertyChanged += CardEdited;
+        UpdateSelectionActions();
+    }
+
+    private void CardEdited(object? sender, PropertyChangedEventArgs e) => UpdateSelectionActions();
+
+    private void UpdateSelectionActions()
+    {
+        var count = QuestionCards.Selection.Count;
+        SelectionCount.IsVisible = count > 0;
+        SelectionCount.Text = L.T("questions.selected", count);
+        DeleteNotes.IsVisible = count > 0 && _observedHistory?.Current is { IsArchived: false, IsDraft: false };
+        MoveNotes.IsVisible = DeleteNotes.IsVisible && Questions.Lists.Count > 1 && _observedCards.All(item => !item.IsBlank);
+    }
+
+    private async void MoveNotes_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Questions.Current is not { } source || TopLevel.GetTopLevel(this) is not Window owner) return;
+        var selected = SelectedNotes();
+        var targets = Questions.Lists.Where(list => list != source && !list.IsDraft).ToArray();
+        var choice = await new ChoiceDialog(L.T("questions.moveNotes"), L.T("questions.destination"),
+            targets.Select(list => list.PickerLabel).ToArray()).ChooseAsync(owner);
+        if (choice < 0 || source != Questions.Current || !Questions.Lists.Contains(targets[choice])) return;
+        if (!source.Transfer(selected, targets[choice])) ShowStatus(L.T("questions.historySaveFailed"), error: true);
+    }
+
+    private async void DeleteNotes_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Questions.Current is not { } source || TopLevel.GetTopLevel(this) is not Window owner) return;
+        var selected = SelectedNotes();
+        if (selected.Length == 0 || !await new ConfirmDialog(L.T("common.deleteButton"),
+            L.T("questions.removeMany", selected.Length), L.T("common.deleteButton"), danger: true).ShowDialog<bool>(owner)) return;
+        if (source == Questions.Current && !source.Transfer(selected, null)) ShowStatus(L.T("questions.historySaveFailed"), error: true);
+    }
+
     private void Remove_Click(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: QuestionItem item }) return;
@@ -205,7 +265,7 @@ public partial class QuestionsPanel : UserControl
         try
         {
             var clipboard = TopLevel.GetTopLevel(this)?.Clipboard ?? throw new InvalidOperationException();
-            await clipboard.SetTextAsync(list.ToMarkdown());
+            await clipboard.SetTextAsync(Markdown(list));
             if (ReferenceEquals(list, Questions.Current)) ShowStatus(L.T("questions.copied"));
         }
         catch (Exception ex)
@@ -218,7 +278,7 @@ public partial class QuestionsPanel : UserControl
     private async void Save_Click(object? sender, RoutedEventArgs e)
     {
         if (IsExporting || Questions.Current is not { HasItems: true } list) return;
-        var markdown = list.ToMarkdown();
+        var markdown = Markdown(list);
         SetValue(IsExportingProperty, true);
         ShowStatus(null);
         try

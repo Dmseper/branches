@@ -33,7 +33,15 @@ public partial class StashPanelView : UserControl
 
     private IStashPanelHost? _host;
 
-    public StashPanelView() => InitializeComponent();
+    public StashPanelView()
+    {
+        InitializeComponent();
+        foreach (var list in new[] { StashList, ShelfList })
+            MultiSelection.Attach(list, () => string.Join(Environment.NewLine,
+                MultiSelection.Ordered<StashItemViewModel>(list).Select(row => row.Title)), "common.copy");
+        MultiSelection.Attach(FilesList, () => string.Join(Environment.NewLine,
+            MultiSelection.Ordered<StashFileViewModel>(FilesList).Select(row => row.File.Path)));
+    }
 
     public void Attach(IStashPanelHost host) => _host = host;
 
@@ -60,26 +68,28 @@ public partial class StashPanelView : UserControl
 
     private async Task WithStash(Func<StashItemViewModel, Task> action)
     {
-        if (_host is not null && Model?.SelectedStash is { } item) await action(item);
+        if (_host is not null && StashList.Selection.Count == 1 && Model?.SelectedStash is { } item) await action(item);
     }
 
     private async Task WithShelf(Func<StashItemViewModel, Task> action)
     {
-        if (_host is not null && Model?.SelectedShelf is { } item) await action(item);
+        if (_host is not null && ShelfList.Selection.Count == 1 && Model?.SelectedShelf is { } item) await action(item);
     }
 
     private void StashMenu_Opening(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (Model?.SelectedStash is null) e.Cancel = true;
+        foreach (var item in new[] { ApplyItem, PopItem, ApplyIndexItem, BranchItem, DropItem }) item.IsEnabled = StashList.Selection.Count == 1;
     }
 
     private void ShelfMenu_Opening(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (Model?.SelectedShelf is null) e.Cancel = true;
+        foreach (var item in new[] { UnshelveItem, UnshelveKeepItem, DeleteShelfItem }) item.IsEnabled = ShelfList.Selection.Count == 1;
     }
 
     private void FilesList_DoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (FilesList.SelectedItem is StashFileViewModel file) _host?.OpenStashDiff(file);
+        if (e.KeyModifiers == KeyModifiers.None && FilesList.SelectedItem is StashFileViewModel file) _host?.OpenStashDiff(file);
     }
 }

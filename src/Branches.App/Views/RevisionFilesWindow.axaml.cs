@@ -18,6 +18,7 @@ public partial class RevisionFilesWindow : Window
     public RevisionFilesWindow(string title, string subtitle, IReadOnlyList<string> files, Func<string, FileViewViewModel?> createView, FilePreviewWindows? filePreviews = null)
     {
         InitializeComponent();
+        MultiSelection.Attach(FilesList, () => string.Join(Environment.NewLine, MultiSelection.Ordered<string>(FilesList).Select(r => r)));
         _filePreviews = filePreviews ?? new FilePreviewWindows(this, new Branches.App.Models.FileViewingSettings());
         WindowSelector.DataContext = _filePreviews.Preferences;
         _files = files;
@@ -46,7 +47,7 @@ public partial class RevisionFilesWindow : Window
     {
         switch (e.Key)
         {
-            case Key.Escape:
+            case Key.Escape when !FilesList.IsKeyboardFocusWithin || FilesList.Selection.Count == 0:
                 Close();
                 e.Handled = true;
                 break;
@@ -62,11 +63,14 @@ public partial class RevisionFilesWindow : Window
         }
     }
 
-    private void FilesList_DoubleTapped(object? sender, TappedEventArgs e) => OpenSelected();
+    private void FilesList_DoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (e.KeyModifiers == KeyModifiers.None) OpenSelected();
+    }
 
     private void OpenSelected()
     {
-        if (FilesList.SelectedItem is not string path) return;
+        if (FilesList.Selection.Count != 1 || FilesList.SelectedItem is not string path) return;
         try
         {
             if (_createView(path) is { } view) _filePreviews.OpenFile(view);

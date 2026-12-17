@@ -16,6 +16,7 @@ public partial class CompareWindow : Window
     public CompareWindow(CompareViewModel? viewModel, FilePreviewWindows? filePreviews = null)
     {
         InitializeComponent();
+        MultiSelection.Attach(FilesTree, () => MultiSelection.Paths(FilesTree));
         _filePreviews = filePreviews ?? new FilePreviewWindows(this, new Branches.App.Models.FileViewingSettings());
         WindowSelector.DataContext = _filePreviews.Preferences;
         if (viewModel is null) return;
@@ -37,19 +38,22 @@ public partial class CompareWindow : Window
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (e.Key == Key.Escape && !(FilesTree.IsKeyboardFocusWithin && FilesTree.Selection.Count > 0))
         {
             Close();
             e.Handled = true;
         }
-        else if ((e.Key == Key.F4 || e.Key == Key.Enter) && FilesTree.IsKeyboardFocusWithin)
+        else if ((e.Key == Key.F4 || e.Key == Key.Enter) && FilesTree.IsKeyboardFocusWithin && FilesTree.Selection.Count == 1)
         {
             OpenDiff(_viewModel?.SelectedFile);
             e.Handled = true;
         }
     }
 
-    private void FilesTree_DoubleTapped(object? sender, TappedEventArgs e) => OpenDiff(_viewModel?.SelectedFile);
+    private void FilesTree_DoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (e.KeyModifiers == KeyModifiers.None) OpenDiff(_viewModel?.SelectedFile);
+    }
 
     private void OpenDiff(FileNodeViewModel? node)
     {

@@ -50,6 +50,7 @@ public partial class CommitPanelView : UserControl
     public CommitPanelView()
     {
         InitializeComponent();
+        MultiSelection.Attach(ChangesTree);
         DataContextChanged += (_, _) => TrackSelectionSource();
         TrackSelectionSource();
         MessageBox.AddHandler(KeyDownEvent, (_, e) =>
@@ -224,7 +225,7 @@ public partial class CommitPanelView : UserControl
 
     private void ChangesTree_DoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (e.Source is not Control { DataContext: ChangeNodeViewModel row }) return;
+        if (e.KeyModifiers != KeyModifiers.None || e.Source is not Control { DataContext: ChangeNodeViewModel row }) return;
         if (row.IsFile) _host?.OpenWorkingDiff(row);
         else row.IsExpanded = !row.IsExpanded;
     }

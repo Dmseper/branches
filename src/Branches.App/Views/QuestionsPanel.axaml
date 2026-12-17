@@ -134,11 +134,19 @@
         <TextBlock IsVisible="{Binding !Current.HasItems}" Text="{l:T questions.emptyList}"
                    TextWrapping="Wrap" Foreground="{StaticResource SecondaryTextBrush}" />
         <ScrollViewer x:Name="QuestionScroll" IsVisible="{Binding Current.HasItems}" HorizontalScrollBarVisibility="Disabled">
-          <ItemsControl x:Name="QuestionCards" ItemsSource="{Binding Current.Items}">
-            <ItemsControl.ItemsPanel>
+          <ListBox x:Name="QuestionCards" ItemsSource="{Binding Current.Items}" Background="Transparent" Padding="0"
+                   AutoScrollToSelectedItem="False" SelectionChanged="CardsChanged">
+            <ListBox.Template>
+              <ControlTemplate><ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" /></ControlTemplate>
+            </ListBox.Template>
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem"><Setter Property="Padding" Value="0" /></Style>
+              <Style Selector="ListBoxItem:selected Border.card"><Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" /></Style>
+            </ListBox.Styles>
+            <ListBox.ItemsPanel>
               <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:QuestionItem">
                 <Border Classes="card" Padding="{StaticResource InsetActions}" Margin="{StaticResource GapBottomActions}">
                   <StackPanel Spacing="{StaticResource GapSmall}">
@@ -181,8 +189,8 @@
                   </StackPanel>
                 </Border>
               </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+            </ListBox.ItemTemplate>
+          </ListBox>
         </ScrollViewer>
       </Panel>
 
@@ -197,6 +205,9 @@
               </MultiBinding>
             </Button.IsVisible>
           </Button>
+          <TextBlock x:Name="SelectionCount" VerticalAlignment="Center" IsVisible="False" />
+          <Button x:Name="MoveNotes" Classes="flat" IsVisible="False" Click="MoveNotes_Click" Content="{l:T questions.moveNotes}" />
+          <Button x:Name="DeleteNotes" Classes="flat" IsVisible="False" Click="DeleteNotes_Click" Content="{l:T common.deleteEllipsis}" />
           <Button x:Name="CopyMarkdownButton" IsVisible="{Binding HasCurrent}" Classes="flat" Click="Copy_Click"
                   IsEnabled="{Binding Current.HasItems}" Content="{l:T questions.copyMarkdown}" />
           <Button x:Name="SaveMarkdownButton" IsVisible="{Binding HasCurrent}" Classes="flat" Click="Save_Click"

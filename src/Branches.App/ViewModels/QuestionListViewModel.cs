@@ -211,15 +211,58 @@ public sealed partial class QuestionListViewModel : ObservableObject
         return true;
     }
 
-    private QuestionListRecord Snapshot(bool archived, DateTimeOffset updated) => new(Id, Name, CreatedAt, updated,
-        _items.Where(item => !item.IsBlank).Select(item => new QuestionRecord(item.Repository, item.Locations, item.Excerpt, item.Question)).ToArray(), archived, ProjectPath, ProjectPath is null ? null : ProjectName);
+    private QuestionListRecord Snapshot(bool archived, DateTimeOffset updated, IEnumerable<QuestionItem>? items = null) =>
+        new(Id, Name, CreatedAt, updated, (items ?? _items).Where(item => !item.IsBlank)
+            .Select(item => new QuestionRecord(item.Repository, item.Locations, item.Excerpt, item.Question)).ToArray(),
+            archived, ProjectPath, ProjectPath is null ? null : ProjectName);
 
-    internal string ToMarkdown()
+    // Publish the snapshots before changing either observable collection.
+    internal bool Transfer(IReadOnlyList<QuestionItem> selected, QuestionListViewModel? destination)
+    {
+        if (IsArchived || IsDraft || selected.Count == 0 || destination == this ||
+            destination is not null && (destination._store != _store || destination.IsArchived ||
+                destination.IsDraft || selected.Any(item => item.IsBlank))) return false;
+        var set = selected.ToHashSet();
+        var moving = _items.Where(set.Contains).ToArray();
+        if (moving.Length != set.Count) return false;
+        var now = DateTimeOffset.UtcNow;
+        var targetRevision = destination?._revision;
+        if (_store is not null)
+        {
+            var source = Snapshot(false, now, _items.Where(item => !set.Contains(item)));
+            var target = destination?.Snapshot(false, now, destination._items.Concat(moving));
+            if (!_store.SaveChanges(source, ref _revision, target, ref targetRevision)) return false;
+        }
+        foreach (var item in moving)
+        {
+            item.PropertyChanged -= ItemChanged;
+            _items.Remove(item);
+            destination?.AddItem(item);
+        }
+        OnPropertyChanged(nameof(HasItems));
+        BatchSaved(now);
+        if (destination is not null)
+        {
+            destination._revision = targetRevision;
+            destination.BatchSaved(now);
+        }
+        return true;
+    }
+
+    private void BatchSaved(DateTimeOffset updated)
+    {
+        _noteSave?.Stop();
+        _dirty = false;
+        SaveFailed = false;
+        UpdatedAt = updated;
+    }
+
+    internal string ToMarkdown(IEnumerable<QuestionItem>? selection = null)
     {
         var markdown = new StringBuilder().Append("# ").Append(Name.Replace("\r", " ").Replace("\n", " ")).Append('\n');
         if (ProjectPath is not null) markdown.Append('\n').Append(InlineCode(ProjectName)).Append('\n');
         var number = 0;
-        foreach (var item in Items.Where(item => !item.IsBlank))
+        foreach (var item in (selection ?? Items).Where(item => !item.IsBlank))
         {
             markdown.Append("\n## ").Append(++number).Append("\n\n");
             if (!string.IsNullOrWhiteSpace(item.Question)) markdown.Append(item.Question.Trim()).Append("\n\n");

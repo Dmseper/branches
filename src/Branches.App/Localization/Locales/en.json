@@ -1,5 +1,9 @@
 {
   "questions": {
+    "moveNotes": "Move to list…",
+    "removeMany": "Delete selected notes ({0})?",
+    "destination": "Select a destination list",
+    "selected": "Selected: {0}",
     "title": "Notes and Review",
     "newList": "New list",
     "addText": "Add text",
@@ -47,6 +51,9 @@
     "repositoryOpened": "Opened {0}"
   },
   "projectFiles": {
+    "partial": "Completed {0} of {1} operations.",
+    "moveMany": "Move {0} items?",
+    "trashMany": "Move {0} items to the trash?",
     "move": "Move",
     "moveFile": "Move file?",
     "moveFolder": "Move folder and all its contents?",

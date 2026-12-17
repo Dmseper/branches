@@ -2,13 +2,14 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.VisualTree;
+using Branches.App.Services;
 using Branches.App.ViewModels;
 
 namespace Branches.App.Views;
 
 public partial class ProjectFilesView
 {
-    private sealed record DragStart(IPointer Pointer, Point Start, string Root, ProjectFileNodeViewModel Row);
+    private sealed record DragStart(IPointer Pointer, Point Start, string Root, ProjectFileNodeViewModel Row, ProjectFileEntry[] Entries);
     private DragStart? _drag;
     private ListBoxItem? _target;
 
@@ -18,15 +19,19 @@ public partial class ProjectFilesView
     private void FilePressed(object? sender, PointerPressedEventArgs e)
     {
         CancelDrag();
-        if (_running || Model is not { RootPath: { } root } vm) return;
+        if (_running || Model is not { RootPath: { } root }) return;
         var node = RowAt(e.Source)?.DataContext as ProjectFileNodeViewModel;
         var point = e.GetCurrentPoint(ProjectFilesList);
         if (point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed)
-            vm.SelectedRow = node;
+        {
+            if (node is null || !ProjectFilesList.SelectedItems!.Contains(node)) ProjectFilesList.SelectedItem = node;
+            return;
+        }
         if (point.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed || e.Pointer.Type != PointerType.Mouse ||
             node is null || !CanChange(node.Entry) || e.Source is not Visual visual ||
             visual.GetSelfAndVisualAncestors().OfType<Button>().Any()) return;
-        _drag = new(e.Pointer, point.Position, root, node);
+        var entries = ProjectFilesList.SelectedItems!.Contains(node) ? TopEntries(root, SelectedEntries()) : [node.Entry];
+        if (entries.All(CanChange)) _drag = new(e.Pointer, point.Position, root, node, entries);
     }
 
     private void FileMoved(object? sender, PointerEventArgs e)
@@ -56,7 +61,7 @@ public partial class ProjectFilesView
             Model?.Rows.Contains(drag.Row) != true) return;
         e.Handled = true;
         var copy = e.KeyModifiers.HasFlag(Platform.OsPlatform.IsMac ? KeyModifiers.Alt : KeyModifiers.Control);
-        await RunFileActionAsync(PasteItem, new(drag.Root, drag.Row.Entry, !copy), folder.Entry.RelativePath);
+        await RunFileActionAsync(PasteItem, new(drag.Root, drag.Entries, !copy), folder.Entry.RelativePath);
     }
 
     private void CancelDrag()

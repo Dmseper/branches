@@ -17,7 +17,11 @@ public partial class CommitLogView : UserControl
     private MainWindowViewModel _viewModel = null!;
     private MainWindow _owner = null!;
 
-    public CommitLogView() => InitializeComponent();
+    public CommitLogView()
+    {
+        InitializeComponent();
+        MultiSelection.Attach(LogList);
+    }
 
     internal void Attach(MainWindowViewModel viewModel, MainWindow owner)
     {
@@ -130,11 +134,10 @@ public partial class CommitLogView : UserControl
             e.Handled = true;
             await _owner.GuardAsync(_owner.EditCommitMessageAsync);
         }
-        else if (e.Key == Key.C && Platform.OsPlatform.IsCommand(e.KeyModifiers) && _viewModel.Log.SelectedRow is { } row)
+        else if (e.Key == Key.C && Platform.OsPlatform.IsCommand(e.KeyModifiers) && _viewModel.SelectedCommits.Count > 0)
         {
             e.Handled = true;
-            if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
-                await _owner.GuardAsync(() => clipboard.SetTextAsync(row.Commit.Hash));
+            await CopyHashesAsync();
         }
     }
 
@@ -187,7 +190,9 @@ public partial class CommitLogView : UserControl
         UpdateHistoryItems(commits, ready);
     }
 
-    private async void LogCopyHash_Click(object? sender, RoutedEventArgs e)
+    private async void LogCopyHash_Click(object? sender, RoutedEventArgs e) => await CopyHashesAsync();
+
+    private async Task CopyHashesAsync()
     {
         var commits = _viewModel.SelectedCommits;
         if (commits.Count == 0 || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;

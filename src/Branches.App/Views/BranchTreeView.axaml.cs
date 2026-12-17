@@ -19,6 +19,7 @@ public partial class BranchTreeView : UserControl
     public BranchTreeView()
     {
         InitializeComponent();
+        MultiSelection.Attach(BranchTree);
         BranchTree.KeyDown += async (_, e) =>
         {
             if (e.Key != Key.Delete || e.KeyModifiers != KeyModifiers.None) return;

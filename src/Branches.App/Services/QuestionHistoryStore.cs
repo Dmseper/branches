@@ -59,16 +59,44 @@ internal sealed class QuestionHistoryStore(string directory)
 
     public bool Save(QuestionListRecord record, ref string? revision)
     {
-        var path = ListPath(record.Id);
+        string? unused = null;
+        return SaveChanges(record, ref revision, null, ref unused);
+    }
+
+    // Check both revisions under the same writer lock. Stage both files before publishing either.
+    public bool SaveChanges(QuestionListRecord source, ref string? revision,
+        QuestionListRecord? destination, ref string? destinationRevision)
+    {
+        var path = ListPath(source.Id);
+        var target = destination is null ? null : ListPath(destination.Id);
         var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        var pending = temporary + ".target";
+        var backup = temporary + ".backup";
+        var published = false;
         try
         {
             Directory.CreateDirectory(directory);
             using var lease = LockHistory();
-            if (!Matches(path, revision)) return false;
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(record);
+            if (!Matches(path, revision) || (target is not null && !Matches(target, destinationRevision))) return false;
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(source);
             File.WriteAllBytes(temporary, bytes);
-            File.Move(temporary, path, overwrite: revision is not null);
+            if (target is not null)
+            {
+                var other = JsonSerializer.SerializeToUtf8Bytes(destination);
+                File.WriteAllBytes(pending, other);
+                if (destinationRevision is null) File.Move(pending, target);
+                else File.Replace(pending, target, backup);
+                try { File.Move(temporary, path, overwrite: revision is not null); }
+                catch
+                {
+                    if (destinationRevision is null) File.Delete(target);
+                    else File.Move(backup, target, overwrite: true);
+                    throw;
+                }
+                destinationRevision = Convert.ToHexString(SHA256.HashData(other));
+            }
+            else File.Move(temporary, path, overwrite: revision is not null);
+            published = true;
             revision = Convert.ToHexString(SHA256.HashData(bytes));
             return true;
         }
@@ -79,7 +107,14 @@ internal sealed class QuestionHistoryStore(string directory)
         }
         finally
         {
-            try { if (File.Exists(temporary)) File.Delete(temporary); }
+            Cleanup(temporary);
+            if (target is not null) Cleanup(pending);
+            if (target is not null && published) Cleanup(backup);
+        }
+
+        static void Cleanup(string file)
+        {
+            try { if (File.Exists(file)) File.Delete(file); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Write(ex); }
         }
     }
